@@ -956,6 +956,26 @@ func (c *Campaign) spaceFactor(r int) float64 {
 	return clamp(math.Sqrt(float64(c.Regions[r].Tiles)/(ref/float64(n))), 1, 2.5)
 }
 
+// expectedForce: the enemy force deployEnemy will put in t this week.
+func (c *Campaign) expectedForce(w *War, t int) float64 {
+	_, theirs := c.frontRegions(w.Enemy)
+	sum, wt := 0.0, 0.0
+	for _, r := range theirs {
+		x := 1.0
+		if containsInt(w.Thrusts, r) {
+			x = 2.5
+		}
+		sum += x
+		if r == t {
+			wt = x
+		}
+	}
+	if wt == 0 || sum == 0 {
+		return w.forces[t]
+	}
+	return c.Nations[w.Enemy].MilitaryStock * c.enemyCommitment(w) * (1 - enemyReserve) * wt / sum
+}
+
 // enemyHoldStrength is the defence of an enemy-held province.
 func (c *Campaign) enemyHoldStrength(w *War, t int) float64 {
 	reserve := c.Nations[w.Enemy].MilitaryStock * c.enemyCommitment(w) * enemyReserve
@@ -1466,6 +1486,9 @@ func (c *Campaign) armiesTick() {
 	}
 	if len(c.Wars) == 0 {
 		for _, a := range c.Armies {
+			// A month of peace: four quiet weeks.
+			a.Fatigue = math.Max(0, a.Fatigue-4*recoverSupplied)
+			a.Rested = min(a.Rested+4, 9)
 			a.Report = ""
 			if a.Order == OrderMove {
 				if c.path(a.Location, a.Target) != nil {
@@ -1555,7 +1578,20 @@ func (c *Campaign) forecast(a *Army, t int, depth map[int]int) AttackForecast {
 			f.With = append(f.With, b.Name)
 		}
 	}
+	// The enemy redeploys at the start of each week: estimate the force it
+	// will hold t with, not last week's (after an advance the new front has
+	// none recorded yet).
+	if w.forces == nil {
+		w.forces = map[int]float64{}
+	}
+	old, had := w.forces[t]
+	w.forces[t] = c.expectedForce(w, t)
 	att, def := c.attackOdds(group, w, t, depth)
+	if had {
+		w.forces[t] = old
+	} else {
+		delete(w.forces, t)
+	}
 	noise := 0.8 + 0.4*float64((t*7919+c.Turn*104729)%1000)/1000 // the same intelligence as the map's
 	def *= noise
 	f.Attack, f.Defence = math.Round(att), math.Round(def)
@@ -1605,6 +1641,7 @@ func (c *Campaign) forecast(a *Army, t int, depth map[int]int) AttackForecast {
 		f.Factors = append(f.Factors, fmt.Sprintf("enemy quality ×%.2f", e))
 	}
 	f.Factors = append(f.Factors, fmt.Sprintf("enemy reserve: %.0f%% of its army stands ready to meet attacks", enemyReserve*100))
+	f.Factors = append(f.Factors, "the enemy's strength is an intelligence estimate (±20%), allowing for how it will redeploy this week")
 	switch {
 	case f.Odds >= 2:
 		f.Advice = "Good odds: it should fall within a week or two."
