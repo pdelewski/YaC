@@ -20,7 +20,7 @@ type Goal struct {
 
 func (c *Campaign) controlsRegion(name string) bool {
 	for i, r := range c.Regions {
-		if r.Name == name && c.regionController(i) == PlayerNation {
+		if r.Name == name && c.regionController(i) == c.me() {
 			return true
 		}
 	}
@@ -48,7 +48,7 @@ var Goals = []Goal{
 	{ID: "deterrence", Name: "Deterrence", Description: "Avoid a German invasion through 1941 without becoming Germany's ally.",
 		DeadlineYear: 1942, DeadlineMonth: 1, AtDate: true,
 		check: func(c *Campaign) bool {
-			return !c.GameOver && !c.Flags[FlagFoughtGermany] && !c.wasAtWarWith("GER") && !c.allied(PlayerNation, "GER")
+			return !c.GameOver && !c.Flags[FlagFoughtGermany] && !c.wasAtWarWith("GER") && !c.allied(c.me(), "GER")
 		}},
 	{ID: "survive_1939", Name: "Not lost in 1939", Description: "Remain independent on 1 January 1940.",
 		DeadlineYear: 1940, DeadlineMonth: 1, AtDate: true,
@@ -90,7 +90,7 @@ func (c *Campaign) checkGoals() {
 	if c.Achievements == nil {
 		c.Achievements = map[string]string{}
 	}
-	for _, g := range Goals {
+	for _, g := range c.goals() {
 		if _, done := c.Achievements[g.ID]; done {
 			continue
 		}
@@ -125,8 +125,8 @@ func (c *Campaign) checkGoals() {
 
 // GoalStatuses lists all goals with their state.
 func (c *Campaign) GoalStatuses() []GoalStatus {
-	out := make([]GoalStatus, 0, len(Goals))
-	for _, g := range Goals {
+	out := make([]GoalStatus, 0, len(c.goals()))
+	for _, g := range c.goals() {
 		s := GoalStatus{Goal: g, Status: "open"}
 		if v, ok := c.Achievements[g.ID]; ok {
 			if v == "failed" {
@@ -198,7 +198,7 @@ func (c *Campaign) MakeReport() *Report {
 	}
 	held := 0
 	for _, pr := range c.Provinces {
-		if c.regionController(pr.Region) == PlayerNation {
+		if c.regionController(pr.Region) == c.me() {
 			held++
 		} else {
 			r.Losses = append(r.Losses, pr.Name)
@@ -208,7 +208,7 @@ func (c *Campaign) MakeReport() *Report {
 		r.Territory = float64(held) / float64(len(c.Provinces))
 	}
 	for i, reg := range c.Regions {
-		if reg.Owner != PlayerNation && c.regionController(i) == PlayerNation && c.Annexed[i] {
+		if reg.Owner != c.me() && c.regionController(i) == c.me() && c.Annexed[i] {
 			r.Gains = append(r.Gains, reg.Name)
 		}
 	}
@@ -221,6 +221,9 @@ func (c *Campaign) MakeReport() *Report {
 		}
 	}
 	for _, b := range historicalBenchmarks {
+		if !c.polish() {
+			break // Poland's history
+		}
 		for _, h := range c.History {
 			if h.Date == "Jan "+itoa(b.year+1) || h.Date == "Dec "+itoa(b.year) {
 				r.Benchmarks = append(r.Benchmarks, Benchmark{b.label, h.GDP, b.gdp})

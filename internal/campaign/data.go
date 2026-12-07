@@ -3,8 +3,14 @@ package campaign
 // Scenario data for January 1921. Figures are approximations meant for
 // gameplay; see docs/POLAND_1921_PLAN.md (§7) for calibration sources.
 
-// NewCampaign creates the 1921 scenario.
-func NewCampaign(seed int64) *Campaign {
+// NewCampaign creates the 1921 scenario, played as Poland.
+func NewCampaign(seed int64) *Campaign { return NewCampaignAs(seed, PlayerNation) }
+
+// NewCampaignAs creates the 1921 scenario played as the given nation.
+func NewCampaignAs(seed int64, player string) *Campaign {
+	if nationPacks[player] == nil {
+		player = PlayerNation
+	}
 	c := &Campaign{
 		Seed:         seed,
 		Date:         Date{1921, 1},
@@ -14,77 +20,66 @@ func NewCampaign(seed int64) *Campaign {
 		Flags:        map[string]bool{},
 		Tech:         TechState{Researched: map[string]bool{}, Progress: map[string]float64{}},
 	}
+	if player != PlayerNation {
+		c.PlayerID = player
+	}
+	pk := c.pack()
 
-	poland := &Nation{
-		ID: PlayerNation, Name: "Poland", OnMap: true, IsPlayer: true,
-		Population: 27.2, PopGrowth: 0.015,
-		GDP:            16000,
-		HumanCapital:   1.0,
-		Infrastructure: 1.0,
-		Integration:    0.55,
-		Utilization:    0.88,
-		Inflation:      2.0, // the Polish mark is collapsing
-		Treasury:       60,
-		PrintingAvg:    25,
-		Stability:      50,
-		Budget: Budget{
-			TaxRate:       0.10,
-			SpendingRatio: 1.35,
-			Shares: BudgetShares{
-				Military: 0.40, Industry: 0.05, Infrastructure: 0.10,
-				Education: 0.12, Science: 0.02, Administration: 0.31,
+	var me *Nation
+	if c.polish() {
+		poland := &Nation{
+			ID: PlayerNation, Name: "Poland", OnMap: true, IsPlayer: true,
+			Population: 27.2, PopGrowth: 0.015,
+			GDP:            16000,
+			HumanCapital:   1.0,
+			Infrastructure: 1.0,
+			Integration:    0.55,
+			Utilization:    0.88,
+			Inflation:      2.0, // the Polish mark is collapsing
+			Treasury:       60,
+			PrintingAvg:    25,
+			Stability:      50,
+			Budget: Budget{
+				TaxRate:       0.10,
+				SpendingRatio: 1.35,
+				Shares: BudgetShares{
+					Military: 0.40, Industry: 0.05, Infrastructure: 0.10,
+					Education: 0.12, Science: 0.02, Administration: 0.31,
+				},
 			},
-		},
-		MilitaryStock: 2600,
-		Agenda:        "Survive between Germany and Soviet Russia.",
+			MilitaryStock: 2600,
+			Agenda:        "Survive between Germany and Soviet Russia.",
+		}
+		poland.Capital = 2.0 * poland.GDP
+		poland.BaseGDP = poland.GDP
+		poland.TFP = 1
+		poland.TFP = poland.GDP / (c.potentialGDP(poland) * c.outputFactor(poland))
+		c.addNation(poland)
+		me = poland
 	}
-	poland.Capital = 2.0 * poland.GDP
-	poland.BaseGDP = poland.GDP
-	poland.TFP = 1
-	poland.TFP = poland.GDP / (c.potentialGDP(poland) * c.outputFactor(poland))
-	c.addNation(poland)
 
-	type ai struct {
-		id, name         string
-		onMap            bool
-		pop, gdp, growth float64
-		sens             float64
-		rel              float64
-		canLend          bool
-		lendShare, rate  float64
-		interest         float64
-		cond             string
-		condAbove        float64
-		tradeWeight      float64
-		mil              float64
-		agenda           string
+	rows := aiRows
+	if !c.polish() {
+		rows = append([]aiRow{polandRow}, aiRows...)
 	}
-	for _, a := range []ai{
-		{"GER", "Germany", true, 61.0, 55000, 0.030, 1.4, -30, true, 0.002, 0.065, -0.5, CondPoliticalDanzig, 100, 0.40, 3000,
-			"Revise the eastern border: Danzig, the corridor, Upper Silesia."},
-		{"SOV", "Soviet Russia", true, 136.0, 50000, 0.020, 0.0, -40, true, 0.001, 0.040, -0.5, CondPoliticalEastern, 50, 0.05, 9000,
-			"Export the revolution; recover the lands lost at Riga."},
-		{"FRA", "France", false, 39.0, 60000, 0.025, 0.8, 50, true, 0.005, 0.060, 0.6, CondArmsPurchase, 150, 0.10, 20000,
-			"Contain Germany with allies in the east."},
-		{"GBR", "United Kingdom", false, 44.0, 80000, 0.020, 0.7, 10, true, 0.004, 0.050, 0.1, CondCollateral, 200, 0.15, 18000,
-			"Balance of power; no continental commitments."},
-		{"USA", "United States", false, 108.0, 260000, 0.035, 1.5, 20, true, 0.004, 0.055, 0.0, CondAdviser, 300, 0.05, 8000,
-			"Business, not alliances."},
-		{"SWE", "Sweden", false, 6.0, 10000, 0.030, 0.8, 10, true, 0.030, 0.060, 0.0, "", 0, 0.05, 800,
-			"Neutral trade; Swedish Match seeks monopolies abroad."},
-		{"ITA", "Italy", false, 38.0, 40000, 0.025, 0.9, 10, true, 0.002, 0.065, 0.0, "", 0, 0.05, 7000,
-			"Prestige and influence in Central Europe."},
-		{"CZE", "Czechoslovakia", true, 13.6, 14000, 0.030, 1.0, -10, true, 0.002, 0.060, 0.1, "", 0, 0.08, 1500,
-			"Keep Cieszyn Silesia; rely on France."},
-		{"ROU", "Romania", true, 17.0, 10000, 0.025, 1.0, 40, false, 0, 0, 0.4, "", 0, 0.03, 1200,
-			"Ally against Soviet Russia (treaty of 1921)."},
-		{"LTU", "Lithuania", true, 2.1, 1200, 0.025, 0.8, -60, false, 0, 0, 0.0, "", 0, 0.01, 150,
-			"Recover Vilnius; no relations while it is Polish."},
-		{"LVA", "Latvia", true, 1.6, 1500, 0.025, 0.8, 20, false, 0, 0, 0.1, "", 0, 0.02, 150,
-			"Stay independent between the great powers."},
-		{"HUN", "Hungary", true, 8.0, 6000, 0.020, 1.0, 40, false, 0, 0, 0.1, "", 0, 0.02, 400,
-			"Revise Trianon; traditional friend of Poland."},
-	} {
+	for _, a := range rows {
+		if a.id == player {
+			me = c.playerNation(a, pk)
+			c.addNation(me)
+			continue
+		}
+		if v, ok := pk.Relations[a.id]; ok && !c.polish() {
+			a.rel = v
+		}
+		if v, ok := pk.Interest[a.id]; ok && !c.polish() {
+			a.interest = v
+		}
+		if ag, ok := agendaFor[player][a.id]; ok {
+			a.agenda = ag
+		}
+		if !c.polish() && (a.cond == CondPoliticalDanzig || a.cond == CondPoliticalEastern) {
+			a.cond, a.condAbove = "", 0 // demands on Poland's borders
+		}
 		c.addNation(&Nation{
 			ID: a.id, Name: a.name, OnMap: a.onMap,
 			Population: a.pop, PopGrowth: 0.01,
@@ -96,6 +91,11 @@ func NewCampaign(seed int64) *Campaign {
 			Stability: 60, Inflation: 0.03, Agenda: a.agenda,
 		})
 	}
+	if !c.polish() {
+		c.startAs(me, pk)
+		return c
+	}
+	poland := me
 
 	// Debts inherited in 1921.
 	c.addInitialLoan("USA", "US relief & war supplies credit", 1500, 0.03, 600, 36, nil)
@@ -115,6 +115,22 @@ func NewCampaign(seed int64) *Campaign {
 		"The Polish mark is collapsing and the budget is deep in deficit.")
 	c.recordHistory()
 	return c
+}
+
+// startAs finishes a game played as a nation other than Poland.
+func (c *Campaign) startAs(me *Nation, pk *nationPack) {
+	row := rowFor(me.ID)
+	c.Military = c.newMilitaryFor(row, pk)
+	c.Politics = newPoliticsFor(pk)
+	c.Treaties = initialTreaties()
+	c.Control = map[string]string{}
+	c.Tension = map[string]float64{}
+	c.RegionControl = map[int]string{}
+	me.MilitaryStock = c.militaryPower()
+	c.Military.Power = me.MilitaryStock
+	c.updateRating(me)
+	c.logf("event", "%s", pk.Intro)
+	c.recordHistory()
 }
 
 func (c *Campaign) addNation(n *Nation) {

@@ -209,7 +209,7 @@ func (c *Campaign) occupiedShare() float64 {
 func (c *Campaign) polishRegions() []int {
 	var out []int
 	for i := 1; i < len(c.Regions); i++ {
-		if c.regionController(i) == PlayerNation {
+		if c.regionController(i) == c.me() {
 			out = append(out, i)
 		}
 	}
@@ -245,7 +245,7 @@ func (c *Campaign) enemyCommitment(w *War) float64 {
 	other := 0.0
 	for _, a := range w.Allies {
 		an := c.Nations[a]
-		if an == nil || powerProfiles[a].Neighbour && a != "GER" && a != "SOV" {
+		if an == nil || c.profile(a).Neighbour && a != "GER" && a != "SOV" {
 			continue // small neighbours fight on the Polish front
 		}
 		weight := c.reliability(a) * math.Min(1.5, an.MilitaryStock/math.Max(e.MilitaryStock, 1))
@@ -263,7 +263,7 @@ func (c *Campaign) enemyCommitment(w *War) float64 {
 func (c *Campaign) alliedFrontSupport(w *War) float64 {
 	s := 0.0
 	for _, a := range w.Allies {
-		prof := powerProfiles[a]
+		prof := c.profile(a)
 		switch {
 		case a == "GER" || a == "SOV":
 			// Mostly on their own front (see enemyCommitment); some corps
@@ -300,7 +300,7 @@ func (c *Campaign) startWar(id string, aggressor bool) *War {
 	}
 	e := c.Nations[id]
 	w := &War{ID: c.newID("w"), Enemy: id, Start: c.Date.String(), Aggressor: aggressor, Posture: "defend",
-		Name: fmt.Sprintf("Polish-%s War", adjective(id)), EnemyStart: e.MilitaryStock, PolStart: c.militaryPower()}
+		Name: fmt.Sprintf("%s-%s War", c.playerAdj(), adjective(id)), EnemyStart: e.MilitaryStock, PolStart: c.militaryPower()}
 	if aggressor {
 		w.Posture = "attack"
 	}
@@ -327,7 +327,7 @@ func (c *Campaign) startWar(id string, aggressor bool) *War {
 	}
 	c.WarHistory[id]++
 	for _, t := range c.Treaties {
-		if t.Has(id) && t.Has(PlayerNation) {
+		if t.Has(id) && t.Has(c.me()) {
 			c.removeTreaty(t)
 			break
 		}
@@ -338,17 +338,17 @@ func (c *Campaign) startWar(id string, aggressor bool) *War {
 	// Allies decide whether to honour their word.
 	rng := c.rng()
 	for _, t := range c.Treaties {
-		if !t.Has(PlayerNation) {
+		if !t.Has(c.me()) {
 			continue
 		}
-		ally := t.Other(PlayerNation)
+		ally := t.Other(c.me())
 		if ally == id || c.controller(ally) != ally || c.allied(ally, id) {
 			continue
 		}
 		if t.Against != "" && t.Against != id {
 			continue
 		}
-		if t.Type != TreatyAlliance && !(t.Type == TreatyGuarantee && t.B == PlayerNation) {
+		if t.Type != TreatyAlliance && !(t.Type == TreatyGuarantee && t.B == c.me()) {
 			continue
 		}
 		if aggressor && t.Type == TreatyGuarantee {
@@ -363,9 +363,9 @@ func (c *Campaign) startWar(id string, aggressor bool) *War {
 			c.logf("warning", "%s finds reasons not to fight.", c.Nations[ally].Name)
 		}
 	}
-	verb := "invades Poland"
+	verb := "invades " + c.playerName()
 	if aggressor {
-		verb = "is invaded by Poland"
+		verb = "is invaded by " + c.playerName()
 	}
 	c.logf("war", "WAR: %s %s.", e.Name, verb)
 	return w
@@ -380,11 +380,11 @@ func (c *Campaign) DeclareWar(id string) error {
 	if c.AtWar(id) {
 		return &ActionError{"Already at war."}
 	}
-	if c.allied(PlayerNation, id) {
+	if c.allied(c.me(), id) {
 		return &ActionError{"Denounce the alliance first."}
 	}
 	front, _ := c.frontRegions(id)
-	if len(front) == 0 && !c.borders(id) && !c.Free {
+	if len(front) == 0 && !c.borders(id) && !c.Free && c.polish() {
 		return &ActionError{"Poland has no border with " + e.Name + "."}
 	}
 	c.goToWar(id)
@@ -393,10 +393,10 @@ func (c *Campaign) DeclareWar(id string) error {
 
 // goToWar: Poland starts a war with id, breaking any pact with it.
 func (c *Campaign) goToWar(id string) {
-	if t := c.treaty(PlayerNation, id, TreatyNAP); t != nil {
+	if t := c.treaty(c.me(), id, TreatyNAP); t != nil {
 		c.removeTreaty(t)
 		for _, o := range c.NationOrder {
-			if o != PlayerNation && o != id {
+			if o != c.me() && o != id {
 				c.changeRelations(o, -10, -5)
 			}
 		}
@@ -411,7 +411,7 @@ func (c *Campaign) goToWar(id string) {
 // borders reports a land border with id (works without map data, too).
 func (c *Campaign) borders(id string) bool {
 	if len(c.Regions) == 0 {
-		return powerProfiles[id].Neighbour
+		return c.profile(id).Neighbour
 	}
 	_, theirs := c.frontRegions(id)
 	return len(theirs) > 0
@@ -478,7 +478,7 @@ func (c *Campaign) warTick() {
 	}
 	for week := 0; week < 4 && len(c.Wars) > 0 && !c.GameOver; week++ {
 		// Partition: the Soviet Union stabs Poland in the back.
-		if g := c.war("GER"); g != nil && c.Flags[FlagPartitionPact] && !c.AtWar("SOV") && g.Weeks >= 2 && c.controller("SOV") == "SOV" {
+		if g := c.war("GER"); g != nil && c.polish() && c.Flags[FlagPartitionPact] && !c.AtWar("SOV") && g.Weeks >= 2 && c.controller("SOV") == "SOV" {
 			c.logf("war", "The Red Army crosses the eastern border 'to protect the Ukrainian and Belarusian population'.")
 			w := c.startWar("SOV", false)
 			w.MonthLost, w.MonthTaken, w.MonthFreed = nil, nil, nil
@@ -568,7 +568,7 @@ func (c *Campaign) combatWeek(w *War, power, r1, r2 float64) {
 	}
 	// Allies fighting on their own fronts bleed the enemy too.
 	for _, a := range w.Allies {
-		if !powerProfiles[a].Neighbour || a == "GER" || a == "SOV" {
+		if !c.profile(a).Neighbour || a == "GER" || a == "SOV" {
 			enemyLoss += c.Nations[a].MilitaryStock * c.reliability(a) * 0.004 * noise2
 		}
 	}
@@ -615,13 +615,13 @@ func (c *Campaign) combatWeek(w *War, power, r1, r2 float64) {
 			sort.Slice(theirs, func(i, j int) bool {
 				return c.Regions[theirs[i]].Value/c.Regions[theirs[i]].Defence > c.Regions[theirs[j]].Value/c.Regions[theirs[j]].Defence
 			})
-			c.setRegionController(theirs[0], PlayerNation)
+			c.setRegionController(theirs[0], c.me())
 			w.MonthTaken = append(w.MonthTaken, c.Regions[theirs[0]].Name)
 		}
 	} else if ratio < 0.9 && w.Posture != "delay" {
 		// Counter-attack retakes Polish land held by the enemy.
 		for r, o := range c.RegionControl {
-			if o == w.Enemy && c.Regions[r].Owner == PlayerNation && c.adjacentToPolish(r) && r2 < 0.4 {
+			if o == w.Enemy && c.Regions[r].Owner == c.me() && c.adjacentToPolish(r) && r2 < 0.4 {
 				delete(c.RegionControl, r)
 				w.MonthFreed = append(w.MonthFreed, c.Regions[r].Name)
 				break
@@ -634,7 +634,7 @@ func (c *Campaign) combatWeek(w *War, power, r1, r2 float64) {
 	if !c.hasPendingPeace(w.Enemy) {
 		held := 0.0
 		for r, o := range c.RegionControl {
-			if o == PlayerNation && c.Regions[r].Owner == w.Enemy && !c.Annexed[r] {
+			if o == c.me() && c.Regions[r].Owner == w.Enemy && !c.Annexed[r] {
 				held += c.Regions[r].Value
 			}
 		}
@@ -651,7 +651,7 @@ func (c *Campaign) regionStrength(r int) float64 {
 	s := c.Regions[r].Defence
 	if p := c.Province(r); p != nil {
 		s += 0.15 * float64(p.Fortification)
-		if p.Name == "Warsaw Voivodeship" {
+		if p.Name == c.pack().Capital {
 			s += 0.5
 		}
 	}
@@ -660,7 +660,7 @@ func (c *Campaign) regionStrength(r int) float64 {
 
 func (c *Campaign) adjacentToPolish(r int) bool {
 	for _, nb := range c.Regions[r].Neighbours {
-		if c.regionController(nb) == PlayerNation {
+		if c.regionController(nb) == c.me() {
 			return true
 		}
 	}
@@ -686,7 +686,7 @@ func (c *Campaign) checkCapitulation() {
 	occupied := c.occupiedShare()
 	warsaw := false
 	for _, p := range c.Provinces {
-		if p.Name == "Warsaw Voivodeship" && c.regionController(p.Region) != PlayerNation {
+		if p.Name == c.pack().Capital && c.regionController(p.Region) != c.me() {
 			warsaw = true
 		}
 	}
@@ -701,7 +701,7 @@ func (c *Campaign) checkCapitulation() {
 			names = append(names, c.Nations[w.Enemy].Name)
 		}
 		c.GameOver = true
-		c.GameOverReason = fmt.Sprintf("Poland was conquered by %s in %s.", strings.Join(names, " and "), c.Date)
+		c.GameOverReason = fmt.Sprintf("%s was conquered by %s in %s.", c.playerName(), strings.Join(names, " and "), c.Date)
 		c.logf("war", "Poland capitulates. %s", c.GameOverReason)
 	}
 }
@@ -768,10 +768,10 @@ func (c *Campaign) warScore(w *War) float64 {
 		if c.Annexed[r] {
 			continue
 		}
-		if o == PlayerNation && reg.Owner == w.Enemy {
+		if o == c.me() && reg.Owner == w.Enemy {
 			s += 100 * reg.Value
 		}
-		if o == w.Enemy && reg.Owner == PlayerNation {
+		if o == w.Enemy && reg.Owner == c.me() {
 			s -= 8
 		}
 	}
@@ -823,14 +823,14 @@ func (c *Campaign) makePeace(w *War, terms string) {
 			continue // settled by an earlier treaty
 		}
 		switch {
-		case o == w.Enemy && reg.Owner == PlayerNation:
+		case o == w.Enemy && reg.Owner == c.me():
 			if terms == "uti_possidetis" { // indemnity and reparations return land like a white peace
 				ceded = append(ceded, reg.Name)
 				c.cedeProvince(r, w.Enemy)
 			} else {
 				delete(c.RegionControl, r)
 			}
-		case o == PlayerNation && reg.Owner == w.Enemy:
+		case o == c.me() && reg.Owner == w.Enemy:
 			if terms != "annex" && terms != "uti_possidetis" || !c.annexable(r) {
 				delete(c.RegionControl, r)
 				if terms == "annex" || terms == "uti_possidetis" {
@@ -846,7 +846,7 @@ func (c *Campaign) makePeace(w *War, terms string) {
 	case "indemnity":
 		amt := c.indemnity(w)
 		p.Treasury -= amt // what the treasury lacks is printed
-		money = fmt.Sprintf(". Poland pays an indemnity of %.0f mln zł", amt)
+		money = fmt.Sprintf(". %s pays an indemnity of %.0f mln zł", c.playerName(), amt)
 		p.Stability -= 8
 	case "reparations":
 		amt := c.reparations(w)
@@ -862,7 +862,7 @@ func (c *Campaign) makePeace(w *War, terms string) {
 	for _, name := range c.alliesStillFighting(w) {
 		for _, a := range w.Allies {
 			if c.Nations[a].Name == name {
-				if t := c.treaty(PlayerNation, a, TreatyAlliance); t != nil {
+				if t := c.treaty(c.me(), a, TreatyAlliance); t != nil {
 					c.removeTreaty(t)
 				}
 				c.changeRelations(a, -40, -30)
@@ -878,15 +878,15 @@ func (c *Campaign) makePeace(w *War, terms string) {
 	}
 	msg := fmt.Sprintf("Peace with %s", e.Name)
 	if len(gained) > 0 {
-		msg += ". Poland gains " + strings.Join(gained, ", ")
+		msg += ". " + c.playerName() + " gains " + strings.Join(gained, ", ")
 		p.Stability += 10
 	}
 	if len(ceded) > 0 {
-		msg += ". Poland cedes " + strings.Join(ceded, ", ")
+		msg += ". " + c.playerName() + " cedes " + strings.Join(ceded, ", ")
 		p.Stability -= 15
 	}
 	if len(returned) > 0 {
-		msg += ". Too far from Poland to hold, " + strings.Join(returned, ", ") + " go back"
+		msg += ". Too far from " + c.playerName() + " to hold, " + strings.Join(returned, ", ") + " go back"
 	}
 	p.Stability = clamp(p.Stability+5, 0, 100)
 	c.logf("war", "%s%s.", msg, money)
@@ -923,7 +923,7 @@ func (c *Campaign) cedeProvince(r int, to string) {
 func (c *Campaign) annexRegion(r int) {
 	reg := c.Regions[r]
 	e := c.Nations[reg.Owner]
-	c.RegionControl[r] = PlayerNation
+	c.RegionControl[r] = c.me()
 	if c.Annexed[r] {
 		return
 	}
@@ -953,7 +953,10 @@ var claims = map[string][]string{
 
 // checkUltimatums: a power at full war readiness either gets what it wants or attacks.
 func (c *Campaign) checkUltimatums() {
-	for _, id := range []string{"GER", "SOV", "LTU"} {
+	for _, id := range c.pack().Threats {
+		if len(c.pack().Claims[id]) == 0 && c.polish() {
+			continue
+		}
 		if c.Tension[id] < 100 || c.AtWar(id) || c.hasPendingPeace(id) {
 			continue
 		}
@@ -968,9 +971,9 @@ func (c *Campaign) checkUltimatums() {
 		}
 		e := c.Nations[id]
 		var names []string
-		for _, n := range claims[id] {
+		for _, n := range c.pack().Claims[id] {
 			for _, p := range c.Provinces {
-				if p.Name == n && c.regionController(p.Region) == PlayerNation {
+				if p.Name == n && c.regionController(p.Region) == c.me() {
 					names = append(names, n)
 				}
 			}
@@ -1004,9 +1007,9 @@ func (c *Campaign) resolveUltimatum(id string, choice int) error {
 			c.startWar(enemy, false)
 			return nil
 		}
-		for _, n := range claims[enemy] {
+		for _, n := range c.pack().Claims[enemy] {
 			for _, p := range c.Provinces {
-				if p.Name == n && c.regionController(p.Region) == PlayerNation {
+				if p.Name == n && c.regionController(p.Region) == c.me() {
 					c.cedeProvince(p.Region, enemy)
 				}
 			}
@@ -1051,10 +1054,10 @@ func (c *Campaign) Fronts() []FrontView {
 		f := FrontView{War: w, EnemyName: c.Nations[w.Enemy].Name, Score: c.warScore(w), Commitment: c.enemyCommitment(w),
 			Ours: ours, Theirs: theirs, Occupied: []string{}, Taken: []string{}, EnemyForces: c.enemyEstimates(w), NukeTargets: c.nukeTargets(w)}
 		for r, o := range c.RegionControl {
-			if o == w.Enemy && c.Regions[r].Owner == PlayerNation {
+			if o == w.Enemy && c.Regions[r].Owner == c.me() {
 				f.Occupied = append(f.Occupied, c.Regions[r].Name)
 			}
-			if o == PlayerNation && c.Regions[r].Owner == w.Enemy {
+			if o == c.me() && c.Regions[r].Owner == w.Enemy {
 				f.Taken = append(f.Taken, c.Regions[r].Name)
 			}
 		}
@@ -1075,7 +1078,7 @@ func (c *Campaign) Fronts() []FrontView {
 func (c *Campaign) alliesStillFighting(w *War) []string {
 	var out []string
 	for _, a := range w.Allies {
-		if c.controller(a) == a && c.aiWarBetween(w.Enemy, a) != nil && c.allied(PlayerNation, a) {
+		if c.controller(a) == a && c.aiWarBetween(w.Enemy, a) != nil && c.allied(c.me(), a) {
 			out = append(out, c.Nations[a].Name)
 		}
 	}
@@ -1090,7 +1093,7 @@ func (c *Campaign) joinWestAgainstGermany() {
 	w.Aggressor = false // a war of alliance, not of conquest: the guarantees hold
 	if aw != nil {
 		for _, a := range aw.SideB {
-			if a != PlayerNation && c.controller(a) == a && !contains(w.Allies, a) {
+			if a != c.me() && c.controller(a) == a && !contains(w.Allies, a) {
 				w.Allies = append(w.Allies, a)
 			}
 		}
@@ -1106,7 +1109,7 @@ func (c *Campaign) joinWestAgainstGermany() {
 func (c *Campaign) acceptReckoning() {
 	var back []string
 	for _, r := range sortedIntKeys(c.Annexed) {
-		if c.Regions[r].Owner == "SOV" && c.regionController(r) == PlayerNation {
+		if c.Regions[r].Owner == "SOV" && c.regionController(r) == c.me() {
 			c.returnRegion(r)
 			back = append(back, c.Regions[r].Name)
 		}
@@ -1155,7 +1158,7 @@ func (c *Campaign) annexable(r int) bool {
 		return true // free history: what is held at the peace is kept
 	}
 	for _, nb := range c.Regions[r].Neighbours {
-		if c.Regions[nb].Owner == PlayerNation || c.Annexed[nb] && c.regionController(nb) == PlayerNation {
+		if c.Regions[nb].Owner == c.me() || c.Annexed[nb] && c.regionController(nb) == c.me() {
 			return true
 		}
 	}
@@ -1176,7 +1179,7 @@ func (c *Campaign) reachable(regions []int) []int {
 	for _, r := range regions {
 		for _, nb := range c.Regions[r].Neighbours {
 			reg := c.Regions[nb]
-			if (reg.Owner == PlayerNation || c.Annexed[nb]) && c.regionController(nb) == PlayerNation {
+			if (reg.Owner == c.me() || c.Annexed[nb]) && c.regionController(nb) == c.me() {
 				out = append(out, r)
 				break
 			}

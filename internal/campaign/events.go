@@ -43,6 +43,17 @@ type Event struct {
 	// Watch: from its date on, the condition is checked every month and the
 	// event fires the first time it holds (instead of only at its date).
 	Watch bool
+	// Who lives through it: Poland's events by default; World events
+	// happen to every nation played (except the NotFor actors, who decide
+	// for themselves); Only: one nation's own event. A world event played
+	// by someone else uses AIText and AICond when given, and its choices
+	// only if AnyChoice.
+	World     bool
+	NotFor    []string
+	Only      string
+	AnyChoice bool
+	AIText    string
+	AICond    func(c *Campaign) bool
 }
 
 // PendingEvent is an event waiting for the player's decision.
@@ -209,7 +220,7 @@ var events = []Event{
 				apply: func(c *Campaign) {
 					c.changeRelations("SOV", 15, 10)
 					c.Flags[FlagSovietPact] = true
-					c.addTreaty(TreatyNAP, PlayerNation, "SOV", "Polish-Soviet Non-Aggression Pact", "")
+					c.addTreaty(TreatyNAP, c.me(), "SOV", "Polish-Soviet Non-Aggression Pact", "")
 				}},
 			{Label: "Refuse", Effect: "Soviet Union −10",
 				apply: func(c *Campaign) { c.changeRelations("SOV", -10, -5) }},
@@ -225,7 +236,7 @@ var events = []Event{
 					c.changeRelations("GER", 25, 20)
 					c.changeRelations("FRA", -10, -5)
 					c.Flags[FlagGermanPact] = true
-					c.addTreaty(TreatyNAP, PlayerNation, "GER", "Polish-German Non-Aggression Declaration", "")
+					c.addTreaty(TreatyNAP, c.me(), "GER", "Polish-German Non-Aggression Declaration", "")
 				}},
 			{Label: "Wait and watch", Effect: "Nothing changes"},
 		}},
@@ -240,7 +251,7 @@ var events = []Event{
 					p.Stability += 3
 					c.Flags[FlagCOP] = true
 					for _, pr := range c.Provinces {
-						if c.regionController(pr.Region) != PlayerNation {
+						if c.regionController(pr.Region) != c.me() {
 							continue
 						}
 						for t, n := range cop1936[pr.Name] {
@@ -295,19 +306,19 @@ var events = []Event{
 					c.changeRelations("SOV", -20, -15)
 					c.Player().Stability -= 15
 					c.Flags[FlagGermanAligned] = true
-					if t := c.treaty(PlayerNation, "FRA", TreatyAlliance); t != nil {
+					if t := c.treaty(c.me(), "FRA", TreatyAlliance); t != nil {
 						c.removeTreaty(t)
 						c.logf("diplomacy", "France denounces the Franco-Polish Alliance.")
 					}
 					c.Control["DAN"] = "GER"
-					c.addTreaty(TreatyAlliance, PlayerNation, "GER", "Anti-Comintern Pact", "")
+					c.addTreaty(TreatyAlliance, c.me(), "GER", "Anti-Comintern Pact", "")
 				}},
 			{Label: "Refuse", Effect: "Germany −30, UK +20 (a British guarantee follows)",
 				apply: func(c *Campaign) {
 					c.changeRelations("GER", -30, -30)
 					c.changeRelations("GBR", 20, 15)
 					c.Flags[FlagBritishGuarantee] = true
-					c.addTreaty(TreatyGuarantee, "GBR", PlayerNation, "British guarantee of Poland", "GER")
+					c.addTreaty(TreatyGuarantee, "GBR", c.me(), "British guarantee of Poland", "GER")
 				}},
 		}},
 	{ID: "anschluss", Title: "Anschluss", Year: 1938, Month: 3,
@@ -323,7 +334,7 @@ var events = []Event{
 		Choices: infoOnly},
 	{ID: "prague", Title: "Germany occupies Prague", Year: 1939, Month: 3,
 		Cond: func(c *Campaign) bool {
-			return c.Flags[FlagNazi] && !c.allied(PlayerNation, "CZE") && c.Hostility("GER") > 0
+			return c.Flags[FlagNazi] && !c.allied(c.me(), "CZE") && c.Hostility("GER") > 0
 		},
 		Text: "Hitler tears up the Munich agreement: Bohemia and Moravia become a German protectorate, Slovakia a German satellite. Poland is now flanked from the south. The Škoda works arm the Wehrmacht.",
 		OnFire: func(c *Campaign) {
@@ -338,7 +349,7 @@ var events = []Event{
 		Choices: infoOnly},
 	{ID: "molotov_ribbentrop", Title: "The Molotov–Ribbentrop Pact", Year: 1939, Month: 8,
 		Cond: func(c *Campaign) bool {
-			return c.Flags[FlagNazi] && !c.allied(PlayerNation, "GER") && !c.allied(PlayerNation, "SOV") && c.Hostility("GER") >= 30
+			return c.Flags[FlagNazi] && !c.allied(c.me(), "GER") && !c.allied(c.me(), "SOV") && c.Hostility("GER") >= 30
 		},
 		Text: "Germany and the Soviet Union sign a non-aggression pact. Rumours speak of a secret protocol dividing Eastern Europe into spheres of influence — with a line drawn through Poland.",
 		OnFire: func(c *Campaign) {
@@ -348,7 +359,7 @@ var events = []Event{
 		},
 		Choices: infoOnly},
 	{ID: "operation_east", Title: "Germany proposes a joint campaign in the East", Year: 1939, Month: 9,
-		Cond: func(c *Campaign) bool { return c.allied(PlayerNation, "GER") && !c.AtWar("SOV") },
+		Cond: func(c *Campaign) bool { return c.allied(c.me(), "GER") && !c.AtWar("SOV") },
 		Text: "Berlin proposes that the Wehrmacht and the Polish Army strike the Soviet Union together. Poland would take Belarus and Ukraine as far as the Dnieper; Germany the Baltic and the rest.",
 		Choices: []EventChoice{
 			{Label: "March on Kiev and Minsk", Effect: "War with the Soviet Union, Germany fights alongside",
@@ -364,7 +375,7 @@ var events = []Event{
 		}},
 	{ID: "france_attacked", Title: "Germany attacks France", Year: 1939, Month: 9, Watch: true,
 		Cond: func(c *Campaign) bool {
-			return c.aiWarBetween("GER", "FRA") != nil && c.allied(PlayerNation, "FRA") && !c.AtWar("GER") && !c.allied(PlayerNation, "GER")
+			return c.aiWarBetween("GER", "FRA") != nil && c.allied(c.me(), "FRA") && !c.AtWar("GER") && !c.allied(c.me(), "GER")
 		},
 		Text: "The Wehrmacht has turned west and pours into the Low Countries and France. The Franco-Polish alliance obliges Poland to strike from the east — now, while most of the German army faces the Maginot Line. Stay out, and Poland may face Germany alone later.",
 		Choices: []EventChoice{
@@ -372,7 +383,7 @@ var events = []Event{
 				apply: func(c *Campaign) { c.joinWestAgainstGermany() }},
 			{Label: "Stay out of the war", Effect: "The French alliance ends; France and Britain −40",
 				apply: func(c *Campaign) {
-					if t := c.treaty(PlayerNation, "FRA", TreatyAlliance); t != nil {
+					if t := c.treaty(c.me(), "FRA", TreatyAlliance); t != nil {
 						c.removeTreaty(t)
 					}
 					c.changeRelations("FRA", -40, -30)
@@ -436,7 +447,7 @@ var events = []Event{
 		Choices: infoOnly},
 	{ID: "iron_curtain", Title: "An iron curtain", Year: 1946, Month: 3,
 		Cond: func(c *Campaign) bool {
-			return c.controller("SOV") == "SOV" && !c.Flags[FlagSovietDefeated] && !c.allied(PlayerNation, "SOV")
+			return c.controller("SOV") == "SOV" && !c.Flags[FlagSovietDefeated] && !c.allied(c.me(), "SOV")
 		},
 		Text: "'From Stettin in the Baltic to Trieste in the Adriatic, an iron curtain has descended across the Continent.' The wartime alliance is over; Moscow presses on its neighbours.",
 		OnFire: func(c *Campaign) {
@@ -445,7 +456,7 @@ var events = []Event{
 		},
 		Choices: infoOnly},
 	{ID: "marshall_plan", Title: "The Marshall Plan", Year: 1947, Month: 6,
-		Cond: func(c *Campaign) bool { return !c.allied(PlayerNation, "SOV") && c.Nations["USA"].Relations > -20 },
+		Cond: func(c *Campaign) bool { return !c.allied(c.me(), "SOV") && c.Nations["USA"].Relations > -20 },
 		Text: "The United States offers grants to rebuild Europe — to every country that will open its books and its markets. Moscow forbids its clients to accept.",
 		Choices: []EventChoice{
 			{Label: "Accept American aid", Effect: "Treasury and capital grow; USA +15, Soviet Union −20",
@@ -461,16 +472,16 @@ var events = []Event{
 				apply: func(c *Campaign) { c.changeRelations("SOV", 10, 5) }},
 		}},
 	{ID: "nato", Title: "The North Atlantic Treaty", Year: 1949, Month: 4,
-		Cond: func(c *Campaign) bool { return c.Flags[FlagColdWar] && !c.allied(PlayerNation, "SOV") },
+		Cond: func(c *Campaign) bool { return c.Flags[FlagColdWar] && !c.allied(c.me(), "SOV") },
 		Text: "The United States, Britain, France and their partners sign a mutual-defence treaty: an attack on one is an attack on all. Poland is invited.",
 		Choices: []EventChoice{
 			{Label: "Join NATO", Effect: "Alliances with the USA, Britain and France; Soviet Union −30",
 				apply: func(c *Campaign) {
 					for _, id := range []string{"USA", "GBR", "FRA"} {
-						if old := c.treaty(PlayerNation, id, TreatyAlliance); old != nil {
+						if old := c.treaty(c.me(), id, TreatyAlliance); old != nil {
 							c.removeTreaty(old)
 						}
-						c.addTreaty(TreatyAlliance, PlayerNation, id, "North Atlantic Treaty", "")
+						c.addTreaty(TreatyAlliance, c.me(), id, "North Atlantic Treaty", "")
 					}
 					c.Flags[FlagNATO] = true
 					c.changeRelations("SOV", -30, -20)
@@ -490,7 +501,7 @@ var events = []Event{
 		Choices: infoOnly},
 	{ID: "common_market", Title: "The Common Market", Year: 1957, Month: 3,
 		Cond: func(c *Campaign) bool {
-			return !c.allied(PlayerNation, "SOV") && c.Politics.Regime != RegimeDictatorship
+			return !c.allied(c.me(), "SOV") && c.Politics.Regime != RegimeDictatorship
 		},
 		Text: "France, Italy, Germany and the Benelux sign the Treaty of Rome. Poland may apply to join the common market.",
 		Choices: []EventChoice{
@@ -524,7 +535,7 @@ var events = []Event{
 		Choices: infoOnly},
 	{ID: "strikes_1980", Title: "Strikes on the coast", Year: 1980, Month: 8,
 		Cond: func(c *Campaign) bool {
-			return c.Politics.Regime == RegimeDictatorship || c.allied(PlayerNation, "SOV")
+			return c.Politics.Regime == RegimeDictatorship || c.allied(c.me(), "SOV")
 		},
 		Text: "Shipyard workers in Gdańsk strike and demand free trade unions. Millions join them.",
 		Choices: []EventChoice{
@@ -551,7 +562,7 @@ var events = []Event{
 			s.MilitaryStock *= 0.5
 			c.RelationsReset("SOV", 0)
 			c.Tension["SOV"] = 0
-			if t := c.treaty(PlayerNation, "SOV", TreatyAlliance); t != nil {
+			if t := c.treaty(c.me(), "SOV", TreatyAlliance); t != nil {
 				c.removeTreaty(t)
 			}
 			for i, r := range c.Regions {
@@ -608,7 +619,15 @@ func (c *Campaign) checkEvents() {
 		if c.FiredEvents[ev.ID] || c.Date.Before(ev.Year, ev.Month) {
 			continue
 		}
-		if ev.Cond != nil && !ev.Cond(c) {
+		if !c.eventFor(ev) {
+			c.FiredEvents[ev.ID] = true
+			continue
+		}
+		cond := ev.Cond
+		if !c.polish() && ev.AICond != nil {
+			cond = ev.AICond
+		}
+		if cond != nil && !cond(c) {
 			if !ev.Watch {
 				c.FiredEvents[ev.ID] = true
 			}
@@ -622,8 +641,21 @@ func (c *Campaign) checkEvents() {
 		if ev.textFn != nil {
 			text = ev.textFn(c)
 		}
+		text = c.localise(text)
+		if !c.polish() && ev.AIText != "" {
+			text = ev.AIText
+		}
+		choices := c.eventChoices(ev)
+		if !c.polish() {
+			local := make([]EventChoice, len(choices))
+			for i, ch := range choices {
+				local[i] = ch
+				local[i].Label, local[i].Effect = c.localise(ch.Label), c.localise(ch.Effect)
+			}
+			choices = local
+		}
 		c.PendingEvents = append(c.PendingEvents, PendingEvent{
-			ID: ev.ID, Title: ev.Title, Text: text, Date: c.Date.String(), Choices: ev.Choices,
+			ID: ev.ID, Title: ev.Title, Text: text, Date: c.Date.String(), Choices: choices,
 		})
 		c.logf("event", "%s", ev.Title)
 	}
@@ -640,23 +672,29 @@ func (c *Campaign) ResolveEvent(id string, choice int) error {
 		return c.resolvePeaceEvent(id, choice)
 	case strings.HasPrefix(id, "ultimatum:"):
 		return c.resolveUltimatum(id, choice)
+	case strings.HasPrefix(id, "join:"), strings.HasPrefix(id, "partition:"):
+		return c.resolveWarOffer(id, choice)
 	}
 	for i, pe := range c.PendingEvents {
 		if pe.ID != id {
 			continue
 		}
 		ev := eventByID[id]
-		if ev == nil || choice < 0 || choice >= len(ev.Choices) {
+		if ev == nil {
 			return ErrUnknownEvent
 		}
-		if fn := ev.Choices[choice].apply; fn != nil {
+		choices := c.eventChoices(ev)
+		if choice < 0 || choice >= len(choices) {
+			return ErrUnknownEvent
+		}
+		if fn := choices[choice].apply; fn != nil {
 			fn(c)
 		}
 		p := c.Player()
 		p.Stability = clamp(p.Stability, 0, 100)
 		p.Integration = clamp(p.Integration, 0, 1)
 		c.PendingEvents = append(c.PendingEvents[:i], c.PendingEvents[i+1:]...)
-		c.logf("event", "%s: %s", ev.Title, ev.Choices[choice].Label)
+		c.logf("event", "%s: %s", ev.Title, choices[choice].Label)
 		c.updateRating(p)
 		return nil
 	}

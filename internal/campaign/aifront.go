@@ -34,7 +34,7 @@ func (c *Campaign) aiAdvance(w *AIWar, att, def []string, p float64, rng *rand.R
 	inDef := c.sideSet(def)
 	total, lost := 0.0, 0.0
 	for r, reg := range c.Regions {
-		if r == 0 || !contains(def, reg.Owner) || reg.Owner == PlayerNation || c.regionController(r) == PlayerNation {
+		if r == 0 || !contains(def, reg.Owner) || reg.Owner == c.me() || c.regionController(r) == c.me() {
 			continue
 		}
 		v := reg.Value + 0.002
@@ -81,7 +81,7 @@ func (c *Campaign) sideSet(side []string) map[string]bool {
 func (c *Campaign) aiTake(w *AIWar, inAtt, inDef map[string]bool, rng *rand.Rand) bool {
 	best, from, bs := 0, 0, -1.0
 	for r, reg := range c.Regions {
-		if r == 0 || reg.Owner == PlayerNation || !inDef[c.regionController(r)] {
+		if r == 0 || reg.Owner == c.me() || !inDef[c.regionController(r)] {
 			continue
 		}
 		for _, nb := range reg.Neighbours {
@@ -134,11 +134,11 @@ func (c *Campaign) aiFront(w *AIWar) []int {
 	seen := map[int]bool{}
 	var out []int
 	for r, reg := range c.Regions {
-		if r == 0 || reg.Owner == PlayerNation && c.regionController(r) == PlayerNation {
+		if r == 0 || reg.Owner == c.me() && c.regionController(r) == c.me() {
 			continue
 		}
 		o := c.regionController(r)
-		if o == PlayerNation || !inA[o] && !inB[o] {
+		if o == c.me() || !inA[o] && !inB[o] {
 			continue
 		}
 		for _, nb := range reg.Neighbours {

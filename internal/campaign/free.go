@@ -114,7 +114,7 @@ func (c *Campaign) distantMonth(w *War, rng *rand.Rand) {
 	for r, reg := range c.Regions {
 		if reg.Owner == w.Enemy {
 			total += reg.Value
-			if c.regionController(r) == PlayerNation {
+			if c.regionController(r) == c.me() {
 				held += reg.Value
 			}
 		}
@@ -174,7 +174,7 @@ func (c *Campaign) checkTotalConquest(id string) {
 			c.removeTreaty(t)
 		}
 	}
-	c.Control[id] = PlayerNation
+	c.Control[id] = c.me()
 	e.MilitaryStock = 0
 	c.Tension[id] = 0
 	c.logf("world", "%s ceases to exist as an independent state: all its land is Polish.", e.Name)
@@ -182,7 +182,7 @@ func (c *Campaign) checkTotalConquest(id string) {
 
 // JoinAIWar: Poland enters a war between other powers on one side.
 func (c *Campaign) JoinAIWar(warID string, sideA bool) error {
-	if !c.Free {
+	if !c.Free && c.polish() {
 		return &ActionError{"Joining the wars of others is part of free history (start a new game with it)."}
 	}
 	var aw *AIWar
@@ -200,10 +200,10 @@ func (c *Campaign) JoinAIWar(warID string, sideA bool) error {
 	}
 	var targets []string
 	for _, id := range opp {
-		if id == PlayerNation || c.controller(id) != id || c.AtWar(id) {
+		if id == c.me() || c.controller(id) != id || c.AtWar(id) {
 			continue
 		}
-		if c.allied(PlayerNation, id) {
+		if c.allied(c.me(), id) {
 			return &ActionError{"Poland is allied with " + c.Nations[id].Name + ": denounce the alliance first."}
 		}
 		targets = append(targets, id)

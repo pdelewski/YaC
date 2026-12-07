@@ -41,7 +41,7 @@ var remote = map[string]bool{"GBR": true, "USA": true, "SWE": false}
 
 // reliability is how much an alliance with id is worth in practice, by era.
 func (c *Campaign) reliability(id string) float64 {
-	r := powerProfiles[id].Reliability
+	r := c.profile(id).Reliability
 	if !c.Date.Before(1945, 6) {
 		switch id {
 		case "USA":
@@ -168,6 +168,9 @@ func (c *Campaign) startAIWar(name string, a, b []string) *AIWar {
 
 // joinAIWar adds a nation to a side.
 func (c *Campaign) joinAIWar(w *AIWar, id string, sideA bool) {
+	if id == c.me() {
+		return // the player decides for itself
+	}
 	if contains(w.SideA, id) || contains(w.SideB, id) || c.controller(id) != id {
 		return
 	}
@@ -334,7 +337,7 @@ func (c *Campaign) occupy(id string, winners []string) {
 				c.RegionControl[i] = "SOV"
 			}
 		}
-		if !contains(winners, "SOV") && contains(winners, PlayerNation) {
+		if !contains(winners, "SOV") && contains(winners, c.me()) {
 			c.Control["GER"] = winners[0]
 		}
 		return
@@ -348,7 +351,7 @@ func (c *Campaign) occupy(id string, winners []string) {
 		// them. Poland, if it fought alongside, gets the lands bordering it.
 		alliedWinner := false
 		for _, w := range winners {
-			alliedWinner = alliedWinner || c.allied(PlayerNation, w)
+			alliedWinner = alliedWinner || c.allied(c.me(), w)
 		}
 		cobelligerent := c.AtWar("SOV") || c.wasAtWarWith("SOV") && alliedWinner
 		ours := map[int]bool{}
@@ -389,12 +392,13 @@ func (c *Campaign) RelationsReset(id string, v float64) {
 
 // triggerAIWars starts the great wars when their conditions are met.
 func (c *Campaign) triggerAIWars() {
-	ger := c.controller("GER") == "GER" && c.Flags[FlagNazi]
+	ger := c.controller("GER") == "GER" && c.Flags[FlagNazi] && c.me() != "GER"
+	c.invadePoland()
 	// Poland's great-power allies are at war with its enemy.
 	for _, w := range c.Wars {
 		var greats []string
 		for _, a := range w.Allies {
-			if powerProfiles[a].Great && !powerProfiles[a].Neighbour {
+			if c.controller(a) == a && c.profile(a).Great && !c.profile(a).Neighbour {
 				greats = append(greats, a)
 			}
 		}
@@ -415,7 +419,7 @@ func (c *Campaign) triggerAIWars() {
 		if c.allied("GER", "ITA") {
 			side = append(side, "ITA")
 		}
-		c.startAIWar("Second World War", side, []string{"FRA", "GBR"})
+		c.powerWar("Second World War", side, []string{"FRA", "GBR"})
 	}
 	// Barbarossa.
 	if ger && !c.Date.Before(1941, 6) && c.aiWarBetween("GER", "SOV") == nil && c.controller("SOV") == "SOV" && !c.Flags[FlagSovietDefeated] {
@@ -425,6 +429,16 @@ func (c *Campaign) triggerAIWars() {
 		}
 	}
 	// The United States enters the war.
+	if c.me() == "USA" && !c.Date.Before(1941, 12) && c.Flags[FlagNazi] && !c.Flags["pearl_harbor"] {
+		for _, w := range c.AIWars {
+			if contains(w.SideA, "GER") && (contains(w.SideB, "GBR") || contains(w.SideB, "SOV")) {
+				c.Flags["pearl_harbor"] = true
+				c.offerJoin(w, false, "Japanese carriers have struck Pearl Harbor, and Germany declares war on the United States. "+
+					"Congress waits for the President: enter the war in Europe against Germany and its allies?")
+				break
+			}
+		}
+	}
 	if !c.Date.Before(1941, 12) && c.Flags[FlagNazi] {
 		for _, w := range c.AIWars {
 			if contains(w.SideA, "GER") && !contains(w.SideB, "USA") && (contains(w.SideB, "GBR") || contains(w.SideB, "SOV")) {
@@ -442,8 +456,19 @@ func (c *Campaign) triggerAIWars() {
 
 // barbarossa: Germany attacks the Soviet Union, through or with Poland.
 func (c *Campaign) barbarossa() {
+	if c.me() == "SOV" {
+		c.barbarossaAgainstPlayer()
+		return
+	}
+	if !c.polish() {
+		// Poland is no longer in the way.
+		if c.me() != "GER" {
+			c.startAIWar("German-Soviet War", []string{"GER"}, []string{"SOV"})
+		}
+		return
+	}
 	switch {
-	case c.allied(PlayerNation, "GER"):
+	case c.allied(c.me(), "GER"):
 		w := c.startAIWar("German-Soviet War", []string{"GER"}, []string{"SOV"})
 		if !c.AtWar("SOV") {
 			c.logf("war", "Germany invades the Soviet Union; as its ally Poland is at war too.")
@@ -458,7 +483,7 @@ func (c *Campaign) barbarossa() {
 		}
 	default:
 		// Poland stands in the way.
-		if c.allied(PlayerNation, "SOV") || c.Hostility("GER") > 30 {
+		if c.allied(c.me(), "SOV") || c.Hostility("GER") > 30 {
 			c.Tension["GER"] = 100
 			c.logf("warning", "Germany masses its armies on the Polish border: the road to Moscow runs through Warsaw.")
 			return
@@ -467,7 +492,7 @@ func (c *Campaign) barbarossa() {
 		c.changeRelations("SOV", -10, -5)
 		c.logf("world", "German armies cross Polish territory towards the Soviet border under a transit agreement.")
 	}
-	if pw := c.war("SOV"); pw != nil && !contains(pw.Allies, "GER") && c.allied(PlayerNation, "GER") {
+	if pw := c.war("SOV"); pw != nil && !contains(pw.Allies, "GER") && c.allied(c.me(), "GER") {
 		pw.Allies = append(pw.Allies, "GER")
 	}
 }
@@ -505,7 +530,7 @@ var lateCycle = []struct {
 func (c *Campaign) annexByName(names ...string) {
 	for _, n := range names {
 		for i, r := range c.Regions {
-			if r.Name == n && r.Owner != PlayerNation && c.regionController(i) != PlayerNation {
+			if r.Name == n && r.Owner != c.me() && c.regionController(i) != c.me() {
 				c.annexRegion(i)
 				if r.Owner == "DAN" {
 					delete(c.Control, "DAN")

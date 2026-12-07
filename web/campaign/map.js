@@ -37,6 +37,19 @@ function hexRGB(hex) {
     return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 }
 
+// The colours of the nation played, top to bottom (army and fleet cards).
+const FLAG_COLOURS = {
+    POL: ['#ffffff', '#c8102e'], SOV: ['#d4a017', '#c8102e', '#c8102e'], GER: ['#111111', '#dd0000', '#ffce00'],
+    FRA: ['#0055a4', '#ffffff', '#ef4135'], GBR: ['#012169', '#ffffff', '#c8102e'], USA: ['#3c3b6e', '#ffffff', '#b22234'],
+    ITA: ['#009246', '#ffffff', '#ce2b37'],
+};
+
+function flagBand(ctx, id, x, y, w, h) {
+    const cols = FLAG_COLOURS[id] || FLAG_COLOURS.POL;
+    const step = h / cols.length;
+    cols.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x, y + i * step, w, step + 0.5); });
+}
+
 class WorldMapView {
     constructor(canvas, { onSelect, onHover, onArmy, onOrder, onFleet, onFleetOrder } = {}) {
         this.canvas = canvas;
@@ -564,7 +577,7 @@ class WorldMapView {
             ctx.fillText(s.name, sx, yy);
             if (s.control) {
                 const w = ctx.measureText(s.name).width;
-                const pol = s.control === 'POL';
+                const pol = s.control === (this.me || 'POL');
                 ctx.fillStyle = pol ? '#ffffff' : '#7a1010';
                 ctx.fillRect(sx + w / 2 + 6, yy - 6, 10, 5);
                 ctx.fillStyle = pol ? '#c8102e' : '#c03030';
@@ -608,8 +621,7 @@ class WorldMapView {
             ctx.restore();
             ctx.save();
             armyRound(ctx, sx, sy, W, H, 5); ctx.clip();
-            ctx.fillStyle = '#ffffff'; ctx.fillRect(sx, sy, W, 3);
-            ctx.fillStyle = '#c8102e'; ctx.fillRect(sx, sy + 3, W, 3);
+            flagBand(ctx, this.me, sx, sy, W, 6);
             // Waves.
             ctx.strokeStyle = 'rgba(40,80,140,0.45)'; ctx.lineWidth = 1;
             ctx.beginPath();
@@ -782,11 +794,10 @@ class WorldMapView {
                 ctx.fillStyle = g;
                 armyRound(ctx, sx, sy, W, H, 5); ctx.fill();
                 ctx.restore();
-                // Polish colours along the top.
+                // The nation's colours along the top.
                 ctx.save();
                 armyRound(ctx, sx, sy, W, H, 5); ctx.clip();
-                ctx.fillStyle = '#ffffff'; ctx.fillRect(sx, sy, W, 4);
-                ctx.fillStyle = '#c8102e'; ctx.fillRect(sx, sy + 4, W, 4);
+                flagBand(ctx, this.me, sx, sy, W, 8);
                 // The mix along the bottom.
                 let bx = sx;
                 for (const m of mix) {

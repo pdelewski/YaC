@@ -622,6 +622,68 @@ government-in-exile play after capitulation.
   along the bottom. Unsupplied armies are hatched. The effects layer keeps
   the counters clear of smoke.
 
+### Playing other nations (`nations.go`, `worldplay.go`)
+
+- `Campaign.PlayerID` (JSON `player`; empty means Poland) and `c.me()`
+  replace the `PlayerNation` constant everywhere in the rules.
+  `c.polish()` keeps Poland's own content (its events, goals, tutorial,
+  walkthroughs, Polish debts and treaties). A Polish game takes exactly the
+  old code path, so the walkthroughs replay unchanged.
+- `nationPack`, per playable nation:
+  - the capital;
+  - the 1921 economy (human capital, infrastructure, integration,
+    utilisation, inflation, budget) and an industry level;
+  - the regime and names for the seven party slots, with their support
+    and the first cabinet. The rules treat the slots as right, centre,
+    agrarian, socialist, minorities, the ruling camp and the communists;
+  - how the AI powers see the player (relations, interest, profiles,
+    threats, claims);
+  - province data by region (Soviet Russia has 1926-census-style data;
+    the others get theirs from the map);
+  - its armies and the mix of its forces. `Active` is the standing share
+    of the 1921 strength, chosen so upkeep fits the first budget.
+- Starting a non-Polish game:
+  - `NewCampaignAs(seed, id)` builds the player's full economy from the
+    nation's row (`aiRows`, plus `polandRow` when Poland is an AI power).
+  - `initNationProvinces` gives the regions the pack has no data for their
+    share of population and industry by economic weight.
+  - `initNationIndustry` scales Poland's 1921 plant mix to the economy:
+    mines go where the deposits are (`regionResources`), works where the
+    industry is.
+  - `initNationArmies` places the armies; `newMilitaryFor` scales the
+    1921 forces.
+- Events: `World` events happen to everyone. The `NotFor` actors decide
+  for themselves; for example the German player has no Hitler event, so no
+  Nazi Germany. When someone else is played, a world event uses `AIText`
+  and `AICond` where given, and offers its choices only if `AnyChoice`.
+  `Only` marks one nation's events (`sovietEvents`). Event texts and log
+  lines are localised: "Poland", "Polish" and "Warsaw" become the player's
+  name, adjective and capital (`localise`, also applied to API errors).
+  Names passed as arguments are left alone, so Poland as an AI power keeps
+  its name; the UI does the same with `loc()` and a zero-width joiner in
+  `nationName('POL')`.
+- Wars, through `powerWar`:
+  - A scripted war that hits the player becomes the player's own war.
+  - One the player would start does not happen: the player decides.
+  - Otherwise the AIs fight it.
+- Scripted events when Poland is an AI power:
+  - `invadePoland` (September 1939): Germany against Poland; France and
+    Britain join, or are asked (`join:` events) when one of them is
+    played.
+  - The USSR invades separately ("Soviet invasion of Poland"), or as the
+    player decides (`partition:` event).
+  - Barbarossa against the Soviet player happens unless the Red Army
+    deters it: German force at least half of Soviet deterrence, a third
+    after a purge.
+  - The US player is offered entry into the war after Pearl Harbor.
+- Strategic bombing of a large country only reaches the industry within
+  two provinces of enemy-held land (`exposedIndustry`).
+- UI:
+  - New game: a nation chooser (`derived.playable`).
+  - `state.player` and `derived.player`; the title, the home view
+    (`HOME_VIEW`) and the currency (`CURRENCY`) follow the nation played.
+  - Army and fleet cards show its colours (`FLAG_COLOURS`).
+
 ### Wars between the powers on the map (`aifront.go`)
 
 - Who wins an AI war is still decided by `Progress` (strength against

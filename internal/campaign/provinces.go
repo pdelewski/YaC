@@ -126,8 +126,15 @@ func (c *Campaign) initProvinces(m *worldmap.Map) {
 	if m == nil {
 		return
 	}
+	if !c.polish() {
+		c.initRegions(m)
+		c.initNationProvinces(c.Regions)
+		c.initArmies()
+		c.initNationIndustry()
+		return
+	}
 	for i, r := range m.Regions {
-		if r.Owner != PlayerNation {
+		if r.Owner != c.me() {
 			continue
 		}
 		d, ok := provinceData1921[r.Name]
@@ -199,7 +206,7 @@ func (c *Campaign) totalPopulation() float64 {
 // StartProject begins a province investment.
 func (c *Campaign) StartProject(region int, typ string) error {
 	p := c.Province(region)
-	if p == nil || c.regionController(region) != PlayerNation {
+	if p == nil || c.regionController(region) != c.me() {
 		return &ActionError{"Not a Polish province."}
 	}
 	pt := projectTypeByID[typ]

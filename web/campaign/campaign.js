@@ -27,7 +27,35 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const num = (v, d = 0) => ((v ?? 0) + 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct = (v, d = 1) => `${num((v ?? 0) * 100, d)}%`;
 const signed = (v, d = 1) => `<span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${num(v * 100, d)}%</span>`;
-const nationName = (id) => state.nations[id]?.name ?? id;
+// The nation played (Poland in the original campaign).
+const me = () => state?.player || 'POL';
+const meInfo = () => state?.derived?.player || { id: 'POL', name: 'Poland', adjective: 'Polish', capital_city: 'Warsaw' };
+// Poland as an AI power keeps its name through loc() (a zero-width joiner).
+const nationName = (id) => {
+    const n = state.nations[id]?.name ?? id;
+    return id === 'POL' && me() !== 'POL' ? n.replace('Poland', 'Pol\u200dand') : n;
+};
+// loc rewrites UI text written for Poland for the nation played.
+function loc(s) {
+    if (me() === 'POL' || typeof s !== 'string') return s;
+    const p = meInfo();
+    return s.replace(/Poland/g, p.name).replace(/Polish/g, p.adjective).replace(/Warsaw/g, p.capital_city).replace(/Gdynia/g, 'home');
+}
+// One line on each playable nation (the New game screen).
+const NATION_TAGLINE = {
+    POL: 'The original campaign, with its own events, goals and walkthroughs.',
+    SOV: 'Ruined by civil war: the NEP, the Five-Year Plans, the pact with Hitler, Barbarossa.',
+    GER: 'Weimar under Versailles: reparations, inflation and every road from there.',
+    FRA: 'The victor of 1918, guarding the peace with allies in the east.',
+    GBR: 'An empire in debt with the largest navy in the world.',
+    USA: 'The largest economy in the world, outside the League of Nations.',
+    ITA: 'A "mutilated victory", occupied factories and Mussolini\'s squads.',
+};
+// The stable currency each nation can introduce.
+const CURRENCY = { POL: 'złoty', SOV: 'chervonets', GER: 'Rentenmark', FRA: 'Poincaré franc', GBR: 'gold standard', USA: 'gold dollar', ITA: 'quota novanta lira' };
+// Home view of each nation: longitude, latitude, zoom.
+const HOME_VIEW = { POL: [22.5, 52.0, 14], SOV: [45, 55, 4], GER: [10.5, 51.2, 12], FRA: [2.5, 46.6, 10],
+    GBR: [-2.5, 54, 10], USA: [-97, 39, 4], ITA: [12.5, 42.5, 10] };
 
 async function api(path, body) {
     const opts = body === undefined ? { method: 'GET' } :
@@ -68,7 +96,20 @@ function setState(s) {
 
 function render() {
     syncMapFx();
-    const p = state.nations.POL;
+    // The nation played: title, map, home view.
+    if (render.player !== me()) {
+        const first = render.player === undefined;
+        render.player = me();
+        const n = meInfo();
+        document.title = `${n.name} 1921`;
+        document.querySelector('.brand').innerHTML = `${esc(n.name)} <span>1921</span>`;
+        $('map-home').textContent = n.name;
+        if (mapView) {
+            mapView.me = me();
+            if (!first || me() !== 'POL') mapReady?.then(() => $('map-home').click());
+        }
+    }
+    const p = state.nations[me()];
     $('date').textContent = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][state.date.month - 1]} ${state.date.year}`;
     $('date').insertAdjacentHTML('beforeend', state.free ? ' <span class="free-badge" title="Free history: war with anyone, any war joined, every conquest kept, no research dates">free history</span>' : '');
     renderIndicators(p);
@@ -117,13 +158,13 @@ function renderEconomy(p) {
         ['Capital stock', `${num(p.capital)} mln zł`],
         ['Human capital', num(p.human_capital, 3)],
         ['Infrastructure', num(p.infrastructure, 3)],
-        ['Integration of partitions', pct(p.integration, 0)],
+        [me() === 'POL' ? 'Integration of partitions' : 'Administrative integration', pct(p.integration, 0)],
         ['Capacity utilisation', pct(p.utilization, 0)],
         ['Unemployment', pct(p.unemployment)],
         ['Trade factor', num(d.trade_factor, 3)],
         ['World economy', num(d.world_cycle, 3)],
         ['Military strength', num(p.military_stock)],
-        ['Currency', p.currency_reformed ? 'złoty (stable)' : 'Polish mark (unstable)'],
+        ['Currency', me() !== 'POL' ? (p.currency_reformed ? 'stable' : 'unstable (inflation)') : p.currency_reformed ? 'złoty (stable)' : 'Polish mark (unstable)'],
     ];
     if (state.flags.customs_war_germany) rows.push(['Customs war', '<span class="neg">with Germany</span>']);
     $('economy-table').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
@@ -134,7 +175,7 @@ function renderEconomy(p) {
     } else {
         box.innerHTML = `<div class="card"><div class="title">Currency reform</div>
             <div class="note">${d.can_reform ? 'Conditions met: a new currency can be introduced (costs 200 mln zł of reserves).' : esc(d.reform_reason)}</div>
-            <button id="btn-reform" class="ok" ${d.can_reform ? '' : 'disabled'} style="margin-top:6px">Introduce the złoty</button></div>`;
+            <button id="btn-reform" class="ok" ${d.can_reform ? '' : 'disabled'} style="margin-top:6px">Introduce the ${CURRENCY[me()] || 'złoty'}</button></div>`;
         $('btn-reform').onclick = () => act('/reform', {});
     }
 }
@@ -159,13 +200,13 @@ function renderBudgetForm(b) {
         <button id="btn-budget-apply" class="ok" ${budgetDraft ? '' : 'disabled'}>Apply budget</button>
         <button id="btn-budget-reset" ${budgetDraft ? '' : 'disabled'}>Reset</button></div>
         <div class="note">Deficits are covered from the treasury, then by printing money (inflation).</div>`;
-    $('budget-form').innerHTML = html;
+    $('budget-form').innerHTML = loc(html);
 
     const onInput = (key, value) => {
-        budgetDraft = budgetDraft ?? JSON.parse(JSON.stringify(state.nations.POL.budget));
+        budgetDraft = budgetDraft ?? JSON.parse(JSON.stringify(state.nations[me()].budget));
         if (key === 'tax_rate' || key === 'spending_ratio') budgetDraft[key] = value / 100;
         else budgetDraft.shares[key.slice(6)] = value / 100;
-        renderBudgetForm(state.nations.POL.budget);
+        renderBudgetForm(state.nations[me()].budget);
     };
     $('budget-form').querySelectorAll('input[type=range]').forEach((el) => {
         el.oninput = () => onInput(el.dataset.key, parseFloat(el.value));
@@ -182,7 +223,7 @@ function renderBudgetForm(b) {
 // budgetProjection estimates next month's balance under the draft budget.
 function budgetProjection(draft, b) {
     const r = state.last_budget;
-    const p = state.nations.POL;
+    const p = state.nations[me()];
     const revenue = (r.revenue || 0) + (r.tax_revenue || 0) * (draft.tax_rate / Math.max(b.tax_rate, 0.01) - 1);
     const spending = Math.max(0, revenue) * draft.spending_ratio;
     const balance = revenue - spending - (r.projects || 0) - (r.debt_service || 0);
@@ -241,7 +282,7 @@ function termsText(type, t) {
 function renderOffers() {
     const offers = state.proposals || [];
     if (!offers.length) {
-        $('offers').innerHTML = '<div class="muted">No offers. Lenders and trading partners approach Poland from time to time; you can also negotiate below.</div>';
+        $('offers').innerHTML = loc('<div class="muted">No offers. Lenders and trading partners approach Poland from time to time; you can also negotiate below.</div>');
         return;
     }
     $('offers').innerHTML = offers.map((o) => `<div class="card">
@@ -264,7 +305,7 @@ function renderAgreements() {
         const debt = a.type === 'loan' || (a.type === 'arms' && a.terms.duration_months > 0);
         let actions = '';
         if (active && debt) {
-            actions = `<button class="small" data-repay="${a.id}" ${state.nations.POL.treasury >= a.outstanding ? '' : 'disabled'}>Repay</button>
+            actions = `<button class="small" data-repay="${a.id}" ${state.nations[me()].treasury >= a.outstanding ? '' : 'disabled'}>Repay</button>
                 <button class="small danger" data-cancel="${a.id}" title="Stop paying: default">Suspend</button>`;
         } else if (active) {
             actions = `<button class="small danger" data-cancel="${a.id}">${a.type === 'trade' ? 'Denounce' : 'Nationalise'}</button>`;
@@ -302,7 +343,7 @@ function renderLenders() {
 }
 
 function buildProposeForm() {
-    const partners = state.nation_order.filter((id) => id !== 'POL');
+    const partners = state.nation_order.filter((id) => id !== me());
     const condBoxes = Object.values(state.derived.conditions).map((c) =>
         `<label title="${esc(c.description)}"><input type="checkbox" name="cond" value="${c.id}"> ${esc(c.name)}</label>`).join('');
     $('propose-form').innerHTML = `<div class="form-grid">
@@ -361,7 +402,7 @@ function renderMilitary() {
     m.queue = m.queue || [];
     m.units = m.units || {};
     const d = state.derived;
-    const p = state.nations.POL;
+    const p = state.nations[me()];
     const ger = state.nations.GER, sov = state.nations.SOV;
     const ratio = (x) => (p.military_stock > 0 ? x.military_stock / p.military_stock : 0);
     let html = `<div class="card"><div class="row"><div><b>Military strength ${num(m.power)}</b>
@@ -429,7 +470,7 @@ function renderMilitary() {
         Licences give 70% of a technology's research at once.</div>`;
     const tab = $('tab-military');
     const scroll = tab.scrollTop;
-    tab.innerHTML = html;
+    tab.innerHTML = loc(html);
     tab.scrollTop = scroll;
 
     $('btn-nuke-build') && ($('btn-nuke-build').onclick = () => act('/military/nuke', {}));
@@ -513,7 +554,7 @@ function renderPolitics() {
 
     const tab = $('tab-politics');
     const scroll = tab.scrollTop;
-    tab.innerHTML = html;
+    tab.innerHTML = loc(html);
     tab.scrollTop = scroll;
     tab.querySelectorAll('[data-policy]').forEach((s) => s.onchange = () => act('/politics/policy', { key: s.dataset.policy, value: s.value }));
     tab.querySelectorAll('[data-pact]').forEach((b) => b.onclick = () => confirm(`${b.textContent}?`) && act('/politics/action', { action: b.dataset.pact }));
@@ -539,7 +580,7 @@ const BRANCH_NAMES = { army: 'Infantry & artillery', armour: 'Armour & motorised
 
 function provinceHeld(p) {
     const rc = state.region_control || {};
-    return !p.ceded && (rc[p.region] ? rc[p.region] === 'POL' : true);
+    return !p.ceded && (rc[p.region] ? rc[p.region] === me() : true);
 }
 
 function plantWorking(type, prov) {
@@ -613,7 +654,7 @@ function renderIndustry() {
             `<div>${esc(plantName(r.type))}: ${esc(regionName(r.from))} → ${esc(regionName(r.to))}, ${r.months_left} months left</div>`).join('');
     }
     const scroll = tab.scrollTop;
-    tab.innerHTML = html;
+    tab.innerHTML = loc(html);
     tab.scrollTop = scroll;
     tab.querySelectorAll('[data-evacuate]').forEach((b) => b.onclick = () => {
         const r = b.dataset.evacuate;
@@ -695,7 +736,7 @@ function renderNavy() {
     const nv = state.derived.navy;
     if (!nv || !mapView?.m) return '';
     const zones = nv.zones;
-    const ctl = (z) => z.control ? (z.control === 'POL' ? '<span class="pos">Polish</span>' : `<span class="neg">${esc(nationName(z.control))}</span>`) : '<span class="muted">open</span>';
+    const ctl = (z) => z.control ? (z.control === me() ? '<span class="pos">Polish</span>' : `<span class="neg">${esc(nationName(z.control))}</span>`) : '<span class="muted">open</span>';
     let html = `<h3>⚓ Navy</h3><div class="note">Home port: <b>${esc(nv.home_port || 'none — Poland holds no coast')}</b>${nv.home_zone ? ` (${esc(zones.find((z) => z.id === nv.home_zone)?.name)})` : ''}
         · shipyards ${nv.shipyards} · in port: ${shipSummary(nv.port)}.
         Build destroyers and submarines above (a Shipyard project in a coastal province builds them without the 40% import premium).
@@ -806,7 +847,7 @@ function renderFleetPanel(panel) {
     const f = state.derived.navy?.fleets.find((x) => x.id === selectedFleet);
     if (!f) { selectedFleet = null; mapView.selectFleet(null); panel.classList.add('hidden'); return; }
     panel.classList.remove('hidden');
-    panel.innerHTML = `<button class="small close" id="ap-close">✕</button>
+    panel.innerHTML = loc(`<button class="small close" id="ap-close">✕</button>
         <h3>⚓ ${esc(f.name)}</h3>
         <div>${esc(f.zone_name)} · strength <b>${num(f.strength)}</b></div>
         <div>${fleetOrderText(f)}</div>
@@ -817,7 +858,7 @@ function renderFleetPanel(panel) {
           <button class="small" data-fp="raid" title="${esc(state.derived.navy.orders.raid)}">Raid shipping</button>
         </div>
         <div class="note">Click a sea to sail there (${state.wars.length ? 'three zones a month' : 'arrives this month'}), an enemy coast to bombard it.
-        Right-click to deselect.</div>`;
+        Right-click to deselect.</div>`);
     $('ap-close').onclick = () => chooseFleet(null);
     panel.querySelectorAll('[data-fp]').forEach((b) => b.onclick = () => act('/fleet/order', { id: f.id, order: b.dataset.fp }));
 }
@@ -847,7 +888,7 @@ function renderArmies() {
     const d = state.derived;
     if (!d.armies) return '';
     const polish = (mapView?.m?.regions || []).map((r, i) => i).filter((i) => i > 0 &&
-        (state.region_control?.[i] ? state.region_control[i] === 'POL' : mapView.m.regions[i].owner === 'POL'));
+        (state.region_control?.[i] ? state.region_control[i] === me() : mapView.m.regions[i].owner === me()));
     let html = `<h3>Armies</h3>
         <div class="howto"><b>How to attack</b><ol>
           <li>Poland must be at war with the enemy: <b>Declare war</b> at the bottom of this tab (or wait to be attacked).</li>
@@ -942,7 +983,7 @@ function hoverAction(info) {
     if (a.attack_options.includes(r)) return `<br><b class="neg">Click: ⚔ attack${est}</b>`;
     if ((a.airdrop_options || []).includes(r)) return `<br><b class="neg">Click: 🪂 airdrop${est}</b>`;
     if ((a.landing_options || []).includes(r)) return `<br><b class="neg">Click: 🚢 land here${est}</b>`;
-    if (regionController(r) === 'POL') return '<br><b>Click: move here</b>';
+    if (regionController(r) === me()) return '<br><b>Click: move here</b>';
     return '<br><span class="muted">Out of reach: attack only neighbouring provinces</span>';
 }
 
@@ -972,7 +1013,7 @@ function renderArmyPanel() {
         return;
     }
     panel.classList.remove('hidden');
-    panel.innerHTML = `<button class="small close" id="ap-close">✕</button>
+    panel.innerHTML = loc(`<button class="small close" id="ap-close">✕</button>
         <h3>${esc(a.name)}</h3>
         <div>${esc(a.location_name)} · strength <b>${num(a.strength)}</b>${a.supplied === false ? ' · <span class="neg">cut off from supply</span>' : ''}</div>
         <div>${armyOrderText(a)}</div>
@@ -991,7 +1032,7 @@ function renderArmyPanel() {
         ${a.attack_options.length ? 'a neighbouring enemy province to attack it' : 'an enemy province next to the army to attack'}${
         a.landing_options?.length ? ', or <b>an enemy coast to land there</b> (a Polish fleet must hold the sea off it)' : ''}${
         a.airdrop_options?.length ? ', or <b>any enemy province up to four beyond the front for an airdrop</b>' : ''}.
-        Right-click to deselect.</div>`;
+        Right-click to deselect.</div>`);
     $('ap-close').onclick = () => chooseArmy(null);
     panel.querySelectorAll('[data-ap-attack]').forEach((b) => b.onclick = () =>
         act('/army/order', { id: a.id, order: 'attack', target: parseInt(b.dataset.apAttack, 10) }));
@@ -1069,7 +1110,7 @@ function renderWar() {
     }
     html += renderArmies();
     // Declaring war.
-    const targets = state.nation_order.filter((id) => id !== 'POL' && !(state.control || {})[id] &&
+    const targets = state.nation_order.filter((id) => id !== me() && !(state.control || {})[id] &&
         !d.fronts.some((f) => f.enemy === id) && (state.free || ['GER', 'SOV', 'LTU', 'CZE', 'ROU', 'LVA', 'HUN'].includes(id)));
     // Free history: the wars between the powers can be joined.
     if (state.free && (state.ai_wars || []).length) {
@@ -1089,7 +1130,7 @@ function renderWar() {
 
     const tab = $('tab-war');
     const scroll = tab.scrollTop;
-    tab.innerHTML = html;
+    tab.innerHTML = loc(html);
     tab.scrollTop = scroll;
     tab.querySelectorAll('[data-front]').forEach((b) => b.onclick = () => {
         const id = b.dataset.front;
@@ -1108,7 +1149,7 @@ function renderWar() {
         }
     });
     tab.querySelectorAll('[data-join]').forEach((b) => b.onclick = () =>
-        confirm(`${b.textContent} — Poland declares war on everyone on the other side?`) &&
+        confirm(loc(`${b.textContent} — Poland declares war on everyone on the other side?`)) &&
         act('/war/join', { war: b.dataset.join, side_a: b.dataset.side === 'a' }));
     tab.querySelectorAll('[data-declare]').forEach((b) => b.onclick = () =>
         confirm(`Declare war on ${b.textContent}?`) && act('/war/declare', { partner: b.dataset.declare }));
@@ -1218,8 +1259,8 @@ function diplomaticColours() {
     const h = { POL: '#dc143c' };
     const threat = Object.fromEntries(state.derived.threats.map((t) => [t.nation, t]));
     for (const id of state.nation_order) {
-        if (id === 'POL') continue;
-        const tr = state.treaties.filter((t) => (t.a === 'POL' && t.b === id) || (t.b === 'POL' && t.a === id));
+        if (id === me()) continue;
+        const tr = state.treaties.filter((t) => (t.a === me() && t.b === id) || (t.b === me() && t.a === id));
         const t = threat[id];
         let col = '#8a8174';
         if (tr.some((x) => x.type === 'alliance')) col = '#3f9a4a';
@@ -1245,7 +1286,7 @@ function syncMap() {
 
 function renderWorld() {
     const d = state.derived;
-    const treatiesWith = (id) => state.treaties.filter((t) => t.has_pol !== false && ((t.a === 'POL' && t.b === id) || (t.b === 'POL' && t.a === id)));
+    const treatiesWith = (id) => state.treaties.filter((t) => t.has_pol !== false && ((t.a === me() && t.b === id) || (t.b === me() && t.a === id)));
     let html = `<div class="card"><div class="row"><div><b>Alignment: ${esc(d.alignment)}</b></div>
         <div class="muted">Intermarium candidates: ${d.intermarium.map(nationName).join(', ')}</div></div></div>`;
 
@@ -1273,7 +1314,7 @@ function renderWorld() {
     html += `<h3>Nations</h3><table class="grid"><tr><th>Nation</th><th class="num">GDP</th><th class="num">Growth</th>
         <th class="num">Military</th><th class="num">Relations</th><th>Treaties with Poland</th><th>Diplomacy</th></tr>`;
     for (const id of state.nation_order) {
-        if (id === 'POL') continue;
+        if (id === me()) continue;
         const n = state.nations[id];
         const gone = state.control && state.control[id];
         const rel = `<span class="${n.relations >= 0 ? 'pos' : 'neg'}">${num(n.relations)}</span>`;
@@ -1296,14 +1337,14 @@ function renderWorld() {
     }
     html += '</table><div class="note">Green buttons: the partner is likely to accept. * = alliance limited to one aggressor.</div>';
 
-    const foreign = state.treaties.filter((t) => t.a !== 'POL' && t.b !== 'POL' && !t.secret);
+    const foreign = state.treaties.filter((t) => t.a !== me() && t.b !== me() && !t.secret);
     html += `<h3>Treaties between other powers</h3>${foreign.map((t) => `<div>${esc(t.name)} <span class="muted">(${esc(nationName(t.a))} – ${esc(nationName(t.b))}, ${esc(t.since)})</span></div>`).join('') || '<span class="muted">—</span>'}`;
     const flags = Object.entries(state.flags).filter(([, v]) => v).map(([k]) => `<span class="tag">${esc(k.replace(/_/g, ' '))}</span>`).join(' ');
     html += `<h3>State of the world</h3><div>${flags || '<span class="muted">—</span>'}</div>`;
 
     const tab = $('tab-world');
     const scroll = tab.scrollTop;
-    tab.innerHTML = html;
+    tab.innerHTML = loc(html);
     tab.scrollTop = scroll;
     tab.querySelectorAll('[data-war-map]').forEach((b) => b.onclick = () => {
         const w = state.derived.world_wars.find((x) => x.id === b.dataset.warMap);
@@ -1374,7 +1415,7 @@ async function showReport() {
     const STATUS = { open: '…', achieved: '✓', failed: '✗' };
     const bench = r.benchmarks.map((b) => `<tr><td>${esc(b.label)}</td><td class="num">${num(b.player)}</td>
         <td class="num">${num(b.historical)}</td><td class="num">${signed(b.player / b.historical - 1, 0)}</td></tr>`).join('');
-    $('report-body').innerHTML = `<h2>Poland ${esc(r.start)} – ${esc(r.date)}</h2>
+    $('report-body').innerHTML = loc(`<h2>Poland ${esc(r.start)} – ${esc(r.date)}</h2>
         <div class="row"><div class="verdict">${esc(r.verdict)}</div><div class="score" title="Score">${num(r.score)}</div></div>
         <div class="two-col"><div><table class="kv">
             <tr><td>Years of independence</td><td>${num(r.years, 1)}</td></tr>
@@ -1394,7 +1435,7 @@ async function showReport() {
         </div><div><h3>Goals (${r.goals_achieved}/${r.goals.length})</h3>
             ${r.goals.map((g) => `<div class="goal ${g.status}"><div><b>${esc(g.name)}</b><div class="muted">${esc(g.description)}</div></div>
                 <div class="st">${STATUS[g.status]} ${g.date ? esc(g.date) : ''}</div></div>`).join('')}
-        </div></div>`;
+        </div></div>`);
     $('report').classList.remove('hidden');
 }
 
@@ -1413,6 +1454,7 @@ const TUTORIAL = [
 
 function startTutorial(force) {
     if (!force && localStorage.getItem('pl1921-tutorial') === 'done') return;
+    if (me() !== 'POL') return; // the tutorial tells Poland's story
     let i = 0;
     const box = $('tutorial');
     const show = () => {
@@ -1516,7 +1558,7 @@ async function showWalkStep(i) {
         if (r >= 0) { selectedRegion = r; renderProvincePanel(); }
     }
     if (cl) {
-        if (cl.budget) { budgetDraft = JSON.parse(JSON.stringify(cl.budget)); renderBudgetForm(state.nations.POL.budget); }
+        if (cl.budget) { budgetDraft = JSON.parse(JSON.stringify(cl.budget)); renderBudgetForm(state.nations[me()].budget); }
         for (const [sel, v] of Object.entries(cl.fill || {})) {
             const el = document.querySelector(sel);
             if (!el) continue;
@@ -1635,7 +1677,7 @@ function regionXY(r) {
 }
 
 function polishCapital() {
-    const c = mapView?.m?.cities.find((x) => x.cap && x.o === 'POL');
+    const c = mapView?.m?.cities.find((x) => x.cap && x.o === me());
     return c ? { x: c.x, y: c.y } : null;
 }
 
@@ -1714,8 +1756,8 @@ function mapNews(prev, cur) {
     for (const k of keys) {
         const r = +k, a = ctl(prev, r), b = ctl(cur, r);
         if (a === b || !regs[r]) continue;
-        if (b === 'POL') items.push({ r, icon: '🚩', text: `${regs[r].owner === 'POL' ? 'Liberated' : 'Taken'}: ${regs[r].name}`, color: '#7fbf6a' });
-        else if (a === 'POL') items.push({ r, icon: '🏴', text: `Lost to ${nationName(b)}: ${regs[r].name}`, color: '#e06a5a' });
+        if (b === me()) items.push({ r, icon: '🚩', text: `${regs[r].owner === me() ? 'Liberated' : 'Taken'}: ${regs[r].name}`, color: '#7fbf6a' });
+        else if (a === me()) items.push({ r, icon: '🏴', text: `Lost to ${nationName(b)}: ${regs[r].name}`, color: '#e06a5a' });
         else if (aiNews < 8) {
             aiNews++;
             items.push({ r, icon: '⚑', text: `${nationName(b)} ${b === regs[r].owner ? 'retakes' : 'takes'} ${regs[r].name}`, color: '#e0a050' });
@@ -1844,7 +1886,7 @@ function renderCharts() {
         { name: 'Treasury', color: '#6fae5b', get: (h) => h.treasury },
     ]);
     drawChart('chart-military', 'Military strength', [
-        { name: 'Poland', color: '#dc143c', get: (h) => h.military },
+        { name: meInfo().name, color: '#dc143c', get: (h) => h.military },
         { name: 'Germany', color: '#9a9a9a', get: (h) => h.german_military },
         { name: 'Soviet Union', color: '#8b2be2', get: (h) => h.soviet_military },
     ]);
@@ -1870,8 +1912,8 @@ function initMap() {
             if (!info || !e) { tip.classList.add('hidden'); return; }
             const lat = `${Math.abs(info.lat).toFixed(1)}°${info.lat >= 0 ? 'N' : 'S'}`;
             const lon = `${Math.abs(info.lon).toFixed(1)}°${info.lon >= 0 ? 'E' : 'W'}`;
-            tip.innerHTML = `<b>${esc(info.regionName || 'Sea')}</b>${info.owner?.name ? ` · ${esc(info.owner.name)}` : ''}<br>
-                ${esc(info.terrain)}${info.river ? ', river' : ''} · ${lat} ${lon}${hoverAction(info)}`;
+            tip.innerHTML = loc(`<b>${esc(info.regionName || 'Sea')}</b>${info.owner?.name ? ` · ${esc(info.owner.id === 'POL' ? nationName('POL') : info.owner.name)}` : ''}<br>
+                ${esc(info.terrain)}${info.river ? ', river' : ''} · ${lat} ${lon}${hoverAction(info)}`);
             tip.style.left = `${e.offsetX + 14}px`;
             tip.style.top = `${e.offsetY + 14}px`;
             tip.classList.remove('hidden');
@@ -1885,7 +1927,7 @@ function initMap() {
         mapView.render();
     });
     const view = (lon, lat, zoom) => () => { mapView.zoom = zoom; mapView.centerOn(lon, lat); };
-    $('map-home').onclick = view(22.5, 52.0, 14);
+    $('map-home').onclick = () => view(...(HOME_VIEW[me()] || HOME_VIEW.POL))();
     $('map-europe').onclick = view(15, 50, 4.5);
     $('map-world').onclick = view(10, 20, 1.4);
     $('map-big').onclick = () => {
@@ -1954,21 +1996,21 @@ function renderProvincePanel() {
     } else {
         const owner = region.owner;
         const n = state.nations[owner];
-        const ownerName = mapView.m.owners.find((o) => o.id === owner)?.name || owner;
+        const ownerName = owner === 'POL' ? nationName('POL') : mapView.m.owners.find((o) => o.id === owner)?.name || owner;
         html += `<div>${esc(ownerName)}</div>`;
-        if (n && owner !== 'POL') {
+        if (n && owner !== me()) {
             html += `<table class="kv" style="margin-top:6px">
                 <tr><td>Relations with Poland</td><td class="${n.relations >= 0 ? 'pos' : 'neg'}">${num(n.relations)}</td></tr>
                 <tr><td>GDP</td><td>${num(n.gdp)} mln zł</td></tr>
                 <tr><td>Military strength</td><td>${num(n.military_stock)}</td></tr></table>
                 <div class="note">${esc(n.agenda)}</div>
                 <button id="pp-negotiate" class="primary" style="margin-top:8px">Negotiate with ${esc(n.name)}</button>`;
-        } else if (owner !== 'POL') {
+        } else if (owner !== me()) {
             html += '<div class="note">Not an active power in this phase of the game.</div>';
         }
     }
     html += attackSection(selectedRegion);
-    panel.innerHTML = html;
+    panel.innerHTML = loc(html);
     $('pp-close').onclick = () => mapView.selectRegion(0);
     panel.querySelectorAll('[data-strike]').forEach((b) => b.onclick = () => {
         const [kind, id] = b.dataset.strike.split(':');
@@ -2002,7 +2044,7 @@ function enemyEstimate(r) {
 
 function attackSection(r) {
     const who = regionController(r);
-    if (!who || who === 'POL' || !state.nations[who]) return '';
+    if (!who || who === me() || !state.nations[who]) return '';
     if (!state.wars.some((w) => w.enemy === who)) {
         return `<div class="attack-box"><b>⚔ Attack</b><div class="note">Poland is not at war with ${esc(nationName(who))}.
             Declare war in the <b>War</b> tab first; then your armies can attack its provinces.</div></div>`;
@@ -2046,12 +2088,18 @@ function bindTopbar() {
     $('btn-help').onclick = () => startTutorial(true);
     $('report-close').onclick = () => $('report').classList.add('hidden');
     $('btn-end-year').onclick = () => act('/endturn', { months: 12 });
-    $('btn-new').onclick = () => $('newgame').classList.remove('hidden');
+    $('btn-new').onclick = () => {
+        const list = state?.derived?.playable || [];
+        $('newgame-nations').innerHTML = list.map((n) => `<label class="nation-pick"><input type="radio" name="nation" value="${n.id}"
+            ${n.id === me() ? 'checked' : ''}><b>${esc(n.name)}</b><span title="${esc(n.intro || '')}">${esc(NATION_TAGLINE[n.id] || '')}</span></label>`).join('');
+        $('newgame').classList.remove('hidden');
+    };
     $('newgame-cancel').onclick = () => $('newgame').classList.add('hidden');
     document.querySelectorAll('#newgame [data-free]').forEach((b) => b.onclick = async () => {
         $('newgame').classList.add('hidden');
         budgetDraft = null;
-        await act('/new', { free: b.dataset.free === '1' });
+        const nation = document.querySelector('#newgame input[name=nation]:checked')?.value || 'POL';
+        await act('/new', { free: b.dataset.free === '1', nation });
         $('propose-result').innerHTML = '';
     });
     $('btn-save').onclick = async () => {

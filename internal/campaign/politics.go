@@ -68,6 +68,28 @@ type Politics struct {
 	Unrest       float64            `json:"unrest"` // share of revenue lost to unrest in disloyal provinces
 }
 
+// newPoliticsFor: the government of a nation other than Poland in 1921.
+func newPoliticsFor(pk *nationPack) Politics {
+	p := newPolitics()
+	p.Regime = pk.Regime
+	p.Support = map[string]float64{}
+	for k, v := range pk.Support {
+		p.Support[k] = v
+	}
+	p.Government = append([]string(nil), pk.Government...)
+	p.NextElection = pk.NextElection
+	switch pk.Regime {
+	case RegimeDictatorship:
+		p.Legitimacy, p.ArmyLoyalty = 45, 75
+		p.Policies["press"] = "censored"
+		p.Policies["minorities"] = "autonomy" // korenizatsiya
+		p.Policies["labour"] = "social"
+	default:
+		p.Legitimacy = 60
+	}
+	return p
+}
+
 func newPolitics() Politics {
 	return Politics{
 		Regime: RegimeDemocracy,
@@ -177,10 +199,10 @@ func (c *Campaign) coalitionOptions() [][]string {
 	return out
 }
 
-func coalitionName(set []string) string {
+func (c *Campaign) coalitionName(set []string) string {
 	names := make([]string, len(set))
 	for i, id := range set {
-		names[i] = partyByID[id].Name
+		names[i] = c.partyName(id)
 	}
 	return strings.Join(names, " + ")
 }
@@ -248,7 +270,7 @@ func (c *Campaign) holdElection(early bool) {
 			demands = append(demands, d.Text)
 		}
 		pol.Government = saved
-		choices[i] = EventChoice{Label: fmt.Sprintf("%s (%.0f%% of seats)", coalitionName(o), total*100),
+		choices[i] = EventChoice{Label: fmt.Sprintf("%s (%.0f%% of seats)", c.coalitionName(o), total*100),
 			Effect: "Demands: " + strings.Join(demands, "; ")}
 	}
 	c.PendingEvents = append(c.PendingEvents, PendingEvent{
@@ -263,7 +285,7 @@ func (c *Campaign) formGovernment(set []string) {
 	pol.Government = set
 	pol.Patience = 6
 	pol.Options = nil
-	c.logf("politics", "New government: %s.", coalitionName(set))
+	c.logf("politics", "New government: %s.", c.coalitionName(set))
 }
 
 // politicsTick runs one month of domestic politics.
@@ -275,10 +297,7 @@ func (c *Campaign) politicsTick() {
 	n := c.Player()
 
 	// --- Support drifts with the economy and policies ---------------------
-	target := map[string]float64{
-		"endecja": 0.26, "chadecja": 0.08, "peasant": 0.24, "pps": 0.12,
-		"minorities": 0.16, "sanacja": 0.10, "communists": 0.04,
-	}
+	target := c.supportTarget()
 	if c.Flags[FlagSanation] {
 		target["sanacja"] += 0.12
 		target["endecja"] -= 0.04
@@ -340,7 +359,7 @@ func (c *Campaign) politicsTick() {
 	unrest := 0.0
 	totalPop := math.Max(c.totalPopulation(), 1)
 	for _, p := range c.Provinces {
-		if c.regionController(p.Region) != PlayerNation {
+		if c.regionController(p.Region) != c.me() {
 			continue
 		}
 		minority := 0.0

@@ -76,7 +76,7 @@ func (c *Campaign) firstBomb() {
 	c.Military.Nukes++
 	c.logf("military", "Poland has an atomic bomb. The test in the Polesie marshes is heard of in every capital.")
 	for id, n := range c.Nations {
-		if id != PlayerNation && c.controller(id) == id {
+		if id != c.me() && c.controller(id) == id {
 			n.Relations = clamp(n.Relations-5, -100, 100)
 		}
 	}
@@ -152,7 +152,7 @@ func (c *Campaign) NuclearStrike(enemy string, r int) error {
 	}
 	// The world's answer.
 	for id, n := range c.Nations {
-		if id == PlayerNation || c.controller(id) != id {
+		if id == c.me() || c.controller(id) != id {
 			continue
 		}
 		d := -25.0
@@ -195,7 +195,7 @@ func (c *Campaign) nuclearSurrender(w *War) {
 	c.logf("war", "%s surrenders unconditionally. The atomic bomb has ended the war.", name)
 	for r, reg := range c.Regions {
 		if reg.Owner == enemy && c.regionController(r) == enemy && c.annexable(r) && c.Nuked[r] == "" {
-			c.setRegionController(r, PlayerNation)
+			c.setRegionController(r, c.me())
 		}
 	}
 	// Every war it fights ends first, so the peace with Poland is not a

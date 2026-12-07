@@ -217,7 +217,7 @@ func (c *Campaign) homePort() (int, string) {
 	best, zone := 0, ""
 	for _, p := range c.Provinces {
 		r := p.Region
-		if p.Ceded || c.regionController(r) != PlayerNation || r <= 0 || r >= len(c.Regions) || len(c.Regions[r].Zones) == 0 {
+		if p.Ceded || c.regionController(r) != c.me() || r <= 0 || r >= len(c.Regions) || len(c.Regions[r].Zones) == 0 {
 			continue
 		}
 		if best == 0 || p.Port && !c.provinceHasPort(best) {
@@ -610,7 +610,7 @@ func (c *Campaign) navalMonth() {
 			continue
 		case E <= 0:
 			if P > 0 {
-				c.SeaControl[z.ID] = PlayerNation
+				c.SeaControl[z.ID] = c.me()
 			}
 		case P > 0:
 			c.seaBattle(z, fighters, P+A, E, enemies, rng)
@@ -665,7 +665,7 @@ func (c *Campaign) seaBattle(z SeaZone, fleets []*Fleet, P, E float64, enemies m
 	}
 	won := ratio >= 1
 	if won {
-		c.SeaControl[z.ID] = PlayerNation
+		c.SeaControl[z.ID] = c.me()
 	} else {
 		c.SeaControl[z.ID] = c.strongest(enemies)
 	}
@@ -727,7 +727,7 @@ func (c *Campaign) raid(z SeaZone, raiders []*Fleet, rng *rand.Rand) {
 	for _, id := range sortedKeys(boolKeys(targets)) {
 		e := c.Nations[id]
 		d := math.Min(e.GDP*0.02, R*0.6*luck/float64(len(targets)))
-		if c.SeaControl[z.ID] != PlayerNation && c.SeaControl[z.ID] != "" {
+		if c.SeaControl[z.ID] != c.me() && c.SeaControl[z.ID] != "" {
 			d *= 0.6 // escorted convoys
 		}
 		e.GDP -= d
@@ -760,7 +760,7 @@ func (c *Campaign) shellCoast(f *Fleet) {
 		f.Order, f.Region = FleetHold, 0
 		return
 	}
-	if c.SeaControl[f.Zone] != PlayerNation {
+	if c.SeaControl[f.Zone] != c.me() {
 		f.Report = "Cannot close the coast of " + c.Regions[r].Name + ": the enemy holds the sea."
 		return
 	}
@@ -809,7 +809,7 @@ func (c *Campaign) cleanFleets() {
 // seaHeld: Poland controls a zone this month (or no enemy contests it and a
 // Polish fleet is there).
 func (c *Campaign) seaHeld(zone string) bool {
-	return c.SeaControl[zone] == PlayerNation
+	return c.SeaControl[zone] == c.me()
 }
 
 // seaSupplied: held coastal provinces supplied over a sea Poland controls.
@@ -851,7 +851,7 @@ func (c *Campaign) seaRoute(a, b string) bool {
 				continue
 			}
 			seen[nb] = true
-			if o := c.SeaControl[nb]; o != "" && o != PlayerNation && nb != b {
+			if o := c.SeaControl[nb]; o != "" && o != c.me() && nb != b {
 				continue
 			}
 			queue = append(queue, nb)
@@ -1003,7 +1003,7 @@ func (c *Campaign) landings(rng *rand.Rand, enemies map[string]*War, polLossByWa
 		}
 		reg := c.Regions[t]
 		if ratio < 0.9 && rng.Float64() < math.Min(0.9, (1/ratio-1)*0.7) {
-			c.setRegionController(t, PlayerNation)
+			c.setRegionController(t, c.me())
 			if w.forces != nil {
 				w.forces[t] = 0
 			}

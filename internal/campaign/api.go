@@ -36,8 +36,10 @@ func NewHandler(savesPath, mapPath string) *Handler {
 	return h
 }
 
-func (h *Handler) newCampaign(seed int64) *Campaign {
-	c := NewCampaign(seed)
+func (h *Handler) newCampaign(seed int64) *Campaign { return h.newCampaignAs(seed, PlayerNation) }
+
+func (h *Handler) newCampaignAs(seed int64, nation string) *Campaign {
+	c := NewCampaignAs(seed, nation)
 	c.initProvinces(h.world)
 	return c
 }
@@ -102,6 +104,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 				h.c = h.newCampaign(time.Now().UnixNano())
 			}
 			out, err := fn(r)
+			msg := ""
+			if err != nil {
+				msg = h.c.localise(err.Error())
+			}
 			h.mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
 			if err != nil {
@@ -111,7 +117,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 					status = http.StatusInternalServerError
 				}
 				w.WriteHeader(status)
-				json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+				json.NewEncoder(w).Encode(map[string]string{"error": msg})
 				return
 			}
 			json.NewEncoder(w).Encode(out)
@@ -204,6 +210,39 @@ type Derived struct {
 	Goals         []GoalStatus                          `json:"goals"`
 	Navy          NavyView                              `json:"navy"`
 	Air           AirView                               `json:"air"`
+	Player        PlayerInfo                            `json:"player"`
+	Playable      []PlayerInfo                          `json:"playable"`
+}
+
+// PlayerInfo names a playable nation.
+type PlayerInfo struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Adjective   string `json:"adjective"`
+	Capital     string `json:"capital"`
+	CapitalCity string `json:"capital_city"`
+	Intro       string `json:"intro,omitempty"`
+}
+
+func playerInfo(id string) PlayerInfo {
+	pk := nationPacks[id]
+	intro := pk.Intro
+	if id == PlayerNation {
+		intro = "The original campaign: the Second Polish Republic between Germany and Soviet Russia, with its own events, goals and walkthroughs."
+	}
+	return PlayerInfo{ID: id, Name: pk.Name, Adjective: pk.Adjective, Capital: pk.Capital, CapitalCity: pk.CapitalCity, Intro: intro}
+}
+
+// localiseMap rewrites UI descriptions written for Poland.
+func (c *Campaign) localiseMap(m map[string]string) map[string]string {
+	if c.polish() {
+		return m
+	}
+	out := map[string]string{}
+	for k, v := range m {
+		out[k] = c.localise(v)
+	}
+	return out
 }
 
 // WillingnessView is an AI power's attitude to a treaty proposal.
@@ -256,7 +295,7 @@ func (h *Handler) view() *View {
 		UnitQuality:   map[string]float64{},
 		Doctrines:     Doctrines,
 		ArmsCatalog:   ArmsCatalog,
-		Parties:       Parties,
+		Parties:       c.parties(),
 		PolicyOptions: PolicyOptions,
 		Demands:       c.Demands(),
 		Threats:       c.Threats(),
@@ -269,8 +308,9 @@ func (h *Handler) view() *View {
 		PlantTypes:    PlantTypes,
 		Garrison:      c.poolUnits(),
 		GarrisonPower: c.garrisonPower(),
-		ArmyOrders:    ArmyOrders,
-		Postures:      Postures,
+		ArmyOrders:    c.localiseMap(ArmyOrders),
+		Postures:      c.localiseMap(Postures),
+		Player:        playerInfo(c.me()),
 		WarPower:      c.warPower(),
 		Occupied:      c.occupiedShare(),
 		WorldWars:     c.WorldWars(),
@@ -281,8 +321,13 @@ func (h *Handler) view() *View {
 	if c.Wars == nil {
 		c.Wars = []*War{}
 	}
+	for _, id := range PlayableNations {
+		d.Playable = append(d.Playable, playerInfo(id))
+	}
+	d.Navy.Orders = c.localiseMap(d.Navy.Orders)
+	d.Air.Missions = c.localiseMap(d.Air.Missions)
 	for _, id := range c.NationOrder {
-		if id == PlayerNation {
+		if id == c.me() {
 			continue
 		}
 		w := map[string]WillingnessView{}
@@ -334,8 +379,9 @@ func (h *Handler) get(r *http.Request) (interface{}, error) { return h.view(), n
 
 func (h *Handler) newGame(r *http.Request) (interface{}, error) {
 	var req struct {
-		Seed int64 `json:"seed"`
-		Free bool  `json:"free"`
+		Seed   int64  `json:"seed"`
+		Free   bool   `json:"free"`
+		Nation string `json:"nation"`
 	}
 	if r.Method == http.MethodPost && r.ContentLength > 0 {
 		if err := decode(r, &req); err != nil {
@@ -345,7 +391,10 @@ func (h *Handler) newGame(r *http.Request) (interface{}, error) {
 	if req.Seed == 0 {
 		req.Seed = time.Now().UnixNano()
 	}
-	h.c = h.newCampaign(req.Seed)
+	if nationPacks[req.Nation] == nil {
+		req.Nation = PlayerNation
+	}
+	h.c = h.newCampaignAs(req.Seed, req.Nation)
 	if req.Free {
 		h.c.Free = true
 		h.c.logf("world", "Free history: any nation can be fought, any war joined, every conquest kept; science is limited only by what Poland researches.")

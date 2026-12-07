@@ -142,6 +142,10 @@ func (c *Campaign) initArmies() {
 	if len(c.Regions) == 0 {
 		return
 	}
+	if !c.polish() {
+		c.initNationArmies()
+		return
+	}
 	c.Armies = nil
 	for _, a := range []struct {
 		name, at string
@@ -186,13 +190,13 @@ func (c *Campaign) normaliseArmies() {
 // capitalRegion is the seat of government: Warsaw, or the most valuable
 // province still held.
 func (c *Campaign) capitalRegion() int {
-	if r := c.regionByName("Warsaw Voivodeship"); r > 0 && c.regionController(r) == PlayerNation {
+	if r := c.regionByName(c.pack().Capital); r > 0 && c.regionController(r) == c.me() {
 		return r
 	}
 	// The government moves to the largest part of the country still held.
 	best, bv := 0, -1.0
 	for _, r := range c.polishRegions() {
-		if c.Regions[r].Owner != PlayerNation {
+		if c.Regions[r].Owner != c.me() {
 			continue
 		}
 		if v := float64(len(c.distances(r))) + c.Regions[r].Value; v > bv {
@@ -215,7 +219,7 @@ func (c *Campaign) distances(from int) map[int]int {
 		r := queue[0]
 		queue = queue[1:]
 		for _, nb := range c.Regions[r].Neighbours {
-			if _, seen := d[nb]; seen || c.regionController(nb) != PlayerNation {
+			if _, seen := d[nb]; seen || c.regionController(nb) != c.me() {
 				continue
 			}
 			d[nb] = d[r] + 1
@@ -236,7 +240,7 @@ func (c *Campaign) path(a, b int) []int {
 		r := queue[0]
 		queue = queue[1:]
 		for _, nb := range c.Regions[r].Neighbours {
-			if _, seen := parent[nb]; seen || c.regionController(nb) != PlayerNation {
+			if _, seen := parent[nb]; seen || c.regionController(nb) != c.me() {
 				continue
 			}
 			parent[nb] = r
@@ -260,13 +264,13 @@ func (c *Campaign) fixArmyLocations() {
 	}
 	capital := c.capitalRegion()
 	for _, a := range c.Armies {
-		if a.Location > 0 && a.Location < len(c.Regions) && c.regionController(a.Location) == PlayerNation {
+		if a.Location > 0 && a.Location < len(c.Regions) && c.regionController(a.Location) == c.me() {
 			continue
 		}
 		best := 0
 		if a.Location > 0 && a.Location < len(c.Regions) {
 			for _, nb := range c.Regions[a.Location].Neighbours {
-				if c.regionController(nb) == PlayerNation {
+				if c.regionController(nb) == c.me() {
 					best = nb
 					break
 				}
@@ -304,7 +308,7 @@ func (c *Campaign) CreateArmy(name string, location int) (*Army, error) {
 	if location == 0 {
 		location = c.capitalRegion()
 	}
-	if location <= 0 || location >= len(c.Regions) || c.regionController(location) != PlayerNation {
+	if location <= 0 || location >= len(c.Regions) || c.regionController(location) != c.me() {
 		return nil, &ActionError{"An army must be formed on Polish-held land."}
 	}
 	if name == "" {
@@ -373,7 +377,7 @@ func (c *Campaign) OrderArmy(id, order string, target int, auto bool) error {
 	}
 	switch order {
 	case OrderMove:
-		if target <= 0 || target >= len(c.Regions) || c.regionController(target) != PlayerNation {
+		if target <= 0 || target >= len(c.Regions) || c.regionController(target) != c.me() {
 			return &ActionError{"Armies move only through Polish-held provinces."}
 		}
 		if c.path(a.Location, target) == nil {
@@ -438,7 +442,7 @@ func (c *Campaign) supplyFactor(a *Army) float64 {
 	if !a.Supplied {
 		f *= 0.7
 	}
-	if reg := c.Regions[a.Location]; reg.Owner != PlayerNation && !c.Annexed[a.Location] {
+	if reg := c.Regions[a.Location]; reg.Owner != c.me() && !c.Annexed[a.Location] {
 		f *= 0.9 // hostile population, long supply lines
 	}
 	return f
@@ -454,7 +458,7 @@ func (c *Campaign) enemyEdge(w *War) float64 {
 
 func (c *Campaign) terrainDefence(r int) float64 {
 	d := c.Regions[r].Defence
-	if c.Regions[r].Name == "Warsaw Voivodeship" {
+	if c.Regions[r].Name == c.pack().Capital {
 		d += 0.4 // a fortified capital
 	}
 	return d
@@ -489,7 +493,7 @@ func (c *Campaign) regionDefence() (map[int]float64, map[int]map[string]float64)
 			switch {
 			case atWar[o]:
 				weight[r] = 4
-			case o != PlayerNation && o != "" && !c.allied(PlayerNation, o) && weight[r] < 2:
+			case o != c.me() && o != "" && !c.allied(c.me(), o) && weight[r] < 2:
 				weight[r] = 2
 			}
 		}
@@ -562,7 +566,7 @@ func (c *Campaign) deployEnemy(w *War, def map[int]float64, rng *rand.Rand, newM
 		for _, t := range theirs {
 			best := 0.0
 			for _, r := range c.Regions[t].Neighbours {
-				if c.regionController(r) != PlayerNation {
+				if c.regionController(r) != c.me() {
 					continue
 				}
 				v := 1 + 3*c.Regions[r].Value
@@ -613,7 +617,7 @@ func (c *Campaign) staffOrders() {
 			for _, t := range sortedIntKeys(w.forces) {
 				var nbs []int
 				for _, r := range c.Regions[t].Neighbours {
-					if c.regionController(r) == PlayerNation {
+					if c.regionController(r) == c.me() {
 						nbs = append(nbs, r)
 					}
 				}
@@ -630,7 +634,7 @@ func (c *Campaign) staffOrders() {
 		for _, r := range c.polishRegions() {
 			for _, nb := range c.Regions[r].Neighbours {
 				p := c.regionController(nb)
-				if p == "" || p == PlayerNation || c.allied(PlayerNation, p) || c.Nations[p] == nil {
+				if p == "" || p == c.me() || c.allied(c.me(), p) || c.Nations[p] == nil {
 					continue
 				}
 				threat[r] += c.Nations[p].MilitaryStock * (0.1 + c.Tension[p]/100) / 4
@@ -720,12 +724,12 @@ func (c *Campaign) planOffensive(auto []*Army, need map[int]float64) {
 			}
 			_, def := c.attackOdds(nil, w, t, depth)
 			score := (1 + 3*c.Regions[t].Value) * math.Pow(0.8, float64(depth[t])) / def
-			if c.Regions[t].Owner == PlayerNation {
+			if c.Regions[t].Owner == c.me() {
 				score *= 2 // liberate Polish land first
 			}
 			stage, stageDef := 0, -1.0
 			for _, r := range c.Regions[t].Neighbours {
-				if c.regionController(r) == PlayerNation && need[r] > stageDef {
+				if c.regionController(r) == c.me() && need[r] > stageDef {
 					stage, stageDef = r, need[r]
 				}
 			}
@@ -766,7 +770,7 @@ func (c *Campaign) staffOffensives(auto []*Army) {
 				seen[t] = true
 				need := 1.3
 				if w.Posture == "defend" {
-					if c.Regions[t].Owner != PlayerNation {
+					if c.Regions[t].Owner != c.me() {
 						continue
 					}
 					need = 1.2
@@ -822,7 +826,7 @@ func (c *Campaign) depthFromPoland() map[int]int {
 	d := map[int]int{}
 	var queue []int
 	for _, r := range c.polishRegions() {
-		if c.Regions[r].Owner == PlayerNation || c.Annexed[r] {
+		if c.Regions[r].Owner == c.me() || c.Annexed[r] {
 			d[r] = 0
 			queue = append(queue, r)
 		}
@@ -935,7 +939,7 @@ func (c *Campaign) destroyArmy(a *Army) {
 func (c *Campaign) retreat(a *Army, supply map[int]int) {
 	best, bd := 0, math.MaxInt32
 	for _, nb := range c.Regions[a.Location].Neighbours {
-		if c.regionController(nb) != PlayerNation {
+		if c.regionController(nb) != c.me() {
 			continue
 		}
 		d, ok := supply[nb]
@@ -1002,7 +1006,7 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 			f := w.forces[t] * edge
 			best, bestScore := 0, 0.0
 			for _, r := range c.Regions[t].Neighbours {
-				if c.regionController(r) != PlayerNation {
+				if c.regionController(r) != c.me() {
 					continue
 				}
 				v := 1 + 3*c.Regions[r].Value
@@ -1065,12 +1069,12 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		if ratio < 0.9 && polTaken[w.Enemy] < polLimits[w.Enemy] && rng.Float64() < math.Min(0.9, (1/ratio-1)*0.6) {
 			polTaken[w.Enemy]++
 			name := c.Regions[t].Name
-			if c.Regions[t].Owner == PlayerNation {
+			if c.Regions[t].Owner == c.me() {
 				w.MonthFreed = append(w.MonthFreed, name)
 			} else {
 				w.MonthTaken = append(w.MonthTaken, name)
 			}
-			c.setRegionController(t, PlayerNation)
+			c.setRegionController(t, c.me())
 			w.forces[t] = 0
 			for _, a := range as {
 				a.Location, a.Order, a.Target = t, OrderHold, 0
@@ -1093,7 +1097,7 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 	}
 	var falls []fall
 	for _, r := range sortedIntKeys(attacks) {
-		if c.regionController(r) != PlayerNation {
+		if c.regionController(r) != c.me() {
 			continue
 		}
 		A, main, mainF := 0.0, "", 0.0
@@ -1186,7 +1190,7 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 	for _, w := range c.Wars {
 		n2 := 0.8 + 0.4*rng.Float64()
 		for _, a := range w.Allies {
-			if !powerProfiles[a].Neighbour || a == "GER" || a == "SOV" {
+			if !c.profile(a).Neighbour || a == "GER" || a == "SOV" {
 				c.enemyLoss(w, c.Nations[a].MilitaryStock*c.reliability(a)*0.004*n2)
 			}
 		}
@@ -1240,7 +1244,7 @@ func (c *Campaign) checkExhaustion(w *War, ratio float64) {
 	e := c.Nations[w.Enemy]
 	held := 0.0
 	for r, o := range c.RegionControl {
-		if o == PlayerNation && c.Regions[r].Owner == w.Enemy && !c.Annexed[r] {
+		if o == c.me() && c.Regions[r].Owner == w.Enemy && !c.Annexed[r] {
 			held += c.Regions[r].Value
 		}
 	}

@@ -77,7 +77,7 @@ func (c *Campaign) airShare(id string) float64 {
 	switch {
 	case id == "GER" && c.Flags[FlagNazi], id == "GBR", id == "USA":
 		s *= 1.4
-	case !powerProfiles[id].Great:
+	case !c.profile(id).Great:
 		s *= 0.7
 	}
 	return s
@@ -242,11 +242,18 @@ func (c *Campaign) airMonth() {
 		defence := homeF*share + aa*share + pf*0.3
 		if eb > 1 {
 			hit := eb * 0.5 / (1 + defence/eb)
+			target := c.polishIndustrialRegion()
+			if !c.polish() {
+				// A large country: only the industry near the front is in reach.
+				var exposed float64
+				exposed, target = c.exposedIndustry(w.Enemy)
+				hit *= exposed
+			}
 			p := c.Player()
 			p.Capital = math.Max(0, p.Capital-hit*2)
 			p.Stability = clamp(p.Stability-math.Min(1.5, hit/200), 0, 100)
 			c.enemyLoss(w, math.Min(eb*0.2, defence*0.04))
-			if r := c.polishIndustrialRegion(); r > 0 && hit >= 5 {
+			if r := target; r > 0 && hit >= 5 {
 				text := fmt.Sprintf("%s bombs %s: %.0f mln zł of capital destroyed.", e.Name, c.Regions[r].Name, hit*2)
 				air.Raids = append(air.Raids, AirRaid{From: c.bombingTarget(w.Enemy), To: r, Text: text})
 				parts = append(parts, fmt.Sprintf("enemy raids on %s (%.0f mln zł)", c.Regions[r].Name, hit*2))
@@ -293,11 +300,51 @@ func (c *Campaign) bombingTarget(id string) int {
 }
 
 // polishIndustrialRegion: the Polish province enemy bombers go for.
+// exposedIndustry: the share of the player's industry within bomber range
+// (two provinces) of land the enemy holds, and its most industrial
+// province there.
+func (c *Campaign) exposedIndustry(enemy string) (float64, int) {
+	d := map[int]int{}
+	var queue []int
+	for r := range c.Regions {
+		if r > 0 && c.regionController(r) == enemy {
+			d[r] = 0
+			queue = append(queue, r)
+		}
+	}
+	for len(queue) > 0 {
+		r := queue[0]
+		queue = queue[1:]
+		if d[r] >= 2 {
+			continue
+		}
+		for _, nb := range c.Regions[r].Neighbours {
+			if _, seen := d[nb]; !seen {
+				d[nb] = d[r] + 1
+				queue = append(queue, nb)
+			}
+		}
+	}
+	share, best, bi := 0.0, 0, -1.0
+	for _, p := range c.Provinces {
+		if p.Ceded || c.regionController(p.Region) != c.me() {
+			continue
+		}
+		if _, ok := d[p.Region]; ok {
+			share += p.Industry
+			if p.Industry > bi {
+				best, bi = p.Region, p.Industry
+			}
+		}
+	}
+	return math.Min(1, share), best
+}
+
 func (c *Campaign) polishIndustrialRegion() int {
 	ps := append([]*Province(nil), c.Provinces...)
 	sort.SliceStable(ps, func(i, j int) bool { return ps[i].Industry > ps[j].Industry })
 	for _, p := range ps {
-		if !p.Ceded && c.regionController(p.Region) == PlayerNation {
+		if !p.Ceded && c.regionController(p.Region) == c.me() {
 			return p.Region
 		}
 	}

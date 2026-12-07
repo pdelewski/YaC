@@ -125,20 +125,20 @@ func (c *Campaign) Hostility(id string) float64 {
 	if n == nil || c.controller(id) != id {
 		return 0
 	}
-	if c.allied(PlayerNation, id) {
+	if c.allied(c.me(), id) {
 		return 0
 	}
-	h := -n.Relations + powerProfiles[id].Claims
+	h := -n.Relations + c.profile(id).Claims
 	if id == "GER" && c.Flags[FlagNazi] {
 		h += 20
 	}
-	if id == "SOV" && c.Flags[FlagPartitionPact] {
+	if id == "SOV" && c.Flags[FlagPartitionPact] && c.polish() {
 		h += 40
 	}
 	if id == "LTU" && c.Flags[FlagWilnoCompromise] {
 		h -= 20
 	}
-	if c.treaty(PlayerNation, id, TreatyNAP) != nil {
+	if c.treaty(c.me(), id, TreatyNAP) != nil {
 		h -= 40
 	}
 	return clamp(h, 0, 100)
@@ -149,10 +149,10 @@ func (c *Campaign) Hostility(id string) float64 {
 func (c *Campaign) Deterrence(id string) float64 {
 	d := c.warPower()
 	for _, t := range c.Treaties {
-		if !t.Has(PlayerNation) {
+		if !t.Has(c.me()) {
 			continue
 		}
-		ally := t.Other(PlayerNation)
+		ally := t.Other(c.me())
 		if ally == id || c.allied(ally, id) || c.controller(ally) != ally {
 			continue
 		}
@@ -163,7 +163,7 @@ func (c *Campaign) Deterrence(id string) float64 {
 		switch {
 		case t.Type == TreatyAlliance:
 			weight = c.reliability(ally)
-		case t.Type == TreatyGuarantee && t.B == PlayerNation:
+		case t.Type == TreatyGuarantee && t.B == c.me():
 			weight = c.reliability(ally) * 0.6
 		}
 		d += c.Nations[ally].MilitaryStock * weight
@@ -177,7 +177,7 @@ func (c *Campaign) Deterrence(id string) float64 {
 	} else {
 		// A nuclear ally's umbrella.
 		for _, t := range c.Treaties {
-			if t.Has(PlayerNation) && t.Other(PlayerNation) == "USA" && c.Flags[FlagUSBomb] &&
+			if t.Has(c.me()) && t.Other(c.me()) == "USA" && c.Flags[FlagUSBomb] &&
 				(t.Type == TreatyAlliance || t.Type == TreatyGuarantee) {
 				d *= 1.8
 				break
@@ -201,7 +201,7 @@ func (c *Campaign) attackForce(id string) float64 {
 	if c.nuclearPower(id) && !c.Tech.Researched["nuclear_weapon"] {
 		f *= 1.3 // nuclear blackmail
 	}
-	if c.Flags[FlagPartitionPact] && (id == "GER" || id == "SOV") {
+	if c.Flags[FlagPartitionPact] && (id == "GER" || id == "SOV") && c.polish() {
 		other := map[string]string{"GER": "SOV", "SOV": "GER"}[id]
 		f += c.Nations[other].MilitaryStock * 0.5
 	}
@@ -210,6 +210,9 @@ func (c *Campaign) attackForce(id string) float64 {
 
 // ready reports whether a power is willing to go to war at all.
 func (c *Campaign) ready(id string) bool {
+	if !c.polish() {
+		return c.readyAgainst(id)
+	}
 	switch id {
 	case "GER":
 		return c.Flags[FlagNazi] && !c.Date.Before(1938, 10)
@@ -235,7 +238,7 @@ type ThreatView struct {
 // Threats lists the powers that could attack Poland.
 func (c *Campaign) Threats() []ThreatView {
 	var out []ThreatView
-	for _, id := range []string{"GER", "SOV", "LTU", "CZE"} {
+	for _, id := range c.pack().Threats {
 		if c.Nations[id] == nil || c.controller(id) != id {
 			continue
 		}
@@ -301,7 +304,7 @@ type DiplomacyResult struct {
 // treatyScore is how willing partner is to sign a treaty of the given type.
 func (c *Campaign) treatyScore(id, typ string) (float64, string) {
 	n := c.Nations[id]
-	prof := powerProfiles[id]
+	prof := c.profile(id)
 	p := c.Player()
 	score := n.Relations
 	regime := c.Politics.Regime
@@ -342,7 +345,7 @@ func (c *Campaign) treatyScore(id, typ string) (float64, string) {
 	conflicts := map[string][]string{"GER": {"FRA", "SOV", "CZE"}, "SOV": {"GER"}, "FRA": {"GER"}, "CZE": {"GER"}, "LTU": {}}
 	if typ == TreatyAlliance {
 		for _, other := range conflicts[id] {
-			if c.allied(PlayerNation, other) {
+			if c.allied(c.me(), other) {
 				return -100, fmt.Sprintf("%s will not ally with Poland while Poland is allied with %s.", n.Name, c.Nations[other].Name)
 			}
 		}
@@ -386,7 +389,7 @@ func (c *Campaign) ProposeTreaty(id, typ string) (*DiplomacyResult, error) {
 	if typ != TreatyAlliance && typ != TreatyNAP && typ != TreatyGuarantee {
 		return nil, &ActionError{"Unknown treaty type."}
 	}
-	old := c.treaty(PlayerNation, id, typ)
+	old := c.treaty(c.me(), id, typ)
 	if old != nil && (typ != TreatyAlliance || old.Against == "") {
 		return nil, &ActionError{"That treaty is already in force."}
 	}
@@ -408,22 +411,22 @@ func (c *Campaign) ProposeTreaty(id, typ string) (*DiplomacyResult, error) {
 	var name, against string
 	switch typ {
 	case TreatyNAP:
-		name = fmt.Sprintf("Polish-%s Non-Aggression Pact", adjective(id))
+		name = fmt.Sprintf("%s-%s Non-Aggression Pact", c.playerAdj(), adjective(id))
 	case TreatyGuarantee:
-		name = fmt.Sprintf("%s guarantee of Poland", adjective(id))
+		name = fmt.Sprintf("%s guarantee of %s", adjective(id), c.playerName())
 	default:
-		name = fmt.Sprintf("Polish-%s Alliance", adjective(id))
+		name = fmt.Sprintf("%s-%s Alliance", c.playerAdj(), adjective(id))
 	}
-	t := c.addTreaty(typ, PlayerNation, id, name, against)
+	t := c.addTreaty(typ, c.me(), id, name, against)
 	if typ == TreatyGuarantee {
-		t.A, t.B = id, PlayerNation
+		t.A, t.B = id, c.me()
 	}
 	c.onTreatySigned(t)
 	return &DiplomacyResult{Accepted: true, Message: name + " signed."}, nil
 }
 
 func adjective(id string) string {
-	m := map[string]string{"GER": "German", "SOV": "Soviet", "FRA": "French", "GBR": "British", "USA": "American",
+	m := map[string]string{"POL": "Polish", "GER": "German", "SOV": "Soviet", "FRA": "French", "GBR": "British", "USA": "American",
 		"ITA": "Italian", "CZE": "Czechoslovak", "ROU": "Romanian", "LTU": "Lithuanian", "LVA": "Latvian",
 		"HUN": "Hungarian", "SWE": "Swedish"}
 	if a, ok := m[id]; ok {
@@ -434,7 +437,7 @@ func adjective(id string) string {
 
 // onTreatySigned applies the side effects of a new Polish treaty.
 func (c *Campaign) onTreatySigned(t *Treaty) {
-	partner := t.Other(PlayerNation)
+	partner := t.Other(c.me())
 	c.changeRelations(partner, 10, 8)
 	switch t.Type {
 	case TreatyNAP:
@@ -469,14 +472,14 @@ func (c *Campaign) CancelTreaty(id string) error {
 		if t.ID != id {
 			continue
 		}
-		if !t.Has(PlayerNation) {
+		if !t.Has(c.me()) {
 			return &ActionError{"Poland is not a party to that treaty."}
 		}
-		partner := t.Other(PlayerNation)
+		partner := t.Other(c.me())
 		c.removeTreaty(t)
 		c.changeRelations(partner, -35, -20)
 		for _, other := range c.NationOrder {
-			if other != PlayerNation && other != partner {
+			if other != c.me() && other != partner {
 				c.changeRelations(other, -3, -1) // Poland's word is worth less
 			}
 		}
@@ -540,21 +543,21 @@ func (c *Campaign) DiplomaticAction(action, id string) error {
 // Alignment describes Poland's diplomatic camp.
 func (c *Campaign) Alignment() string {
 	switch {
-	case c.allied(PlayerNation, "GER"):
+	case c.allied(c.me(), "GER"):
 		return "German bloc"
-	case c.allied(PlayerNation, "SOV"):
+	case c.allied(c.me(), "SOV"):
 		return "Soviet bloc"
 	}
 	members := 0
 	for _, m := range IntermariumMembers {
-		if t := c.treaty(PlayerNation, m, TreatyAlliance); t != nil && t.Against == "" && c.controller(m) == m {
+		if t := c.treaty(c.me(), m, TreatyAlliance); t != nil && t.Against == "" && c.controller(m) == m {
 			members++
 		}
 	}
 	if members >= 3 {
 		return "Intermarium"
 	}
-	if c.allied(PlayerNation, "FRA") {
+	if c.allied(c.me(), "FRA") {
 		return "French alliance system"
 	}
 	return "Independent"
@@ -564,7 +567,7 @@ func (c *Campaign) Alignment() string {
 func (c *Campaign) IntermariumStrength() float64 {
 	s := c.Player().MilitaryStock
 	for _, m := range IntermariumMembers {
-		if c.allied(PlayerNation, m) && c.controller(m) == m {
+		if c.allied(c.me(), m) && c.controller(m) == m {
 			s += c.Nations[m].MilitaryStock
 		}
 	}
@@ -596,6 +599,6 @@ func (c *Campaign) annex(victim, by string, share float64) {
 // TreatyList returns the treaties sorted with Polish ones first.
 func (c *Campaign) TreatyList() []*Treaty {
 	out := append([]*Treaty(nil), c.Treaties...)
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Has(PlayerNation) && !out[j].Has(PlayerNation) })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Has(c.me()) && !out[j].Has(c.me()) })
 	return out
 }

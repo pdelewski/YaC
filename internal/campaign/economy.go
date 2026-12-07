@@ -144,7 +144,7 @@ func (c *Campaign) economyTick() {
 	if n.CurrencyReformed && n.Inflation > 1.0 {
 		n.CurrencyReformed = false
 		n.Stability -= 10
-		c.logf("warning", "The złoty has collapsed: inflation above 100%%. A new currency reform is needed.")
+		c.logf("warning", "The %s has collapsed: inflation above 100%%. A new currency reform is needed.", currencyOf[c.me()])
 	}
 
 	// --- Capital, infrastructure, human capital ---------------------------
@@ -279,7 +279,11 @@ func (c *Campaign) ReformCurrency() error {
 	n.Treasury -= 200 // reserves moved to the new central bank
 	n.Stability += 5
 	c.Flags[FlagCurrencyReform] = true
-	c.logf("economy", "Currency reform: the złoty replaces the Polish mark. Inflation is broken.")
+	if c.polish() {
+		c.logf("economy", "Currency reform: the złoty replaces the Polish mark. Inflation is broken.")
+	} else {
+		c.logf("economy", "Currency reform: the %s replaces the old money. Inflation is broken.", currencyOf[c.me()])
+	}
 	c.updateRating(n)
 	return nil
 }
@@ -331,7 +335,7 @@ func (c *Campaign) aiNationsTick() {
 // changeRelations shifts both current relations and (partly) the baseline.
 func (c *Campaign) changeRelations(id string, delta float64, permanent float64) {
 	n := c.Nations[id]
-	if n == nil {
+	if n == nil || id == c.me() {
 		return
 	}
 	n.Relations = clamp(n.Relations+delta, -100, 100)

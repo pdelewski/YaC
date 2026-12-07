@@ -169,7 +169,7 @@ func (c *Campaign) importAccess() float64 {
 		if c.Nations[id] == nil || c.controller(id) != id || c.AtWar(id) || c.aiAtWar(id) {
 			continue
 		}
-		if c.allied(PlayerNation, id) || c.Nations[id].Relations > 20 {
+		if c.allied(c.me(), id) || c.Nations[id].Relations > 20 {
 			if id == "SOV" {
 				access += 0.4
 			} else {
@@ -184,7 +184,7 @@ func (c *Campaign) importAccess() float64 {
 func (c *Campaign) activePlants() map[string]float64 {
 	out := map[string]float64{}
 	for _, p := range c.Provinces {
-		if p.Ceded || c.regionController(p.Region) != PlayerNation {
+		if p.Ceded || c.regionController(p.Region) != c.me() {
 			continue
 		}
 		for t, n := range p.Plants {
@@ -394,7 +394,7 @@ func (c *Campaign) RelocatePlant(from int, typ string, to int) error {
 	if src.Plants[typ] < 1 {
 		return &ActionError{"There is no such plant in " + src.Name + "."}
 	}
-	if c.regionController(from) != PlayerNation || c.regionController(to) != PlayerNation || dst.Ceded {
+	if c.regionController(from) != c.me() || c.regionController(to) != c.me() || dst.Ceded {
 		return &ActionError{"Both provinces must be in Polish hands."}
 	}
 	if pt.Resource != "" {
@@ -431,7 +431,7 @@ func (c *Campaign) relocationsTick() {
 			continue
 		}
 		dst := c.Province(r.To)
-		if dst == nil || c.regionController(r.To) != PlayerNation {
+		if dst == nil || c.regionController(r.To) != c.me() {
 			c.logf("warning", "The evacuated %s was lost on the way.", plantTypeByID[r.Type].Name)
 			continue
 		}
@@ -467,7 +467,7 @@ func (c *Campaign) PlantsOf(p *Province) []PlantView {
 	for _, pt := range PlantTypes {
 		if n := p.Plants[pt.ID]; n > 0 {
 			w := c.Industry.Working[pt.ID]
-			if c.regionController(p.Region) != PlayerNation {
+			if c.regionController(p.Region) != c.me() {
 				w = 0
 			}
 			out = append(out, PlantView{pt.ID, pt.Name, n, w})

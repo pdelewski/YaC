@@ -26,6 +26,22 @@ economy and science (up to a Polish atomic bomb), an alliance with France,
 with Germany against the USSR, with the USSR against Germany, or an
 Intermarium bloc.
 
+**Other nations.** *New* also offers Soviet Russia, Germany, France, the
+United Kingdom, the United States and Italy. Each starts in January 1921
+with its own economy, provinces (every region it owns on the map), parties
+and government, army and threats; Poland is then a computer-run power.
+The world runs as before: Hitler, the pact, the invasion of Poland, the
+fall of France, Barbarossa. When the scripted wars hit the nation played,
+they become its own wars: the Soviet player meets Barbarossa (unless the
+Red Army is strong enough to deter it), and France and Britain fight
+Germany. Some wars are offered instead of forced: France and Britain
+choose whether to honour the guarantee to Poland, the USSR whether to
+march into Poland under the secret protocol, the US whether to go to war
+after Pearl Harbor. Soviet Russia has its own events (the NEP, Lenin's
+succession, the Five-Year Plan, the purge, Ribbentrop in Moscow) and
+goals. The other nations have common goals for now. Poland's campaign,
+with its events, tutorial and walkthroughs, is unchanged.
+
 - **Economy**: production function, budget, inflation and money printing,
   currency reform, credit rating, business cycle including the Depression.
 - **Agreements**: loans, trade treaties, concessions, arms deals and

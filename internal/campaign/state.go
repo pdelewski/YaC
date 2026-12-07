@@ -81,7 +81,9 @@ type Campaign struct {
 	Seed int64 `json:"seed"`
 	// Free history: war with any nation, joining any war between the
 	// powers, keeping every conquest, research without world-knowledge dates.
-	Free        bool               `json:"free,omitempty"`
+	Free bool `json:"free,omitempty"`
+	// PlayerID is the nation played ("" or POL: Poland).
+	PlayerID    string             `json:"player,omitempty"`
 	Turn        int                `json:"turn"`
 	Date        Date               `json:"date"`
 	Nations     map[string]*Nation `json:"nations"`
@@ -139,7 +141,7 @@ type Campaign struct {
 }
 
 // Player returns the player's nation.
-func (c *Campaign) Player() *Nation { return c.Nations[PlayerNation] }
+func (c *Campaign) Player() *Nation { return c.Nations[c.me()] }
 
 // rng returns a deterministic random source for the current turn, so that a
 // game replays identically from the same seed and survives save/load.
@@ -153,6 +155,7 @@ func (c *Campaign) newID(prefix string) string {
 }
 
 func (c *Campaign) logf(category, format string, args ...interface{}) {
+	format = c.localise(format)
 	c.Log = append(c.Log, LogEntry{
 		Turn:     c.Turn,
 		Date:     c.Date.String(),
