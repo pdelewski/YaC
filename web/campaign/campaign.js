@@ -1,0 +1,495 @@
+// Poland 1921 — campaign UI. Talks to the REST API at /api/campaign.
+'use strict';
+
+const API = '/api/campaign';
+let state = null;
+let budgetDraft = null; // budget being edited, null when in sync with the server
+let activeTab = 'agreements';
+
+const BUDGET_LINES = [
+    ['military', 'Military'],
+    ['industry', 'Industry (state investment)'],
+    ['infrastructure', 'Infrastructure'],
+    ['education', 'Education'],
+    ['science', 'Science'],
+    ['administration', 'Administration & social'],
+];
+const BRANCHES = ['industry', 'agriculture', 'infrastructure', 'science', 'military'];
+
+// ---------- helpers ----------
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = (v, d = 0) => ((v ?? 0) + 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (v, d = 1) => `${num((v ?? 0) * 100, d)}%`;
+const signed = (v, d = 1) => `<span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${num(v * 100, d)}%</span>`;
+const nationName = (id) => state.nations[id]?.name ?? id;
+
+async function api(path, body) {
+    const opts = body === undefined ? { method: 'GET' } :
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    const res = await fetch(API + path, opts);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    return data;
+}
+
+async function act(path, body) {
+    try {
+        const data = await api(path, body);
+        if (data && data.nations) setState(data);
+        return data;
+    } catch (e) {
+        toast(e.message);
+        return null;
+    }
+}
+
+function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => t.classList.add('hidden'), 4500);
+}
+
+function setState(s) {
+    state = s;
+    render();
+}
+
+// ---------- rendering ----------
+
+function render() {
+    const p = state.nations.POL;
+    $('date').textContent = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][state.date.month - 1]} ${state.date.year}`;
+    renderIndicators(p);
+    renderEconomy(p);
+    if (!budgetDraft) renderBudgetForm(p.budget);
+    renderBudgetReport();
+    renderOffers();
+    renderAgreements();
+    renderLenders();
+    renderResearch();
+    renderWorld();
+    if (activeTab === 'charts') renderCharts();
+    renderLog();
+    renderEvent();
+    const blocked = state.pending_events.length > 0;
+    $('btn-end-turn').disabled = blocked;
+    $('btn-end-year').disabled = blocked;
+}
+
+function renderIndicators(p) {
+    const d = state.derived;
+    const items = [
+        ['GDP', `${num(p.gdp)} mln zł`],
+        ['Per capita', `${num(p.gdp / p.population)} zł`],
+        ['Growth', signed(p.gdp_growth)],
+        ['Treasury', `${num(p.treasury)} mln zł`],
+        ['Inflation', `<span class="${p.inflation > 0.2 ? 'neg' : ''}">${pct(p.inflation)}</span>`],
+        ['Stability', `<span class="${p.stability < 35 ? 'neg' : ''}">${num(p.stability)}</span>`],
+        ['Rating', p.rating],
+        ['Foreign debt', `${num(d.foreign_debt)} (${pct(d.debt_ratio, 0)} GDP)`],
+        ['Research', `${num(state.tech.last_points)} RP/mo`],
+    ];
+    $('indicators').innerHTML = items.map(([l, v]) =>
+        `<div class="indicator"><span class="label">${l}</span><span class="value">${v}</span></div>`).join('');
+}
+
+function renderEconomy(p) {
+    const d = state.derived;
+    const rows = [
+        ['Population', `${num(p.population, 1)} mln`],
+        ['Capital stock', `${num(p.capital)} mln zł`],
+        ['Human capital', num(p.human_capital, 3)],
+        ['Infrastructure', num(p.infrastructure, 3)],
+        ['Integration of partitions', pct(p.integration, 0)],
+        ['Capacity utilisation', pct(p.utilization, 0)],
+        ['Unemployment', pct(p.unemployment)],
+        ['Trade factor', num(d.trade_factor, 3)],
+        ['World economy', num(d.world_cycle, 3)],
+        ['Military strength', num(p.military_stock)],
+        ['Currency', p.currency_reformed ? 'złoty (stable)' : 'Polish mark (unstable)'],
+    ];
+    if (state.flags.customs_war_germany) rows.push(['Customs war', '<span class="neg">with Germany</span>']);
+    $('economy-table').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+
+    const box = $('reform-box');
+    if (p.currency_reformed) {
+        box.innerHTML = '';
+    } else {
+        box.innerHTML = `<div class="card"><div class="title">Currency reform</div>
+            <div class="note">${d.can_reform ? 'Conditions met: a new currency can be introduced (costs 200 mln zł of reserves).' : esc(d.reform_reason)}</div>
+            <button id="btn-reform" class="ok" ${d.can_reform ? '' : 'disabled'} style="margin-top:6px">Introduce the złoty</button></div>`;
+        $('btn-reform').onclick = () => act('/reform', {});
+    }
+}
+
+function renderBudgetForm(b) {
+    const draft = budgetDraft ?? JSON.parse(JSON.stringify(b));
+    const adviser = state.derived.adviser_active;
+    const revenue = state.last_budget.revenue || 0;
+    const spending = revenue * draft.spending_ratio;
+    let html = slider('tax_rate', 'Tax rate (% of GDP)', draft.tax_rate * 100, 5, 25, 0.5, `${num(draft.tax_rate * 100, 1)}%`);
+    html += slider('spending_ratio', 'Spending vs revenue', draft.spending_ratio * 100, 50, adviser ? 100 : 200, 1,
+        `${num(draft.spending_ratio * 100)}%`);
+    if (adviser) html += '<div class="note">The foreign financial adviser forbids deficits.</div>';
+    const total = BUDGET_LINES.reduce((s, [k]) => s + draft.shares[k], 0) || 1;
+    for (const [k, label] of BUDGET_LINES) {
+        const share = draft.shares[k] / total;
+        html += slider('share-' + k, label, draft.shares[k] * 100, 0, 80, 1,
+            `${num(share * 100)}% · ${num(spending * share, 1)} mln/mo`);
+    }
+    html += `<div class="budget-buttons">
+        <button id="btn-budget-apply" class="ok" ${budgetDraft ? '' : 'disabled'}>Apply budget</button>
+        <button id="btn-budget-reset" ${budgetDraft ? '' : 'disabled'}>Reset</button></div>
+        <div class="note">Deficits are covered from the treasury, then by printing money (inflation).</div>`;
+    $('budget-form').innerHTML = html;
+
+    const onInput = (key, value) => {
+        budgetDraft = budgetDraft ?? JSON.parse(JSON.stringify(state.nations.POL.budget));
+        if (key === 'tax_rate' || key === 'spending_ratio') budgetDraft[key] = value / 100;
+        else budgetDraft.shares[key.slice(6)] = value / 100;
+        renderBudgetForm(state.nations.POL.budget);
+    };
+    $('budget-form').querySelectorAll('input[type=range]').forEach((el) => {
+        el.oninput = () => onInput(el.dataset.key, parseFloat(el.value));
+    });
+    $('btn-budget-apply').onclick = async () => {
+        const draftCopy = budgetDraft;
+        budgetDraft = null;
+        if (!(await act('/budget', draftCopy))) budgetDraft = draftCopy;
+        render();
+    };
+    $('btn-budget-reset').onclick = () => { budgetDraft = null; render(); };
+}
+
+function slider(key, label, value, min, max, step, shown) {
+    return `<div class="slider-row"><div class="head"><span>${label}</span><span>${shown}</span></div>
+        <input type="range" data-key="${key}" min="${min}" max="${max}" step="${step}" value="${value}"></div>`;
+}
+
+function renderBudgetReport() {
+    const r = state.last_budget;
+    const rows = [
+        ['Tax revenue', r.tax_revenue],
+        ['− tariff cuts', -r.customs_loss],
+        ['− concessions abroad', -r.concession_cost],
+        ['Spending', -r.spending],
+        ['Foreign debt service', -r.debt_service],
+        ['Money printed', r.printed],
+        ['Balance', r.balance],
+    ];
+    $('budget-report').innerHTML = rows.map(([k, v]) =>
+        `<tr><td>${k}</td><td class="${v < -0.05 ? 'neg' : ''}">${num(Math.abs(v) < 0.05 ? 0 : v, 1)}</td></tr>`).join('') +
+        '<tr><td colspan="2" class="note">mln zł per month</td></tr>';
+}
+
+function termsText(type, t) {
+    let s;
+    if (type === 'loan') {
+        s = `${num(t.amount)} mln zł at ${num(t.interest_rate * 100, 2)}% for ${num(t.duration_months / 12, 0)} yrs` +
+            (t.grace_months ? `, ${t.grace_months} months grace` : '');
+    } else if (type === 'trade') {
+        s = `tariffs −${num(t.tariff_cut * 100)}% for ${num(t.duration_months / 12, 0)} yrs`;
+    } else {
+        s = `${esc(state.derived.sectors[t.sector] || t.sector)}: ${num(t.amount)} mln zł, ${num(t.interest_rate * 100, 1)}%/yr to the investor, ${num(t.duration_months / 12, 0)} yrs`;
+    }
+    const conds = (t.conditions || []).map((c) =>
+        `<span class="tag cond" title="${esc(state.derived.conditions[c]?.description)}">${esc(state.derived.conditions[c]?.name || c)}</span>`).join(' ');
+    return s + (conds ? ' ' + conds : '');
+}
+
+function renderOffers() {
+    const offers = state.proposals || [];
+    if (!offers.length) {
+        $('offers').innerHTML = '<div class="muted">No offers. Lenders and trading partners approach Poland from time to time; you can also negotiate below.</div>';
+        return;
+    }
+    $('offers').innerHTML = offers.map((o) => `<div class="card">
+        <div class="row"><div><span class="title">${esc(nationName(o.partner))}</span>
+            <span class="tag">${o.kind === 'counter' ? 'counter-offer' : 'offer'} · ${o.type}</span></div>
+            <div><button class="small ok" data-accept="${o.id}">Accept</button>
+            <button class="small danger" data-decline="${o.id}">Decline</button></div></div>
+        <div>${termsText(o.type, o.terms)}</div>
+        <div class="note">${esc(o.message)} Expires after ${o.expires_turn - state.turn} month(s).</div></div>`).join('');
+    $('offers').querySelectorAll('[data-accept]').forEach((b) => b.onclick = () => act('/respond', { id: b.dataset.accept, accept: true }));
+    $('offers').querySelectorAll('[data-decline]').forEach((b) => b.onclick = () => act('/respond', { id: b.dataset.decline, accept: false }));
+}
+
+function renderAgreements() {
+    const list = [...state.agreements].sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
+    if (!list.length) { $('agreements').innerHTML = '<div class="muted">None.</div>'; return; }
+    $('agreements').innerHTML = `<table class="grid"><tr><th>Agreement</th><th>Terms</th><th class="num">Outstanding</th>
+        <th class="num">Paid/mo</th><th>Status</th><th></th></tr>` + list.map((a) => {
+        const active = a.status === 'active';
+        let actions = '';
+        if (active && a.type === 'loan') {
+            actions = `<button class="small" data-repay="${a.id}" ${state.nations.POL.treasury >= a.outstanding ? '' : 'disabled'}>Repay</button>
+                <button class="small danger" data-cancel="${a.id}" title="Stop paying: default">Suspend</button>`;
+        } else if (active) {
+            actions = `<button class="small danger" data-cancel="${a.id}">${a.type === 'trade' ? 'Denounce' : 'Nationalise'}</button>`;
+        }
+        const left = a.type === 'loan' ? '' : ` <span class="muted">(${a.terms.duration_months - a.months_elapsed} mo left)</span>`;
+        return `<tr class="${active ? '' : 'muted'}"><td>${esc(a.name)}<br><span class="muted">${esc(a.signed_date)}</span></td>
+            <td>${termsText(a.type, a.terms)}${left}</td>
+            <td class="num">${a.type === 'loan' ? num(a.outstanding) : '—'}</td>
+            <td class="num">${a.type === 'loan' && active ? num(a.last_payment, 1) : '—'}</td>
+            <td>${a.status}${a.missed_in_a_row ? ` <span class="neg">(${a.missed_in_a_row} missed)</span>` : ''}</td>
+            <td>${actions}</td></tr>`;
+    }).join('') + '</table>';
+    $('agreements').querySelectorAll('[data-repay]').forEach((b) => b.onclick = () => act('/agreement/repay', { id: b.dataset.repay }));
+    $('agreements').querySelectorAll('[data-cancel]').forEach((b) => b.onclick = () => {
+        if (confirm('Are you sure? This will damage relations (and suspending a loan is a default).')) {
+            act('/agreement/cancel', { id: b.dataset.cancel });
+        }
+    });
+}
+
+function renderLenders() {
+    const rows = state.derived.lenders.map((l) => {
+        const n = state.nations[l.id];
+        const cond = l.condition ? `${esc(state.derived.conditions[l.condition].name)} (above ${num(l.condition_above)})` : '—';
+        return `<tr><td>${esc(l.name)}</td><td class="num">${num(n.relations)}</td><td class="num">${num(l.limit)}</td>
+            <td class="num">${num(l.exposure)}</td><td class="num">${num(Math.max(0, l.free))}</td>
+            <td class="num">${num(l.indicative_rate * 100, 2)}%</td><td>${cond}</td>
+            <td>${(l.sectors || []).map((s) => esc(state.derived.sectors[s])).join(', ') || '—'}</td></tr>`;
+    }).join('');
+    $('lenders').innerHTML = `<table class="grid"><tr><th>Lender</th><th class="num">Relations</th><th class="num">Limit</th>
+        <th class="num">Exposure</th><th class="num">Free</th><th class="num">Indicative rate*</th><th>Asks for large loans</th>
+        <th>Concession interest</th></tr>${rows}</table>
+        <div class="note">* for a 100 mln zł, 15-year loan without conditions. Rates depend on your credit rating, relations,
+        the lender's strategic interest and the conditions you accept. Lending dries up in a depression.</div>`;
+}
+
+function buildProposeForm() {
+    const partners = state.nation_order.filter((id) => id !== 'POL');
+    const condBoxes = Object.values(state.derived.conditions).map((c) =>
+        `<label title="${esc(c.description)}"><input type="checkbox" name="cond" value="${c.id}"> ${esc(c.name)}</label>`).join('');
+    $('propose-form').innerHTML = `<div class="form-grid">
+        <label>Partner<select id="p-partner">${partners.map((id) => `<option value="${id}">${esc(nationName(id))}</option>`).join('')}</select></label>
+        <label>Type<select id="p-type"><option value="loan">Loan</option><option value="trade">Trade treaty</option>
+            <option value="concession">Concession</option></select></label>
+        <label class="f-amount">Amount (mln zł)<input id="p-amount" type="number" value="200" min="10" step="10"></label>
+        <label class="f-rate">Interest % / yr<input id="p-rate" type="number" value="7" min="0" max="30" step="0.25"></label>
+        <label>Duration (years)<input id="p-years" type="number" value="15" min="1" max="40"></label>
+        <label class="f-grace">Grace (months)<input id="p-grace" type="number" value="12" min="0" max="60"></label>
+        <label class="f-tariff hidden">Tariff cut %<input id="p-tariff" type="number" value="20" min="5" max="50" step="5"></label>
+        <label class="f-sector hidden">Sector<select id="p-sector">${Object.entries(state.derived.sectors).map(([k, v]) =>
+            `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+        <div class="wide"><div class="note">Conditions you offer (each lowers the rate the partner asks):</div>
+            <div class="conds">${condBoxes}</div></div>
+        <div class="wide"><button id="btn-propose" class="primary">Propose</button>
+            <span id="p-hint" class="note"></span></div></div>`;
+    const sync = () => {
+        const t = $('p-type').value;
+        document.querySelectorAll('.f-amount,.f-rate').forEach((e) => e.classList.toggle('hidden', t === 'trade'));
+        document.querySelector('.f-grace').classList.toggle('hidden', t !== 'loan');
+        document.querySelector('.f-tariff').classList.toggle('hidden', t !== 'trade');
+        document.querySelector('.f-sector').classList.toggle('hidden', t !== 'concession');
+        document.querySelector('.f-rate').firstChild.textContent = t === 'concession' ? 'Revenue share % / yr' : 'Interest % / yr';
+        const left = state.negotiations?.[$('p-partner').value] ?? 0;
+        $('p-hint').textContent = `Rounds of talks this month: ${left}/3`;
+    };
+    $('p-type').onchange = sync;
+    $('p-partner').onchange = sync;
+    sync();
+    $('btn-propose').onclick = propose;
+}
+
+async function propose() {
+    const type = $('p-type').value;
+    const terms = {
+        amount: parseFloat($('p-amount').value) || 0,
+        interest_rate: (parseFloat($('p-rate').value) || 0) / 100,
+        duration_months: Math.round((parseFloat($('p-years').value) || 0) * 12),
+        grace_months: type === 'loan' ? parseInt($('p-grace').value, 10) || 0 : 0,
+        tariff_cut: (parseFloat($('p-tariff').value) || 0) / 100,
+        sector: type === 'concession' ? $('p-sector').value : '',
+        conditions: [...document.querySelectorAll('input[name=cond]:checked')].map((e) => e.value),
+    };
+    const data = await act('/propose', { partner: $('p-partner').value, type, terms });
+    if (!data) return;
+    setState(data.state);
+    const r = data.result;
+    $('propose-result').innerHTML = `<div class="result ${r.outcome}"><b>${r.outcome.toUpperCase()}</b> — ${esc(r.message)}
+        ${r.outcome === 'countered' ? '<div class="note">The counter-offer is listed above under offers; it is valid until the end of next month.</div>' : ''}</div>`;
+    $('p-partner').onchange();
+}
+
+function renderResearch() {
+    const techs = state.derived.techs;
+    const current = techs.find((t) => t.id === state.tech.current);
+    let html = `<div class="card"><div class="row"><div><b>Current research:</b> ${current ? esc(current.name) : '<span class="neg">none — choose a technology</span>'}</div>
+        <div>${num(state.tech.last_points)} RP/month${state.tech.pool > 0 ? ` · ${num(state.tech.pool)} RP banked` : ''}</div></div>`;
+    if (current) {
+        const months = state.tech.last_points > 0 ? Math.ceil((current.cost - current.progress) / state.tech.last_points) : '∞';
+        html += `<div class="progress"><div style="width:${(current.progress / current.cost) * 100}%"></div></div>
+            <div class="note">${num(current.progress)} / ${num(current.cost)} RP · about ${months} months</div>`;
+    }
+    html += '<div class="note">Research points come from the science budget, multiplied by human capital (education).</div></div><div class="branches">';
+    for (const br of BRANCHES) {
+        html += `<div class="branch"><h4>${br}</h4>`;
+        for (const t of techs.filter((x) => x.branch === br)) {
+            const cls = t.researched ? 'researched' : t.id === state.tech.current ? 'current' : t.available ? 'available' : 'locked';
+            const progress = t.progress > 0 && !t.researched ?
+                `<div class="progress"><div style="width:${(t.progress / t.cost) * 100}%"></div></div>` : '';
+            html += `<div class="card tech ${cls}" data-tech="${t.id}" title="${esc(t.description)}">
+                <div class="title">${esc(t.name)}</div>
+                <div class="cost">${t.researched ? '✓ researched' : `${num(t.cost)} RP`}</div>
+                ${!t.researched && !t.available ? `<div class="note">${esc(t.reason)}</div>` : ''}
+                ${t.unlocks ? `<div class="note">Unlocks: ${esc(t.unlocks)}</div>` : ''}${progress}</div>`;
+        }
+        html += '</div>';
+    }
+    $('tab-research').innerHTML = html + '</div>';
+    $('tab-research').querySelectorAll('.tech.available').forEach((el) => el.onclick = () => act('/research', { id: el.dataset.tech }));
+}
+
+function renderWorld() {
+    const rows = state.nation_order.map((id) => {
+        const n = state.nations[id];
+        const rel = id === 'POL' ? '—' : `<span class="${n.relations >= 0 ? 'pos' : 'neg'}">${num(n.relations)}</span>`;
+        return `<tr><td><b>${esc(n.name)}</b>${n.on_map ? '' : ' <span class="tag">off-map</span>'}</td>
+            <td class="num">${num(n.population, 1)}</td><td class="num">${num(n.gdp)}</td>
+            <td class="num">${num(n.gdp / n.population)}</td><td class="num">${signed(n.gdp_growth)}</td>
+            <td class="num">${num(n.military_stock)}</td><td class="num">${rel}</td><td class="muted">${esc(n.agenda)}</td></tr>`;
+    }).join('');
+    const flags = Object.entries(state.flags).filter(([, v]) => v).map(([k]) => `<span class="tag">${esc(k.replace(/_/g, ' '))}</span>`).join(' ');
+    $('tab-world').innerHTML = `<table class="grid"><tr><th>Nation</th><th class="num">Pop. (mln)</th><th class="num">GDP</th>
+        <th class="num">Per cap.</th><th class="num">Growth</th><th class="num">Military</th><th class="num">Relations</th><th>Agenda</th></tr>${rows}</table>
+        <h3>State of the world</h3><div>${flags || '<span class="muted">—</span>'}</div>
+        <div class="note" style="margin-top:8px">Phase 1 covers economy, science and economic diplomacy. Alliances, the world map and war follow in later phases.</div>`;
+}
+
+function renderLog() {
+    $('log').innerHTML = [...state.log].reverse().slice(0, 250).map((e) =>
+        `<div class="log-entry ${e.category}"><span class="d">${esc(e.date)}</span>${esc(e.text)}</div>`).join('');
+}
+
+function renderEvent() {
+    const ev = state.pending_events[0];
+    if (!ev) { $('modal').classList.add('hidden'); return; }
+    $('modal').classList.remove('hidden');
+    $('modal-date').textContent = ev.date;
+    $('modal-title').textContent = ev.title;
+    $('modal-text').textContent = ev.text;
+    $('modal-choices').innerHTML = ev.choices.map((c, i) =>
+        `<button class="choice" data-choice="${i}">${esc(c.label)}${c.effect ? `<small>${esc(c.effect)}</small>` : ''}</button>`).join('');
+    $('modal-choices').querySelectorAll('[data-choice]').forEach((b) =>
+        b.onclick = () => act('/event', { id: ev.id, choice: parseInt(b.dataset.choice, 10) }));
+}
+
+// ---------- charts ----------
+
+function drawChart(canvasId, title, series, fmt = (v) => num(v)) {
+    const cv = $(canvasId);
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height, L = 60, R = 12, T = 28, B = 24;
+    ctx.clearRect(0, 0, W, H);
+    ctx.font = '13px Georgia';
+    ctx.fillStyle = '#d4a94a';
+    ctx.fillText(title, L, 17);
+    const hist = state.history;
+    if (hist.length < 2) return;
+    let max = -Infinity, min = Infinity;
+    for (const s of series) for (const h of hist) { const v = s.get(h); max = Math.max(max, v); min = Math.min(min, v); }
+    min = Math.min(0, min);
+    if (max === min) max = min + 1;
+    const x = (i) => L + (i / (hist.length - 1)) * (W - L - R);
+    const y = (v) => T + (1 - (v - min) / (max - min)) * (H - T - B);
+    ctx.strokeStyle = '#4d4030';
+    ctx.fillStyle = '#a8977a';
+    ctx.font = '11px Georgia';
+    for (let k = 0; k <= 4; k++) {
+        const v = min + (k / 4) * (max - min);
+        ctx.beginPath(); ctx.moveTo(L, y(v)); ctx.lineTo(W - R, y(v)); ctx.stroke();
+        ctx.fillText(fmt(v), 4, y(v) + 4);
+    }
+    hist.forEach((h, i) => {
+        if (h.date.startsWith('Jan') && (hist.length < 150 || parseInt(h.date.slice(4), 10) % 2 === 1)) {
+            ctx.fillText(h.date.slice(4), x(i) - 12, H - 6);
+        }
+    });
+    let lx = W - R;
+    for (const s of [...series].reverse()) {
+        ctx.font = '12px Georgia';
+        const w = ctx.measureText(s.name).width;
+        lx -= w + 26;
+        ctx.fillStyle = s.color; ctx.fillRect(lx, 9, 12, 3);
+        ctx.fillStyle = '#efe3c8'; ctx.fillText(s.name, lx + 16, 15);
+    }
+    for (const s of series) {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        hist.forEach((h, i) => (i ? ctx.lineTo(x(i), y(s.get(h))) : ctx.moveTo(x(i), y(s.get(h)))));
+        ctx.stroke();
+        ctx.lineWidth = 1;
+    }
+}
+
+function renderCharts() {
+    drawChart('chart-economy', 'Economy (mln zł)', [
+        { name: 'GDP', color: '#d4a94a', get: (h) => h.gdp },
+        { name: 'Foreign debt', color: '#c0453a', get: (h) => h.debt },
+        { name: 'Treasury', color: '#6fae5b', get: (h) => h.treasury },
+    ]);
+    drawChart('chart-military', 'Military strength', [
+        { name: 'Poland', color: '#dc143c', get: (h) => h.military },
+        { name: 'Germany', color: '#9a9a9a', get: (h) => h.german_military },
+        { name: 'Soviet Union', color: '#8b2be2', get: (h) => h.soviet_military },
+    ]);
+    drawChart('chart-society', 'Stability & inflation (%)', [
+        { name: 'Stability', color: '#5b8fc9', get: (h) => h.stability },
+        { name: 'Inflation % (capped 100)', color: '#c0453a', get: (h) => Math.min(100, h.inflation * 100) },
+    ]);
+}
+
+// ---------- actions & init ----------
+
+function bindTopbar() {
+    $('btn-end-turn').onclick = () => act('/endturn', { months: 1 });
+    $('btn-end-year').onclick = () => act('/endturn', { months: 12 });
+    $('btn-new').onclick = async () => {
+        if (confirm('Start a new campaign from January 1921? Unsaved progress is lost.')) {
+            budgetDraft = null;
+            await act('/new', {});
+            $('propose-result').innerHTML = '';
+        }
+    };
+    $('btn-save').onclick = async () => {
+        const r = await act('/save', {});
+        if (r) toast(`Saved as ${r.filename}`);
+    };
+    $('btn-load').onclick = async () => {
+        const r = await act('/saves');
+        if (!r) return;
+        if (!r.saves.length) { toast('No campaign saves yet.'); return; }
+        const list = r.saves.slice(0, 15).map((s, i) => `${i + 1}. ${s}`).join('\n');
+        const pick = prompt(`Load which save?\n${list}`, '1');
+        const idx = parseInt(pick, 10) - 1;
+        if (r.saves[idx]) { budgetDraft = null; await act('/load', { filename: r.saves[idx] }); }
+    };
+    document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
+        activeTab = b.dataset.tab;
+        document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
+        document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== 'tab-' + activeTab));
+        if (activeTab === 'charts') renderCharts();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target === document.body && !state?.pending_events.length) act('/endturn', { months: 1 });
+    });
+}
+
+(async function init() {
+    bindTopbar();
+    try {
+        state = await api('');
+        buildProposeForm();
+        render();
+    } catch (e) {
+        toast('Cannot reach the server: ' + e.message);
+    }
+})();

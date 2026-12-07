@@ -1,0 +1,284 @@
+# Poland 1921 — Design & Implementation Plan
+
+A turn-based, alternate-history grand strategy game. The player leads the Second
+Polish Republic from 1921 and tests what the country *could* have done:
+modernise the economy, invest in science (up to nuclear weapons), rearm, or
+re-align — with France and Britain, with Germany against the USSR, or with the
+USSR against Germany.
+
+The game reuses the YaC engine (Go server, canvas renderer, save/load, UI
+framework, pipelined orders) but has its own game model. The original
+Civilization-like mode keeps working unchanged.
+
+---
+
+## 1. Design pillars
+
+1. **Constraints are the game.** Poland in 1921 is poor, agrarian, stitched from
+   three partitions (three legal systems, three railway systems), hit by
+   hyperinflation, between two hostile powers. Every path is possible, every
+   path costs something.
+2. **Plausible, not scripted.** History provides the *baseline* (Locarno, the
+   Great Depression, Hitler, Munich, fission in 1938). Player decisions bend it;
+   other powers react rather than follow a script.
+3. **Strategic first.** Economy, science and diplomacy are the core loop.
+   War is where those decisions are tested, not a separate game.
+4. **Explainable numbers.** Every figure on screen can be traced to a cause
+   (tooltips / monthly report). No black boxes.
+5. **Data-driven.** Nations, provinces, technologies, events and agreement
+   templates live in data, so scenarios can be tuned without code changes.
+
+## 2. Decisions taken (defaults, can be revisited)
+
+| Question | Decision |
+|---|---|
+| Turn length | 1 month in peace (≈220 turns 1921→1939); war may switch to 1 week |
+| Time span | Starts January 1921; open-ended — the game continues as long as Poland survives (no fixed end date; technology tree extends past 1950) |
+| Map | **The whole world**, real geography. Europe at full detail (fronts are fought there); other continents at coarser resolution. Every major power is a full actor on the map |
+| Depth | Between Civilization and Hearts of Iron: national budget + provinces, ~60–80 technologies (more as the timeline extends), divisions (not battalions) |
+| Internal politics | **Full**: parties and government, elections and coups, minorities (Ukrainians, Jews, Belarusians, Germans — about a third of the population), regions from the three partitions, the army's political role, public opinion |
+| Playable nation | Poland only (other nations AI) |
+| Currency | All money in *mln zł at constant 1927 prices*; real-world inflation is modelled as a separate index |
+
+## 3. Core systems
+
+### 3.1 Time & turns
+- Turn = month. Phases per turn: player decisions → resolve agreements & AI
+  diplomacy → economy tick → research tick → events → monthly report.
+- Year-end: annual summary, budget review, AI nations re-plan.
+
+### 3.2 Economy (national level, v1)
+Production function per nation:
+
+```
+GDP = A · K^0.35 · (L · H)^0.65 · tradeFactor · cycleFactor · inflationPenalty
+```
+
+- **K – capital stock** (industry, mines, power). Grows with domestic savings,
+  state industrial investment, foreign loans/concessions; depreciates.
+- **L – labour** (population · participation); population grows ~1.5%/yr.
+- **H – human capital** (education index). Grows with education spending, slowly.
+- **A – productivity**: technology, infrastructure (railways, ports, power grid),
+  administrative integration of the partitions.
+- **tradeFactor**: from trade agreements and market access (customs war with
+  Germany hurts; Gdynia port helps).
+- **cycleFactor**: world business cycle (boom of the late 1920s, the Depression).
+
+**State budget** (monthly):
+- Revenue = GDP · tax rate · collection efficiency (+ monopolies, customs).
+- Spending lines set by the player as shares of the budget: Military,
+  Industry (state investment, e.g. COP), Infrastructure, Education & Science,
+  Administration & Social (has a floor; cutting it hurts stability).
+- Debt service is paid first.
+- Deficit → treasury → if empty, money printing (inflation ↑, stability ↓,
+  credit rating ↓).
+- **Currency reform** decision (Grabski-type): needs a reserve fund and
+  stability; ends hyperinflation.
+
+**Indicators:** GDP, GDP per capita, growth, inflation, unemployment (from
+cycle), stability, debt/GDP, credit rating (AAA…D), foreign reserves.
+
+### 3.3 Agreements (economic diplomacy) — first-class feature
+The player negotiates with other nations; AI nations also make offers.
+
+| Type | Terms | Effects |
+|---|---|---|
+| **Loan** | principal, annual interest, term, grace period, conditions | cash now; monthly amortised payments; default → rating crash, relations drop |
+| **Trade agreement** | tariff reduction level, duration | GDP trade factor for both; with Germany it prevents/ends the customs war |
+| **Concession** | sector (matches, tobacco, mining, electricity), duration, capital invested | foreign capital into K, a share of revenue goes abroad (real case: Swedish match monopoly 1930) |
+| **Arms purchase** (phase 3) | equipment, credit | military equipment now, payment later |
+| **Technology transfer** (phase 3) | tech, price | research progress / licence production |
+| **Non-aggression / Alliance** (phase 4) | duration, obligations | security, relations, war entry |
+
+**Loan conditions** (picked by the lender, accepted or negotiated away):
+- *Arms purchases from lender* — part of military budget spent in the lender's
+  industry.
+- *Financial adviser* — tighter spending cap, stability −, rating +.
+- *Collateral: state monopoly revenue* — a share of monopoly revenue pledged.
+- *Political concession* (Germany: Danzig/corridor/minorities; USSR: eastern
+  policy) — relations with others change, stability −.
+
+**Negotiation:** the player proposes terms; the AI scores the proposal using
+relations, the lender's free capital (dries up in the Depression), Poland's
+credit rating, strategic interest (France wants a strong Poland vs Germany,
+Germany wants revision, the USSR wants a weak buffer) and the offered rate
+vs. its required rate. Response: *accept*, *reject* (with reason) or
+*counter-offer* (higher rate, shorter term, added condition).
+
+### 3.4 Science & technology
+- Research points/month = science spending · human capital · universities.
+- Tree in five branches: **Industry**, **Agriculture**, **Infrastructure**,
+  **Military**, **Science** (physics, chemistry, cryptology).
+- **World-knowledge gates**: some techs cannot be researched before the world
+  knows they exist (e.g. nuclear fission — discovered December 1938). Being
+  ahead in prerequisites shortens the delay after the gate opens.
+- **Nuclear chain**: Modern Physics → Radiochemistry → Nuclear Fission (gate
+  1938) → Uranium Enrichment (needs uranium source: trade/concession for
+  Czechoslovak Jáchymov ore) → Reactor → Nuclear Weapon. Realistic earliest
+  completion ≈1943–44 with all-in investment.
+- **Cryptology branch**: Enigma breaking (real Polish strength) → intelligence
+  bonuses in diplomacy and war.
+- Tech transfer agreements and licences (Bofors, Vickers, Hispano-Suiza) speed
+  research or unlock production.
+
+### 3.5 World map & provinces (phase 2)
+- Real geography of the whole world: elevation, rivers, coasts rasterised
+  from public geodata (e.g. Natural Earth / SRTM) by an offline Go tool into
+  the existing tile format. Variable resolution: Europe ~15–20 km per tile,
+  the rest of the world coarser (~50–100 km); the renderer loads regions on
+  demand (a world map at 15 km would be millions of tiles).
+- 1921 political borders drawn as historical data (modern datasets have
+  today's borders), with border changes applied by events and wars.
+- Overlay of provinces: Polish voivodeships of 1921, regions of other nations
+  (finer in Europe, coarser elsewhere).
+- Province data: population, minorities, agriculture, industry, resources
+  (Silesian coal, Borysław oil, Wieliczka salt), railway density, which
+  partition it came from.
+- Province-level investments: COP, Gdynia port, railway lines (e.g. the
+  Silesia–Gdynia coal trunk line), power plants, fortifications.
+- National economy aggregates provinces; losing provinces in war hurts.
+
+### 3.6 Internal politics (phase 4)
+- **Government & parties**: Sanation/BBWR, National Democracy (Endecja), PPS
+  (socialists), Peasant Party (PSL/SL), Christian Democrats, communists
+  (illegal), minority parties. Each has an agenda (budget priorities, land
+  reform, minority policy, foreign alignment) and popular support by region.
+- **Regime type** evolves: parliamentary democracy ⇄ authoritarian
+  (after a coup) ⇄ dictatorship. Regime affects which decisions are possible
+  (e.g. raising taxes without parliament) and stability/legitimacy.
+- **Elections** (every 4–5 years under democracy): support shaped by economy,
+  unemployment, land reform, minority policy, foreign successes/humiliations.
+  The winning coalition constrains the budget.
+- **Coups & unrest**: low stability + army loyalty → coup risk; strikes,
+  peasant strikes (1937), nationalist and communist agitation.
+- **Minorities**: loyalty per group, affected by language/school policy,
+  land reform in the east, autonomy offers (e.g. Galician autonomy), and by
+  outside powers (Germany courts the German minority, the USSR the
+  Belarusians/Ukrainians). Low loyalty → unrest, partisans and a fifth column
+  in war.
+- **Partitions**: three regions with different law, administration and
+  infrastructure; integration investments (already in v1 as a national
+  index) become regional in phase 2.
+- **Policies**: land reform pace, minority policy, education language,
+  press freedom, labour law — each with economic and political effects.
+
+### 3.7 Diplomacy & world (phase 5)
+- Nations: Poland, Germany, USSR, Czechoslovakia, Lithuania, Latvia, Romania,
+  Hungary, Free City of Danzig (+ off-map France, UK, USA, Italy, Sweden).
+- Each AI nation has goals (Germany: revise eastern border, rearm; USSR:
+  western expansion, industrialise; France: contain Germany), a baseline
+  historical trajectory and reaction rules.
+- Relations −100…+100, opinion modifiers with decay.
+- Pacts, alliances, guarantees, mutual-defence obligations, war declarations.
+- Alternative paths: Intermarium bloc, alliance with Germany (cost: Danzig,
+  corridor, relations with France/UK), alliance with the USSR (cost:
+  eastern territories, political influence, stability).
+
+### 3.8 Events
+- Date + condition triggered, with 1–3 choices and explicit effects.
+- Baseline v1: Grabski reform window (1923–24), German customs war (1925, if
+  no trade agreement), May Coup (1926, stability-based), Wall Street crash
+  (Oct 1929), Hitler chancellor (Jan 1933), Munich (Sept 1938, can differ),
+  fission (Dec 1938), Molotov–Ribbentrop (Aug 1939, if conditions hold).
+
+### 3.9 Military & war (phases 3 & 6)
+- Military budget → equipment stockpiles, trained reserves, officer corps,
+  fortifications; doctrine choices.
+- Divisions on the map, fronts, supply over the rail network, air superiority,
+  river lines; orders via the existing pipelined-orders UI.
+- War score focused on *survival time, territory held, losses inflicted,
+  forces preserved*.
+
+### 3.10 Victory & evaluation
+No single win condition. End-of-game report vs. history: years of
+independence kept, GDP per capita relative to 1938 actual, casualties, borders,
+alliances, technologies achieved. Optional scenario goals (e.g. "Nuclear
+deterrent by 1939", "Survive until 1945 without occupation").
+
+## 4. Architecture
+
+```
+cmd/server/main.go           (existing; registers campaign routes too)
+internal/campaign/           NEW – game model for Poland 1921
+  state.go                   Campaign state, date, turn loop
+  nation.go                  Nation, economy indicators
+  economy.go                 Monthly economy tick, budget, inflation, rating
+  agreements.go              Loans, trade, concessions; payments; defaults
+  negotiation.go             AI evaluation, counter-offers, AI-initiated offers
+  tech.go                    Tech tree, research, world-knowledge gates
+  events.go                  Event engine
+  data.go                    1921 scenario data (to be moved to JSON)
+  api.go                     REST handlers (/api/campaign/...), mutex-guarded
+  *_test.go                  Unit tests for economy, loans, negotiation
+web/campaign/                NEW – campaign UI (separate page)
+  index.html, campaign.css, campaign.js
+docs/POLAND_1921_PLAN.md     this document
+```
+
+- REST + JSON for the campaign (turn-based, no need for push in v1); a single
+  `sync.Mutex` guards the campaign state.
+- Deterministic simulation from a seed (testable, replayable).
+- Save/load = JSON of the campaign state.
+
+## 5. Roadmap
+
+| Phase | Content | Playable result |
+|---|---|---|
+| **1. Economic core** ✅ implemented | Campaign model, monthly turns, budget, inflation, credit rating, loans/trade/concessions with negotiation & AI offers, basic tech tree, baseline events, dashboard UI, tests | Play 1921→1939 as an economic/diplomatic sim; watch GDP, debt, stability, research |
+| **2. World map & provinces** | Geodata import tool (whole world, Europe detailed), 1921 borders, regions/voivodeships, province economy & investments (COP, Gdynia, railways), map view in the campaign UI, all major powers as map nations | Same game, on a real world map with regional decisions |
+| **3. Military build-up** | Equipment, reserves, fortifications, doctrines, arms-purchase & tech-transfer agreements, licence production | Visible "readiness for 1939" |
+| **4. Internal politics** | Parties, government, elections, coups, minorities, regional loyalty, policies | Domestic choices with real trade-offs |
+| **5. Diplomacy & AI powers** | Alliances, pacts, AI nation goals & reactions for every major power, alternative alignments, extended events | Branching history: France / Germany / USSR / Intermarium paths |
+| **6. War** | Divisions on the map, fronts, supply, air, weekly war turns, occupation, peace deals | The 1939 test (or a different war) |
+| **7. Beyond 1939** | Open-ended timeline: post-war order, Cold War-era technologies (jets, missiles, nuclear power), decolonisation events | Play as long as Poland survives |
+| **8. Polish & balance** | Tuning vs. historical data, tutorial, end-game report, scenario goals | Release |
+
+## 6. Phase 1 — detailed tasks
+
+1. Campaign state, calendar, nations (Poland + 10 others) with 1921 baseline
+   data.
+2. Economy tick (production function, budget, deficit/printing, inflation,
+   stability, credit rating) + currency-reform decision.
+3. Agreements: loan (amortised payments, missed payments, default), trade
+   agreement, concession; cancellation.
+4. Negotiation: proposal scoring, accept/reject/counter, AI-initiated offers
+   with realistic lenders (France, UK, USA, Sweden, Italy; Germany/USSR with
+   political strings).
+5. Tech tree v1 (~25 techs incl. the nuclear and cryptology chains) with
+   world-knowledge gates.
+6. Event engine + baseline events (customs war, Depression, Hitler, fission).
+7. REST API: new / state / budget / propose / respond / cancel / research /
+   decision / end-turn / save / load.
+8. Campaign UI: top bar (date, treasury, stability, rating), economy panel
+   with budget controls, agreements panel (active / offers / propose form),
+   research panel, monthly report & event dialogs, GDP history chart.
+9. Unit tests: amortisation maths, default flow, negotiation outcomes,
+   deterministic 18-year run (GDP and debt stay in plausible ranges).
+
+## 7. Calibration sources (to verify numbers in phase 8)
+- Maddison Project (GDP per capita, Poland 1929 ≈ 1994 GK$).
+- Mały Rocznik Statystyczny 1939 (population, budget, production).
+- Landau & Tomaszewski, economic history of interwar Poland.
+- Historical loans: Stabilisation Loan 1927 ($62M + £2M, US-led, adviser
+  Charles Dewey), Swedish match loan 1930 ($32.4M for match monopoly),
+  Rambouillet agreement 1936 (2 bn francs French military credit).
+
+## 8. Phase 1 status (implemented on branch `poland-1921`)
+
+- `internal/campaign/`: model, monthly economy, agreements (loan / trade /
+  concession) with conditions, negotiation with counter-offers and AI offers,
+  default & collateral mechanics, 33-technology tree with world-knowledge
+  gates and the uranium requirement, 20 historical events with choices,
+  REST API, save/load (`saves/campaign_*.json`, path-safe).
+- `web/campaign/`: dashboard UI — budget sliders, currency reform, offers,
+  negotiation form, agreements table, capital-markets table, research tree,
+  world table, charts, event dialogs. Linked from the classic start screen.
+- Tests (`go test ./internal/campaign`): passive and reformist 1921→1940 runs,
+  annuity maths, repayment, default, collateral, negotiation, per-turn talk
+  limit, German trade pressure, customs war, fission gate, deterministic
+  save/load.
+
+Calibration notes: a passive game grows ~1.7× 1921→1929 (historically
+≈1.4×, partly because 1921 output was depressed), loses ~22% in the
+Depression and ends 1939 with Germany's military stock ≈8× Poland's. To tune
+in phase 8.

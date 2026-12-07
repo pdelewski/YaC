@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Poland 1921</title>
+    <link rel="stylesheet" href="campaign.css">
+</head>
+<body>
+<header id="topbar">
+    <div class="brand">Poland <span>1921</span></div>
+    <div id="date" class="date">—</div>
+    <div id="indicators" class="indicators"></div>
+    <div class="actions">
+        <button id="btn-end-turn" class="primary" title="Advance one month">End month ▶</button>
+        <button id="btn-end-year" title="Advance up to 12 months, stopping at events">▶▶ Year</button>
+        <button id="btn-save">Save</button>
+        <button id="btn-load">Load</button>
+        <button id="btn-new">New</button>
+        <a href="../" class="link">Classic mode</a>
+    </div>
+</header>
+
+<main>
+    <section id="left" class="panel">
+        <h2>Economy</h2>
+        <table id="economy-table" class="kv"></table>
+        <div id="reform-box"></div>
+
+        <h2>Budget</h2>
+        <div id="budget-form"></div>
+
+        <h2>Last month</h2>
+        <table id="budget-report" class="kv"></table>
+    </section>
+
+    <section id="center" class="panel">
+        <nav class="tabs">
+            <button data-tab="agreements" class="active">Agreements</button>
+            <button data-tab="research">Research</button>
+            <button data-tab="world">World</button>
+            <button data-tab="charts">Charts</button>
+        </nav>
+        <div id="tab-agreements" class="tab">
+            <h3>Offers waiting for an answer</h3>
+            <div id="offers"></div>
+            <h3>Negotiate</h3>
+            <div id="propose-form"></div>
+            <div id="propose-result"></div>
+            <h3>Agreements</h3>
+            <div id="agreements"></div>
+            <h3>Capital markets</h3>
+            <div id="lenders"></div>
+        </div>
+        <div id="tab-research" class="tab hidden"></div>
+        <div id="tab-world" class="tab hidden"></div>
+        <div id="tab-charts" class="tab hidden">
+            <canvas id="chart-economy" width="900" height="260"></canvas>
+            <canvas id="chart-military" width="900" height="260"></canvas>
+            <canvas id="chart-society" width="900" height="260"></canvas>
+        </div>
+    </section>
+
+    <section id="right" class="panel">
+        <h2>Monthly report</h2>
+        <div id="log"></div>
+    </section>
+</main>
+
+<div id="modal" class="modal hidden">
+    <div class="modal-box">
+        <div id="modal-date" class="modal-date"></div>
+        <h2 id="modal-title"></h2>
+        <p id="modal-text"></p>
+        <div id="modal-choices"></div>
+    </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="campaign.js"></script>
+</body>
+</html>

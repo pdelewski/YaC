@@ -1,0 +1,314 @@
+package campaign
+
+import "math"
+
+// Economic model constants.
+const (
+	capitalShare     = 0.35 // α in the production function
+	depreciation     = 0.03 // annual capital depreciation
+	participation    = 0.45 // share of population in the labour force
+	baseUnemployment = 0.04
+	milDepreciation  = 0.012 // monthly wear of military stock
+	researchPerZloty = 5.0   // research points per mln zł of science spending
+	// techProductivityScale damps the productivity effects listed in the tech
+	// tree (calibrated so that a full tree adds ~25% to output).
+	techProductivityScale = 0.6
+)
+
+func clamp(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
+
+// effectiveCycle is the business cycle as felt by the player's economy.
+// Foreign debt makes the economy more exposed to the world cycle.
+func (c *Campaign) effectiveCycle(n *Nation) float64 {
+	sens := 1.4 + 1.5*c.ForeignDebt()/math.Max(n.GDP, 1)
+	return 1 + (worldCycle(c.Date)-1)*sens
+}
+
+// tradeFactor is the GDP effect of market access: trade agreements help,
+// a customs war hurts.
+func (c *Campaign) tradeFactor() float64 {
+	f := 1.0
+	for _, a := range c.activeAgreements(AgreementTrade) {
+		f += c.Nations[a.Partner].TradeWeight * a.Terms.TariffCut * 0.12
+	}
+	if c.Flags[FlagCustomsWar] {
+		f -= 0.04
+	}
+	if c.Flags[FlagGdynia] {
+		f += 0.02
+	}
+	return f
+}
+
+// potentialGDP evaluates the production function
+// GDP = A · K^α · (L·H)^(1-α) · modifiers.
+func (c *Campaign) potentialGDP(n *Nation) float64 {
+	labour := n.Population * participation
+	mods := c.techModifiers()
+	a := n.TFP * (1 + techProductivityScale*mods.Productivity) * math.Pow(n.Infrastructure, 0.25) * (0.92 + 0.08*n.Integration)
+	return a * math.Pow(n.Capital, capitalShare) * math.Pow(labour*n.HumanCapital, 1-capitalShare)
+}
+
+// outputFactor converts potential into actual output: capacity utilisation,
+// market access, the business cycle and the damage done by inflation.
+func (c *Campaign) outputFactor(n *Nation) float64 {
+	inflPenalty := 1 / (1 + 0.05*math.Max(0, n.Inflation-0.1))
+	return n.Utilization * c.tradeFactor() * c.effectiveCycle(n) * inflPenalty
+}
+
+// economyTick runs one month of the player's economy.
+func (c *Campaign) economyTick() {
+	n := c.Player()
+	mods := c.techModifiers()
+	cycle := c.effectiveCycle(n)
+
+	// --- Output -----------------------------------------------------------
+	n.GDP = c.potentialGDP(n) * c.outputFactor(n)
+	monthlyGDP := n.GDP / 12
+	n.Unemployment = clamp(baseUnemployment+1.2*math.Max(0, 1-cycle)+0.3*(1-n.Utilization), 0, 0.5)
+
+	// --- Revenue ----------------------------------------------------------
+	b := &n.Budget
+	b.TaxRate = clamp(b.TaxRate, 0.05, 0.25)
+	if c.hasActiveCondition(CondAdviser) && b.SpendingRatio > 1.0 {
+		b.SpendingRatio = 1.0 // the foreign financial adviser vetoes deficits
+	}
+	b.SpendingRatio = clamp(b.SpendingRatio, 0.5, 2.0)
+	b.Shares = b.Shares.normalised()
+
+	efficiency := (0.6 + 0.4*n.Integration) * (1 + mods.TaxEfficiency)
+	if n.Stability < 30 {
+		efficiency *= 0.85 + 0.005*n.Stability
+	}
+	// Olivera–Tanzi effect: inflation erodes the real value of taxes.
+	tax := monthlyGDP * b.TaxRate * efficiency / (1 + 0.3*math.Min(n.Inflation, 5))
+
+	rep := BudgetReport{TaxRevenue: tax}
+	for _, a := range c.activeAgreements(AgreementTrade) {
+		rep.CustomsLoss += tax * c.Nations[a.Partner].TradeWeight * a.Terms.TariffCut * 0.08
+	}
+	for _, a := range c.activeAgreements(AgreementConcession) {
+		rep.ConcessionCost += a.Terms.Amount * a.Terms.InterestRate / 12
+	}
+	rep.Revenue = tax - rep.CustomsLoss - rep.ConcessionCost
+	rep.DebtService = c.DebtServiceLast
+
+	// --- Spending ---------------------------------------------------------
+	spending := math.Max(0, rep.Revenue) * b.SpendingRatio
+	n.Treasury += rep.Revenue - spending
+	if n.Treasury < 0 {
+		rep.Printed = -n.Treasury // deficit financed by the central bank
+		n.Treasury = 0
+	}
+	rep.Spending = spending
+	rep.Balance = rep.Revenue - spending - rep.DebtService
+	s := b.Shares
+	rep.Lines = BudgetShares{
+		Military: spending * s.Military, Industry: spending * s.Industry,
+		Infrastructure: spending * s.Infrastructure, Education: spending * s.Education,
+		Science: spending * s.Science, Administration: spending * s.Administration,
+	}
+	c.LastBudget = rep
+
+	// --- Inflation --------------------------------------------------------
+	// Printing is smoothed so a one-off expense raises inflation for a while
+	// instead of being treated as if it were repeated every month.
+	n.PrintingAvg += 0.15 * (rep.Printed - n.PrintingAvg)
+	x := n.PrintingAvg * 12 / math.Max(n.GDP, 1) // money printed, share of GDP per year
+	target := 0.02 + 20*x + 400*x*x
+	if !n.CurrencyReformed {
+		target = math.Max(target, 0.15) // nobody trusts the Polish mark
+	}
+	n.Inflation += 0.15 * (target - n.Inflation)
+	n.Inflation = math.Max(n.Inflation, -0.1)
+	if n.CurrencyReformed && n.Inflation > 1.0 {
+		n.CurrencyReformed = false
+		n.Stability -= 10
+		c.logf("warning", "The złoty has collapsed: inflation above 100%%. A new currency reform is needed.")
+	}
+
+	// --- Capital, infrastructure, human capital ---------------------------
+	confidence := clamp(n.Stability/60, 0.5, 1.3) / (1 + 0.8*n.Inflation) * cycle * cycle
+	privateInvestment := monthlyGDP * 0.095 * confidence
+
+	foreignArms := 0.0
+	if c.hasActiveCondition(CondArmsPurchase) {
+		foreignArms = 0.3 // part of the military budget must be spent abroad
+	}
+	militarySpillover := rep.Lines.Military * 0.15 * (1 - foreignArms) * (1 + mods.Industry)
+
+	n.Capital += privateInvestment + rep.Lines.Industry*0.8*(1+mods.Industry) +
+		rep.Lines.Infrastructure*0.5 + militarySpillover - n.Capital*depreciation/12
+
+	infraShare := rep.Lines.Infrastructure * 12 / n.GDP
+	n.Infrastructure += (2.0*infraShare*(1+mods.Infrastructure) - 0.01) / 12
+	n.Infrastructure = math.Max(n.Infrastructure, 0.5)
+
+	eduShare := rep.Lines.Education * 12 / n.GDP
+	n.HumanCapital += (0.8*eduShare*(1+mods.Education) - 0.004) / 12
+	n.HumanCapital = math.Max(n.HumanCapital, 0.5)
+
+	n.Integration = math.Min(1, n.Integration+0.004*(s.Administration/0.3)*(1+mods.Integration))
+	n.Utilization += (1 - n.Utilization) * 0.03 / (1 + n.Inflation)
+	n.Population *= 1 + n.PopGrowth/12
+
+	// --- Military ---------------------------------------------------------
+	n.MilitaryStock += rep.Lines.Military*(1+0.1*foreignArms)*(1+mods.Military) - n.MilitaryStock*milDepreciation
+
+	// --- Research points --------------------------------------------------
+	c.Tech.LastPoints = rep.Lines.Science * researchPerZloty * n.HumanCapital * (1 + mods.Research)
+
+	// --- Stability --------------------------------------------------------
+	// Year-over-year growth; in the first year, annualised growth since the start.
+	growth := 0.0
+	if k := len(c.History); k >= 12 {
+		growth = n.GDP/c.History[k-12].GDP - 1
+	} else if k > 0 {
+		growth = math.Pow(n.GDP/c.History[0].GDP, 12/float64(k)) - 1
+	}
+	n.GDPGrowth = growth
+	stTarget := 55 -
+		math.Min(25, 10*n.Inflation) -
+		80*math.Max(0, n.Unemployment-0.05) -
+		100*math.Max(0, b.TaxRate-0.12) +
+		40*(s.Administration-0.25) +
+		150*clamp(growth, -0.1, 0.1) +
+		mods.Stability
+	n.Stability = clamp(n.Stability+0.1*(stTarget-n.Stability), 0, 100)
+
+	c.updateRating(n)
+}
+
+// ForeignDebt is the outstanding principal of all active loans.
+func (c *Campaign) ForeignDebt() float64 {
+	total := 0.0
+	for _, a := range c.Agreements {
+		if a.Type == AgreementLoan && (a.Status == StatusActive || a.Status == StatusDefaulted) {
+			total += a.Outstanding
+		}
+	}
+	return total
+}
+
+// updateRating recomputes the player's credit rating.
+func (c *Campaign) updateRating(n *Nation) {
+	debtRatio := c.ForeignDebt() / math.Max(n.GDP, 1)
+	s := 75 - 50*debtRatio - 12*math.Min(n.Inflation, 2) + 0.3*(n.Stability-50)
+	if n.CurrencyReformed {
+		s += 8
+	}
+	if c.hasActiveCondition(CondAdviser) {
+		s += 8
+	}
+	s -= 15 * math.Min(float64(n.MissedPayments), 2)
+	if n.DefaultMonths > 0 {
+		s -= 45
+	}
+	n.RatingScore = clamp(s, 0, 100)
+	switch {
+	case n.DefaultMonths > 0:
+		n.Rating = "D"
+	case s >= 85:
+		n.Rating = "AAA"
+	case s >= 75:
+		n.Rating = "AA"
+	case s >= 65:
+		n.Rating = "A"
+	case s >= 55:
+		n.Rating = "BBB"
+	case s >= 45:
+		n.Rating = "BB"
+	case s >= 35:
+		n.Rating = "B"
+	case s >= 25:
+		n.Rating = "CCC"
+	default:
+		n.Rating = "CC"
+	}
+}
+
+// CanReformCurrency reports whether a currency reform is possible now.
+func (c *Campaign) CanReformCurrency() (bool, string) {
+	n := c.Player()
+	switch {
+	case n.CurrencyReformed:
+		return false, "The currency is already stable."
+	case n.Treasury < 300:
+		return false, "A reserve of at least 300 mln zł is needed to back a new currency (a foreign loan can provide it)."
+	case n.Inflation > 0.6:
+		return false, "Inflation must first be brought below 60% by cutting the deficit."
+	case c.LastBudget.Printed > 0:
+		return false, "The budget must not be financed by printing money."
+	}
+	return true, ""
+}
+
+// ReformCurrency introduces a new, gold-backed currency (the złoty).
+func (c *Campaign) ReformCurrency() error {
+	if ok, why := c.CanReformCurrency(); !ok {
+		return &ActionError{why}
+	}
+	n := c.Player()
+	n.CurrencyReformed = true
+	n.Inflation = math.Min(n.Inflation, 0.05)
+	n.Treasury -= 200 // reserves moved to the new central bank
+	n.Stability += 5
+	c.Flags[FlagCurrencyReform] = true
+	c.logf("economy", "Currency reform: the złoty replaces the Polish mark. Inflation is broken.")
+	c.updateRating(n)
+	return nil
+}
+
+// ActionError is a user-facing rejection of an action.
+type ActionError struct{ Msg string }
+
+func (e *ActionError) Error() string { return e.Msg }
+
+// SetBudget updates fiscal policy.
+func (c *Campaign) SetBudget(b Budget) error {
+	if b.TaxRate < 0.05 || b.TaxRate > 0.25 {
+		return &ActionError{"Tax rate must be between 5% and 25% of GDP."}
+	}
+	if b.SpendingRatio < 0.5 || b.SpendingRatio > 2.0 {
+		return &ActionError{"Spending must be between 50% and 200% of revenue."}
+	}
+	if c.hasActiveCondition(CondAdviser) && b.SpendingRatio > 1.0 {
+		return &ActionError{"The foreign financial adviser does not allow a deficit budget."}
+	}
+	if b.Shares.total() <= 0 {
+		return &ActionError{"Budget shares must not all be zero."}
+	}
+	b.Shares = b.Shares.normalised()
+	c.Player().Budget = b
+	return nil
+}
+
+// aiNationsTick advances the simplified AI economies and relations.
+func (c *Campaign) aiNationsTick() {
+	cycle := worldCycle(c.Date)
+	for _, id := range c.NationOrder {
+		n := c.Nations[id]
+		if n.IsPlayer {
+			continue
+		}
+		prev := n.GDP
+		n.BaseGDP *= 1 + (n.BaseGrowth+aiGrowthBonus(id, c.Date))/12
+		n.GDP = n.BaseGDP * (1 + (cycle-1)*n.CycleSens)
+		n.GDPGrowth = (n.GDP/prev - 1) * 12
+		n.Population *= 1 + n.PopGrowth/12
+		n.MilitaryStock += n.GDP/12*aiMilitaryShare(id, c.Date) - n.MilitaryStock*milDepreciation
+		n.Relations += (n.RelationsBase - n.Relations) * 0.02
+		n.Relations = clamp(n.Relations, -100, 100)
+	}
+	c.generateAIOffers()
+}
+
+// changeRelations shifts both current relations and (partly) the baseline.
+func (c *Campaign) changeRelations(id string, delta float64, permanent float64) {
+	n := c.Nations[id]
+	if n == nil {
+		return
+	}
+	n.Relations = clamp(n.Relations+delta, -100, 100)
+	n.RelationsBase = clamp(n.RelationsBase+permanent, -100, 100)
+}

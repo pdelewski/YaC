@@ -1,0 +1,384 @@
+package campaign
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Handler serves the campaign REST API under /api/campaign/.
+// A single mutex guards the campaign state.
+type Handler struct {
+	mu        sync.Mutex
+	c         *Campaign
+	savesPath string
+}
+
+// NewHandler creates a handler storing saves in savesPath.
+func NewHandler(savesPath string) *Handler {
+	return &Handler{savesPath: savesPath}
+}
+
+// Register mounts the API routes on mux.
+func (h *Handler) Register(mux *http.ServeMux) {
+	routes := map[string]func(*http.Request) (interface{}, error){
+		"/api/campaign":                  h.get,
+		"/api/campaign/new":              h.newGame,
+		"/api/campaign/budget":           h.budget,
+		"/api/campaign/propose":          h.propose,
+		"/api/campaign/respond":          h.respond,
+		"/api/campaign/agreement/cancel": h.cancel,
+		"/api/campaign/agreement/repay":  h.repay,
+		"/api/campaign/research":         h.research,
+		"/api/campaign/reform":           h.reform,
+		"/api/campaign/event":            h.event,
+		"/api/campaign/endturn":          h.endTurn,
+		"/api/campaign/save":             h.save,
+		"/api/campaign/saves":            h.listSaves,
+		"/api/campaign/load":             h.load,
+	}
+	for path, fn := range routes {
+		fn := fn
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet && r.Method != http.MethodPost {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			h.mu.Lock()
+			if h.c == nil {
+				h.c = NewCampaign(time.Now().UnixNano())
+			}
+			out, err := fn(r)
+			h.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			if err != nil {
+				status := http.StatusBadRequest
+				var ae *ActionError
+				if !errors.As(err, &ae) && !isUserError(err) {
+					status = http.StatusInternalServerError
+				}
+				w.WriteHeader(status)
+				json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+				return
+			}
+			json.NewEncoder(w).Encode(out)
+		})
+	}
+}
+
+func isUserError(err error) bool {
+	for _, e := range []error{ErrPendingEvents, ErrUnknownNation, ErrUnknownProposal, ErrUnknownAgreement,
+		ErrUnknownTech, ErrUnknownEvent, ErrInvalidTerms} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
+}
+
+func decode(r *http.Request, v interface{}) error {
+	if r.Method != http.MethodPost {
+		return &ActionError{"POST required"}
+	}
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		return &ActionError{"invalid request body: " + err.Error()}
+	}
+	return nil
+}
+
+// ---- View ---------------------------------------------------------------
+
+// TechView is a technology with its status for the player.
+type TechView struct {
+	Tech
+	Researched bool    `json:"researched"`
+	Available  bool    `json:"available"`
+	Reason     string  `json:"reason"`
+	Progress   float64 `json:"progress"`
+}
+
+// LenderView summarises a nation's willingness to lend.
+type LenderView struct {
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	Limit          float64  `json:"limit"`
+	Exposure       float64  `json:"exposure"`
+	Free           float64  `json:"free"`
+	IndicativeRate float64  `json:"indicative_rate"` // for a 100 mln zł, 15-year loan
+	Condition      string   `json:"condition"`
+	ConditionAbove float64  `json:"condition_above"`
+	Sectors        []string `json:"sectors"`
+}
+
+// Derived holds computed values for the UI.
+type Derived struct {
+	ForeignDebt   float64                  `json:"foreign_debt"`
+	DebtRatio     float64                  `json:"debt_ratio"`
+	TradeFactor   float64                  `json:"trade_factor"`
+	WorldCycle    float64                  `json:"world_cycle"`
+	Modifiers     TechModifiers            `json:"modifiers"`
+	Techs         []TechView               `json:"techs"`
+	Lenders       []LenderView             `json:"lenders"`
+	Conditions    map[string]ConditionInfo `json:"conditions"`
+	Sectors       map[string]string        `json:"sectors"`
+	CanReform     bool                     `json:"can_reform"`
+	ReformReason  string                   `json:"reform_reason"`
+	AdviserActive bool                     `json:"adviser_active"`
+}
+
+// View is the full API response: campaign state plus derived values.
+type View struct {
+	*Campaign
+	Derived Derived `json:"derived"`
+}
+
+func (h *Handler) view() *View {
+	c := h.c
+	p := c.Player()
+	d := Derived{
+		ForeignDebt:   c.ForeignDebt(),
+		DebtRatio:     c.ForeignDebt() / p.GDP,
+		TradeFactor:   c.tradeFactor(),
+		WorldCycle:    worldCycle(c.Date),
+		Modifiers:     c.techModifiers(),
+		Conditions:    Conditions,
+		Sectors:       ConcessionSectors,
+		AdviserActive: c.hasActiveCondition(CondAdviser),
+	}
+	d.CanReform, d.ReformReason = c.CanReformCurrency()
+	for i := range Techs {
+		t := &Techs[i]
+		avail, reason := c.TechStatus(t)
+		d.Techs = append(d.Techs, TechView{Tech: *t, Researched: c.Tech.Researched[t.ID],
+			Available: avail, Reason: reason, Progress: c.Tech.Progress[t.ID]})
+	}
+	for _, id := range c.NationOrder {
+		n := c.Nations[id]
+		if !n.CanLend {
+			continue
+		}
+		limit := c.LendingLimit(n)
+		exp := c.Exposure(id)
+		d.Lenders = append(d.Lenders, LenderView{
+			ID: id, Name: n.Name, Limit: limit, Exposure: exp, Free: limit - exp,
+			IndicativeRate: c.RequiredRate(n, AgreementLoan, Terms{Amount: 100, DurationMonths: 180}),
+			Condition:      n.LoanCondition, ConditionAbove: n.ConditionAbove,
+			Sectors: concessionInterest[id],
+		})
+	}
+	return &View{Campaign: c, Derived: d}
+}
+
+// ---- Handlers -----------------------------------------------------------
+
+func (h *Handler) get(r *http.Request) (interface{}, error) { return h.view(), nil }
+
+func (h *Handler) newGame(r *http.Request) (interface{}, error) {
+	var req struct {
+		Seed int64 `json:"seed"`
+	}
+	if r.Method == http.MethodPost && r.ContentLength > 0 {
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+	}
+	if req.Seed == 0 {
+		req.Seed = time.Now().UnixNano()
+	}
+	h.c = NewCampaign(req.Seed)
+	return h.view(), nil
+}
+
+func (h *Handler) budget(r *http.Request) (interface{}, error) {
+	var b Budget
+	if err := decode(r, &b); err != nil {
+		return nil, err
+	}
+	if err := h.c.SetBudget(b); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) propose(r *http.Request) (interface{}, error) {
+	var req ProposalRequest
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	res, err := h.c.Propose(req)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"result": res, "state": h.view()}, nil
+}
+
+func (h *Handler) respond(r *http.Request) (interface{}, error) {
+	var req struct {
+		ID     string `json:"id"`
+		Accept bool   `json:"accept"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if _, err := h.c.RespondToProposal(req.ID, req.Accept); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) idAction(r *http.Request, fn func(string) error) (interface{}, error) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := fn(req.ID); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) cancel(r *http.Request) (interface{}, error) {
+	return h.idAction(r, h.c.CancelAgreement)
+}
+
+func (h *Handler) repay(r *http.Request) (interface{}, error) {
+	return h.idAction(r, h.c.RepayLoan)
+}
+
+func (h *Handler) research(r *http.Request) (interface{}, error) {
+	return h.idAction(r, h.c.SetResearch)
+}
+
+func (h *Handler) reform(r *http.Request) (interface{}, error) {
+	if r.Method != http.MethodPost {
+		return nil, &ActionError{"POST required"}
+	}
+	if err := h.c.ReformCurrency(); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) event(r *http.Request) (interface{}, error) {
+	var req struct {
+		ID     string `json:"id"`
+		Choice int    `json:"choice"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.ResolveEvent(req.ID, req.Choice); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) endTurn(r *http.Request) (interface{}, error) {
+	var req struct {
+		Months int `json:"months"`
+	}
+	if r.ContentLength > 0 {
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+	} else if r.Method != http.MethodPost {
+		return nil, &ActionError{"POST required"}
+	}
+	if req.Months < 1 {
+		req.Months = 1
+	}
+	if req.Months > 12 {
+		req.Months = 12
+	}
+	// Advance several months at once, stopping as soon as an event needs a decision.
+	for i := 0; i < req.Months; i++ {
+		if err := h.c.EndTurn(); err != nil {
+			return nil, err
+		}
+		if len(h.c.PendingEvents) > 0 {
+			break
+		}
+	}
+	return h.view(), nil
+}
+
+// ---- Save / load ----------------------------------------------------------
+
+const savePrefix = "campaign_"
+
+func (h *Handler) save(r *http.Request) (interface{}, error) {
+	if r.Method != http.MethodPost {
+		return nil, &ActionError{"POST required"}
+	}
+	if err := os.MkdirAll(h.savesPath, 0o755); err != nil {
+		return nil, err
+	}
+	name := savePrefix + h.c.Date.String() + "_" + time.Now().Format("2006-01-02_15-04-05") + ".json"
+	name = strings.ReplaceAll(name, " ", "-")
+	data, err := json.Marshal(h.c)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(h.savesPath, name), data, 0o644); err != nil {
+		return nil, err
+	}
+	return map[string]string{"filename": name}, nil
+}
+
+func (h *Handler) listSaves(r *http.Request) (interface{}, error) {
+	entries, err := os.ReadDir(h.savesPath)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	names := []string{}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), savePrefix) && strings.HasSuffix(e.Name(), ".json") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(names)))
+	return map[string][]string{"saves": names}, nil
+}
+
+func (h *Handler) load(r *http.Request) (interface{}, error) {
+	var req struct {
+		Filename string `json:"filename"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	name := filepath.Base(req.Filename) // never leave the saves directory
+	if !strings.HasPrefix(name, savePrefix) || !strings.HasSuffix(name, ".json") {
+		return nil, &ActionError{"not a campaign save file"}
+	}
+	data, err := os.ReadFile(filepath.Join(h.savesPath, name))
+	if err != nil {
+		return nil, &ActionError{"cannot read save: " + err.Error()}
+	}
+	c := &Campaign{}
+	if err := json.Unmarshal(data, c); err != nil {
+		return nil, &ActionError{"corrupt save: " + err.Error()}
+	}
+	if c.Player() == nil {
+		return nil, &ActionError{"save has no player nation"}
+	}
+	if c.Negotiations == nil {
+		c.Negotiations = map[string]int{}
+	}
+	if c.Flags == nil {
+		c.Flags = map[string]bool{}
+	}
+	if c.FiredEvents == nil {
+		c.FiredEvents = map[string]bool{}
+	}
+	h.c = c
+	return h.view(), nil
+}

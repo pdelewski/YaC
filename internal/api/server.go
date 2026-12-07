@@ -1,6 +1,7 @@
 package api
 
 import (
+	"civilization/internal/campaign"
 	"civilization/internal/game"
 	"civilization/internal/mapgen"
 	"encoding/json"
@@ -70,6 +71,9 @@ func (s *Server) SetupRoutes() http.Handler {
 	mux.HandleFunc("/api/game/save", s.handleSaveGame)
 	mux.HandleFunc("/api/game/load", s.handleLoadGame)
 	mux.HandleFunc("/api/game/saves", s.handleListSaves)
+
+	// Poland 1921 campaign (separate game mode, served at /campaign/)
+	campaign.NewHandler(s.savesPath).Register(mux)
 
 	// WebSocket
 	mux.HandleFunc("/ws", s.handleWebSocket)
