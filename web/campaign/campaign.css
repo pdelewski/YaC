@@ -187,3 +187,8 @@ canvas { width: 100%; background: #15110d; border: 1px solid var(--line); border
 .province-panel h3 { margin-top: 0; }
 .province-panel .close { float: right; padding: 0 6px; }
 .project-btn { display: flex; justify-content: space-between; width: 100%; margin: 3px 0; text-align: left; font-size: 12px; }
+
+/* Politics */
+.party-bar { display: flex; height: 16px; border-radius: 3px; overflow: hidden; margin: 2px 0 8px; border: 1px solid var(--line); }
+.party-bar div { height: 100%; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }

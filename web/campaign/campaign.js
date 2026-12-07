@@ -73,6 +73,7 @@ function render() {
     renderAgreements();
     renderLenders();
     renderResearch();
+    renderPolitics();
     renderMilitary();
     renderWorld();
     if (activeTab === 'charts') renderCharts();
@@ -408,6 +409,69 @@ function renderMilitary() {
         const data = await act('/propose', { partner: b.dataset.licence, type: 'licence', terms: { sector: b.dataset.item } });
         if (data) { setState(data.state); toast(`${data.result.outcome.toUpperCase()}: ${data.result.message}`); }
     });
+}
+
+const POLICY_LABELS = {
+    land_reform: ['Land reform', { none: 'None', moderate: 'Moderate (parcellation with compensation)', radical: 'Radical (expropriation of estates)' }],
+    minorities: ['Minority policy', { assimilation: 'Assimilation', tolerance: 'Tolerance', autonomy: 'Autonomy (Galicia, Volhynia)' }],
+    labour: ['Labour law', { liberal: 'Liberal', social: 'Social (8-hour day, insurance)' }],
+    press: ['Press', { free: 'Free', censored: 'Censored' }],
+};
+const REGIME_NAMES = { democracy: 'Parliamentary democracy', authoritarian: 'Guided democracy (strong executive)', dictatorship: 'Dictatorship (rule by decree)' };
+
+function renderPolitics() {
+    const pol = state.politics;
+    const d = state.derived;
+    const party = (id) => d.parties.find((x) => x.id === id);
+    const bar = (shares) => `<div class="party-bar">${d.parties.filter((x) => (shares[x.id] || 0) > 0.003).map((x) =>
+        `<div style="width:${shares[x.id] * 100}%;background:${x.color}" title="${esc(x.name)} ${pct(shares[x.id])}"></div>`).join('')}</div>`;
+    const gov = pol.government.length ? pol.government.map((id) => esc(party(id).name)).join(' + ') : '<span class="neg">Non-party cabinet of experts</span>';
+    let html = `<div class="card"><div class="row"><div><b>${esc(REGIME_NAMES[pol.regime])}</b></div>
+        <div>${pol.regime === 'dictatorship' ? 'No elections' : `Next election: ${esc(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][pol.next_election.month - 1])} ${pol.next_election.year}`}</div></div>
+        <div>Government: ${gov}</div>
+        <table class="kv" style="margin-top:6px">
+        <tr><td>Legitimacy</td><td>${num(pol.legitimacy)}</td></tr>
+        <tr><td>Army loyalty</td><td>${num(pol.army_loyalty)}</td></tr>
+        <tr><td>Unrest (taxes lost in disloyal provinces)</td><td class="${pol.unrest > 0.01 ? 'neg' : ''}">${pct(pol.unrest)}</td></tr>
+        <tr><td>Coalition patience</td><td class="${pol.patience <= 2 ? 'neg' : ''}">${pol.patience} / 6 months</td></tr></table></div>`;
+
+    html += `<h3>Parties</h3><div class="note">Popular support</div>${bar(pol.support)}
+        ${pol.seats ? `<div class="note">Seats after the ${esc(pol.last_election)} election</div>${bar(pol.seats)}` : ''}
+        <table class="grid"><tr><th>Party</th><th class="num">Support</th><th class="num">Seats</th><th>Programme</th></tr>
+        ${d.parties.map((x) => `<tr><td><span class="swatch" style="background:${x.color}"></span>${esc(x.name)}${pol.government.includes(x.id) ? ' <span class="tag cond">govt</span>' : ''}</td>
+            <td class="num">${pct(pol.support[x.id])}</td><td class="num">${pol.seats ? pct(pol.seats[x.id] || 0) : '—'}</td>
+            <td class="muted">${esc(x.description)}</td></tr>`).join('')}</table>`;
+
+    html += '<h3>Coalition demands</h3>';
+    html += d.demands.length ? d.demands.map((x) => `<div class="${x.met ? 'pos' : 'neg'}">${x.met ? '✓' : '✗'} ${esc(party(x.party).name)}: ${esc(x.text)}</div>`).join('') +
+        '<div class="note">Each broken demand costs stability every month and wears down the coalition\'s patience. When it runs out the government falls.</div>' :
+        '<div class="muted">No coalition to satisfy.</div>';
+
+    html += '<h3>Policies</h3><div class="form-grid">';
+    for (const [key, [label, names]] of Object.entries(POLICY_LABELS)) {
+        html += `<label>${label}<select data-policy="${key}">${d.policy_options[key].map((v) =>
+            `<option value="${v}" ${pol.policies[key] === v ? 'selected' : ''}>${esc(names[v])}</option>`).join('')}</select></label>`;
+    }
+    html += '</div>';
+
+    html += `<h3>Regime</h3><div class="budget-buttons">
+        ${pol.regime !== 'dictatorship' ? '<button data-pact="early_election">Dissolve parliament</button>' : ''}
+        ${pol.regime === 'democracy' ? '<button data-pact="authoritarian" title="Needs army loyalty ≥ 50">Strengthen the executive</button>' : ''}
+        ${pol.regime !== 'dictatorship' ? '<button class="danger" data-pact="rule_by_decree" title="Needs army loyalty ≥ 60">Rule by decree</button>' : ''}
+        ${pol.regime !== 'democracy' ? '<button class="ok" data-pact="restore_democracy">Restore democracy</button>' : ''}</div>
+        <div class="note">A coup becomes possible when stability falls below 22 and the army is disloyal.</div>`;
+
+    const provs = [...state.provinces].sort((a, b) => a.loyalty - b.loyalty);
+    html += `<h3>Loyalty of the provinces</h3><table class="grid"><tr><th>Province</th><th>Minorities</th><th class="num">Loyalty</th></tr>
+        ${provs.map((p) => `<tr><td>${esc(p.name)}</td><td class="muted">${Object.entries(p.minorities || {}).map(([k, v]) => `${k} ${pct(v, 0)}`).join(', ')}</td>
+            <td class="num ${p.loyalty < 40 ? 'neg' : ''}">${num(p.loyalty)}</td></tr>`).join('')}</table>`;
+
+    const tab = $('tab-politics');
+    const scroll = tab.scrollTop;
+    tab.innerHTML = html;
+    tab.scrollTop = scroll;
+    tab.querySelectorAll('[data-policy]').forEach((s) => s.onchange = () => act('/politics/policy', { key: s.dataset.policy, value: s.value }));
+    tab.querySelectorAll('[data-pact]').forEach((b) => b.onclick = () => confirm(`${b.textContent}?`) && act('/politics/action', { action: b.dataset.pact }));
 }
 
 function renderResearch() {

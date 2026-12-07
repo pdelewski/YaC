@@ -95,6 +95,8 @@ type Campaign struct {
 	Provinces []*Province `json:"provinces"`
 	Projects  []*Project  `json:"projects"`
 
+	Politics Politics `json:"politics"`
+
 	FiredEvents   map[string]bool `json:"fired_events"`
 	PendingEvents []PendingEvent  `json:"pending_events"`
 	Flags         map[string]bool `json:"flags"`
@@ -142,6 +144,7 @@ func (c *Campaign) EndTurn() error {
 	c.expireProposals()
 	c.processAgreements() // payments, maturities, defaults
 	c.economyTick()       // budget, growth, inflation, stability
+	c.politicsTick()      // parties, loyalty, coalition, elections, coups
 	c.aiNationsTick()     // other economies, relations drift, AI offers
 	c.researchTick()
 

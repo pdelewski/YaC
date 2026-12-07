@@ -143,6 +143,7 @@ func TestMissedPaymentsLeadToDefault(t *testing.T) {
 	c.Agreements = nil
 	a := c.sign("GBR", AgreementLoan, Terms{Amount: 100, InterestRate: 0.06, DurationMonths: 24})
 	relBefore := c.Nations["GBR"].Relations
+	c.Player().Inflation = 6 // hyperinflation: no one sells hard currency for złoty
 	for i := 0; i < 3; i++ {
 		c.Player().Treasury = 0
 		c.processAgreements()

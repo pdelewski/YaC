@@ -103,6 +103,7 @@ func NewCampaign(seed int64) *Campaign {
 	c.addInitialLoan("GBR", "British relief credit", 150, 0.04, 240, 24, nil)
 
 	c.Military = newMilitary()
+	c.Politics = newPolitics()
 	poland.MilitaryStock = c.militaryPower()
 	c.Military.Power = poland.MilitaryStock
 	c.updateRating(poland)

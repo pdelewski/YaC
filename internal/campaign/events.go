@@ -135,6 +135,10 @@ var events = []Event{
 				apply: func(c *Campaign) {
 					c.Player().Stability += 15
 					c.Flags[FlagSanation] = true
+					c.Politics.Regime = RegimeAuthoritarian
+					c.Politics.Government = []string{"sanacja"}
+					c.Politics.Patience = 6
+					c.Politics.ArmyLoyalty = math.Max(c.Politics.ArmyLoyalty, 75)
 					c.changeRelations("FRA", -5, -2)
 				}},
 			{Label: "The government resists", Effect: "Stability −10",
@@ -322,6 +326,9 @@ func (c *Campaign) checkEvents() {
 
 // ResolveEvent applies the player's choice for a pending event.
 func (c *Campaign) ResolveEvent(id string, choice int) error {
+	if id == "coalition" {
+		return c.resolveCoalition(choice)
+	}
 	for i, pe := range c.PendingEvents {
 		if pe.ID != id {
 			continue

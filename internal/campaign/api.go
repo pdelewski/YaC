@@ -61,6 +61,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		"/api/campaign/military/dequeue": h.militaryDequeue,
 		"/api/campaign/military/disband": h.militaryDisband,
 		"/api/campaign/military/policy":  h.militaryPolicy,
+		"/api/campaign/politics/policy":  h.politicsPolicy,
+		"/api/campaign/politics/action":  h.politicsAction,
 		"/api/campaign/save":             h.save,
 		"/api/campaign/saves":            h.listSaves,
 		"/api/campaign/load":             h.load,
@@ -158,6 +160,9 @@ type Derived struct {
 	Doctrines     interface{}              `json:"doctrines"`
 	ArmsCatalog   interface{}              `json:"arms_catalog"`
 	ProjectCost   float64                  `json:"project_cost"`
+	Parties       []Party                  `json:"parties"`
+	PolicyOptions map[string][]string      `json:"policy_options"`
+	Demands       []Demand                 `json:"demands"`
 }
 
 // View is the full API response: campaign state plus derived values.
@@ -203,6 +208,15 @@ func (h *Handler) view() *View {
 		UnitQuality:   map[string]float64{},
 		Doctrines:     Doctrines,
 		ArmsCatalog:   ArmsCatalog,
+		Parties:       Parties,
+		PolicyOptions: PolicyOptions,
+		Demands:       c.Demands(),
+	}
+	if d.Demands == nil {
+		d.Demands = []Demand{}
+	}
+	if c.Politics.Government == nil {
+		c.Politics.Government = []string{}
 	}
 	for i := range UnitTypes {
 		d.UnitQuality[UnitTypes[i].ID] = c.unitQuality(&UnitTypes[i])
@@ -391,6 +405,33 @@ func (h *Handler) militaryPolicy(r *http.Request) (interface{}, error) {
 		return nil, err
 	}
 	if err := h.c.SetMilitaryPolicy(req.Doctrine, req.Training); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) politicsPolicy(r *http.Request) (interface{}, error) {
+	var req struct {
+		Key   string `json:"key"`
+		Value string `json:"value"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.SetPolicy(req.Key, req.Value); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) politicsAction(r *http.Request) (interface{}, error) {
+	var req struct {
+		Action string `json:"action"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.PoliticalAction(req.Action); err != nil {
 		return nil, err
 	}
 	return h.view(), nil

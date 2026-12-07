@@ -283,6 +283,10 @@ func (c *Campaign) payLoan(a *Agreement) float64 {
 		n.Treasury -= payment // seized from pledged monopoly revenue
 		n.Stability = clamp(n.Stability-1, 0, 100)
 		c.logf("warning", "%s: payment of %.1f mln zł seized from pledged monopoly revenue.", a.Name, payment)
+	case n.Inflation < 5:
+		// The central bank buys foreign exchange with printed money; a weak
+		// currency makes the hard-currency payment dearer.
+		n.Treasury -= payment * (1 + 0.3*math.Min(n.Inflation, 3))
 	default:
 		a.MissedInARow++
 		n.MissedPayments++

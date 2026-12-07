@@ -82,6 +82,7 @@ func (c *Campaign) economyTick() {
 	}
 	// Olivera–Tanzi effect: inflation erodes the real value of taxes.
 	tax := monthlyGDP * b.TaxRate * efficiency / (1 + 0.3*math.Min(n.Inflation, 5))
+	tax *= 1 - c.Politics.Unrest // disloyal provinces evade taxes
 
 	rep := BudgetReport{TaxRevenue: tax}
 	for _, a := range c.activeAgreements(AgreementTrade) {
@@ -176,7 +177,8 @@ func (c *Campaign) economyTick() {
 		100*math.Max(0, b.TaxRate-0.12) +
 		40*(s.Administration-0.25) +
 		150*clamp(growth, -0.1, 0.1) +
-		mods.Stability
+		mods.Stability +
+		c.politicsStability()
 	n.Stability = clamp(n.Stability+0.1*(stTarget-n.Stability), 0, 100)
 
 	c.advanceProjects()

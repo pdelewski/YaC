@@ -225,9 +225,9 @@ docs/POLAND_1921_PLAN.md     this document
 | Phase | Content | Playable result |
 |---|---|---|
 | **1. Economic core** ✅ implemented | Campaign model, monthly turns, budget, inflation, credit rating, loans/trade/concessions with negotiation & AI offers, basic tech tree, baseline events, dashboard UI, tests | Play 1921→1939 as an economic/diplomatic sim; watch GDP, debt, stability, research |
-| **2. World map & provinces** | Geodata import tool (whole world, Europe detailed), 1921 borders, regions/voivodeships, province economy & investments (COP, Gdynia, railways), map view in the campaign UI, all major powers as map nations | Same game, on a real world map with regional decisions |
-| **3. Military build-up** | Equipment, reserves, fortifications, doctrines, arms-purchase & tech-transfer agreements, licence production | Visible "readiness for 1939" |
-| **4. Internal politics** | Parties, government, elections, coups, minorities, regional loyalty, policies | Domestic choices with real trade-offs |
+| **2. World map & provinces** ✅ implemented | Geodata import tool (whole world, Europe detailed), 1921 borders, regions/voivodeships, province economy & investments (COP, Gdynia, railways), map view in the campaign UI, all major powers as map nations | Same game, on a real world map with regional decisions |
+| **3. Military build-up** ✅ implemented | Equipment, reserves, fortifications, doctrines, arms-purchase & tech-transfer agreements, licence production | Visible "readiness for 1939" |
+| **4. Internal politics** ✅ implemented | Parties, government, elections, coups, minorities, regional loyalty, policies | Domestic choices with real trade-offs |
 | **5. Diplomacy & AI powers** | Alliances, pacts, AI nation goals & reactions for every major power, alternative alignments, extended events | Branching history: France / Germany / USSR / Intermarium paths |
 | **6. War** | Divisions on the map, fronts, supply, air, weekly war turns, occupation, peace deals | The 1939 test (or a different war) |
 | **7. Beyond 1939** | Open-ended timeline: post-war order, Cold War-era technologies (jets, missiles, nuclear power), decolonisation events | Play as long as Poland survives |
@@ -263,7 +263,9 @@ docs/POLAND_1921_PLAN.md     this document
   Charles Dewey), Swedish match loan 1930 ($32.4M for match monopoly),
   Rambouillet agreement 1936 (2 bn francs French military credit).
 
-## 8. Phase 1 status (implemented on branch `poland-1921`)
+## 8. Implementation status (branch `poland-1921`)
+
+### Phase 1
 
 - `internal/campaign/`: model, monthly economy, agreements (loan / trade /
   concession) with conditions, negotiation with counter-offers and AI offers,
@@ -282,3 +284,30 @@ Calibration notes: a passive game grows ~1.7× 1921→1929 (historically
 ≈1.4×, partly because 1921 output was depressed), loses ~22% in the
 Depression and ends 1939 with Germany's military stock ≈8× Poland's. To tune
 in phase 8.
+
+### Phase 2 — world map
+- `internal/worldmap` + `cmd/mapbuild`: whole-world 0.4°×0.25° grid built from
+  public-domain Natural Earth (land, lakes, rivers, regions) and NOAA ETOPO1
+  elevation; 1921 borders drawn by hand as overrides; Voronoi provinces;
+  16 Polish voivodeships with 1921 census data; ~180 cities with 1921 names.
+- Province investments (railway, industry, power, schools, land reform,
+  fortifications, port) shown on the canvas map.
+
+### Phase 3 — military
+- Formations (infantry … submarines) with cost, upkeep, power and quality
+  (technology, doctrine), production queue, reserves, spare equipment,
+  doctrines with adaptation time, arms purchases on credit and licences.
+
+### Phase 4 — internal politics
+- `politics.go`: seven parties with drifting support (economy, unemployment,
+  policies, alignment), elections every 4 years (5 under guided democracy),
+  coalition choice after elections, coalition demands with a patience
+  counter (broken demands → government falls → early election), regimes
+  (democracy / guided democracy / dictatorship) with legitimacy and army
+  loyalty, coup risk, province loyalty driven by minorities, literacy and
+  minority policy; unrest reduces tax revenue. Policies: land reform,
+  minority policy, labour law, press. The May Coup event installs Sanation.
+- Foreign-loan payments are now covered by printing money (at a worse rate)
+  when the treasury is empty; default happens only in hyperinflation or by
+  choice. A passive game no longer defaults in 1921.
+- Politics tab in the UI.
