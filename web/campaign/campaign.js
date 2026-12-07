@@ -848,10 +848,19 @@ function renderArmies() {
     if (!d.armies) return '';
     const polish = (mapView?.m?.regions || []).map((r, i) => i).filter((i) => i > 0 &&
         (state.region_control?.[i] ? state.region_control[i] === 'POL' : mapView.m.regions[i].owner === 'POL'));
-    let html = `<h3>Armies</h3><div class="note">Formations are grouped into field armies. Place them on the map (Map tab: click an army, then
-        a province — a Polish one to move there, a neighbouring enemy one to attack). Armies left to the <b>general staff</b> are deployed
-        automatically; any order you give takes an army under your command. Formations not in any army form the garrison, spread over the
-        country with the borders manned first.</div>
+    let html = `<h3>Armies</h3>
+        <div class="howto"><b>How to attack</b><ol>
+          <li>Poland must be at war with the enemy: <b>Declare war</b> at the bottom of this tab (or wait to be attacked).</li>
+          <li>On the <b>Map</b>, click your army's card. Red arrows and <b>⚔ Attack</b> markers show the enemy provinces it can attack
+              (those next to it); hover one to compare strengths, click it to attack. Or click an enemy province (red diamond) to see
+              which armies can attack it.</li>
+          <li>Press <b>End month</b>: the attack goes in during the month's four weekly rounds and the army advances if it wins.</li>
+          <li>Further away: move the army first (click a Polish province). From a port, <b>🚢 land</b> on an enemy coast once a fleet holds
+              the sea there (Military tab, Navy); <b>🪂 airborne</b> armies drop up to four provinces beyond the front.</li>
+        </ol></div>
+        <div class="note">Armies left to the <b>general staff</b> (AUTO) are deployed and ordered automatically, attacking when the front's
+        directive is Offensive; any order you give takes an army under your command. Formations not in any army form the garrison,
+        spread over the country with the borders manned first.</div>
         <table class="grid"><tr><th>Army</th><th>Location</th><th>Orders</th><th class="num">Strength</th><th></th></tr>`;
     for (const a of d.armies) {
         html += `<tr class="${selectedArmy === a.id ? 'selected' : ''}"><td><b>${esc(a.name)}</b>${a.supplied === false ? ' <span class="neg">cut off</span>' : ''}</td>
@@ -910,7 +919,37 @@ function bindArmies(tab) {
 function chooseArmy(id) {
     selectedArmy = id;
     mapView.selectArmy(id);
+    syncTargets();
     renderArmyPanel();
+}
+
+// hoverAction: what a click would do with the selected army or fleet.
+function hoverAction(info) {
+    const r = info.region;
+    if (selectedFleet) {
+        if (!r) return '<br><b class="pos">Click: sail here</b>';
+        const f = state.derived.navy.fleets.find((x) => x.id === selectedFleet);
+        return f?.bombard_options.includes(r) ? '<br><b class="neg">Click: bombard</b>' : '';
+    }
+    const a = selectedArmy && state.derived.armies?.find((x) => x.id === selectedArmy);
+    if (!a || !r) {
+        const e = r && enemyEstimate(r);
+        return e ? `<br><span class="neg">Enemy ~${num(e.strength)} — click for attack options</span>` : '';
+    }
+    const e = enemyEstimate(r);
+    const est = e ? ` (enemy ~${num(e.strength)} vs ours ${num(a.strength)})` : '';
+    if (r === a.location) return '<br><b>Click: hold here</b>';
+    if (a.attack_options.includes(r)) return `<br><b class="neg">Click: ⚔ attack${est}</b>`;
+    if ((a.airdrop_options || []).includes(r)) return `<br><b class="neg">Click: 🪂 airdrop${est}</b>`;
+    if ((a.landing_options || []).includes(r)) return `<br><b class="neg">Click: 🚢 land here${est}</b>`;
+    if (regionController(r) === 'POL') return '<br><b>Click: move here</b>';
+    return '<br><span class="muted">Out of reach: attack only neighbouring provinces</span>';
+}
+
+// syncTargets: what the selected army can attack, land on or drop on.
+function syncTargets() {
+    const a = selectedArmy && state.derived.armies?.find((x) => x.id === selectedArmy);
+    mapView.setTargets(a ? { from: a, attack: a.attack_options || [], land: a.landing_options || [], airdrop: a.airdrop_options || [] } : null);
 }
 
 function orderOnMap(id, region) {
@@ -939,6 +978,10 @@ function renderArmyPanel() {
         <div>${armyOrderText(a)}</div>
         <div class="note">${unitSummary(a.units)}</div>
         ${a.report ? `<div class="note">${esc(a.report)}</div>` : ''}
+        ${a.attack_options.length ? `<div class="budget-buttons" style="margin-top:6px">${a.attack_options.map((r) => {
+            const e = enemyEstimate(r);
+            return `<button class="small danger" data-ap-attack="${r}">⚔ ${esc(regionName(r))}${e ? ` (~${num(e.strength)})` : ''}</button>`;
+        }).join('')}</div>` : (state.wars.length ? '' : '<div class="note">Poland is at peace: declare war in the War tab before attacking.</div>')}
         <div class="budget-buttons" style="margin-top:6px">
           <button class="small" data-ap="hold" title="${esc(state.derived.army_orders.hold)}">Hold</button>
           <button class="small" data-ap="delay" title="${esc(state.derived.army_orders.delay)}">Fighting retreat</button>
@@ -950,6 +993,8 @@ function renderArmyPanel() {
         a.airdrop_options?.length ? ', or <b>any enemy province up to four beyond the front for an airdrop</b>' : ''}.
         Right-click to deselect.</div>`;
     $('ap-close').onclick = () => chooseArmy(null);
+    panel.querySelectorAll('[data-ap-attack]').forEach((b) => b.onclick = () =>
+        act('/army/order', { id: a.id, order: 'attack', target: parseInt(b.dataset.apAttack, 10) }));
     panel.querySelectorAll('[data-ap]').forEach((b) => b.onclick = () => b.dataset.ap === 'auto'
         ? act('/army/order', { id: a.id, auto: true }) : act('/army/order', { id: a.id, order: b.dataset.ap }));
 }
@@ -1099,6 +1144,7 @@ function syncWarMap() {
     const armies = state.derived.armies || [];
     mapView.armies = armies.map((a) => ({ id: a.id, label: armyLabel(a), x: a.x, y: a.y, location: a.location,
         strength: a.strength, order: a.order, auto: a.auto, supplied: a.supplied, mix: armyMix(a.units) }));
+    if (selectedArmy) syncTargets();
     const nv = state.derived.navy;
     mapView.fleets = (nv?.fleets || []).map((f) => ({ id: f.id, label: f.name, x: f.x, y: f.y, strength: f.strength, order: f.order, ships: f.ships }));
     mapView.seaZones = nv?.zones || [];
@@ -1780,7 +1826,7 @@ function initMap() {
             const lat = `${Math.abs(info.lat).toFixed(1)}°${info.lat >= 0 ? 'N' : 'S'}`;
             const lon = `${Math.abs(info.lon).toFixed(1)}°${info.lon >= 0 ? 'E' : 'W'}`;
             tip.innerHTML = `<b>${esc(info.regionName || 'Sea')}</b>${info.owner?.name ? ` · ${esc(info.owner.name)}` : ''}<br>
-                ${esc(info.terrain)}${info.river ? ', river' : ''} · ${lat} ${lon}`;
+                ${esc(info.terrain)}${info.river ? ', river' : ''} · ${lat} ${lon}${hoverAction(info)}`;
             tip.style.left = `${e.offsetX + 14}px`;
             tip.style.top = `${e.offsetY + 14}px`;
             tip.classList.remove('hidden');
@@ -1876,8 +1922,14 @@ function renderProvincePanel() {
             html += '<div class="note">Not an active power in this phase of the game.</div>';
         }
     }
+    html += attackSection(selectedRegion);
     panel.innerHTML = html;
     $('pp-close').onclick = () => mapView.selectRegion(0);
+    panel.querySelectorAll('[data-strike]').forEach((b) => b.onclick = () => {
+        const [kind, id] = b.dataset.strike.split(':');
+        if (kind === 'bombard') act('/fleet/order', { id, order: 'bombard', region: selectedRegion });
+        else act('/army/order', { id, order: kind, target: selectedRegion });
+    });
     panel.querySelectorAll('[data-project]').forEach((b) =>
         b.onclick = () => act('/project', { region: selectedRegion, type: b.dataset.project }));
     panel.querySelectorAll('[data-cancel-project]').forEach((b) =>
@@ -1888,6 +1940,47 @@ function renderProvincePanel() {
         $('p-partner').value = region.owner;
         $('p-partner').onchange();
     };
+}
+
+// attackSection: in a province's panel, who can attack it and how.
+function regionController(r) {
+    return state.region_control?.[r] || mapView.m.regions[r]?.owner;
+}
+
+function enemyEstimate(r) {
+    for (const f of state.derived.fronts || []) {
+        const e = (f.enemy_forces || []).find((x) => x.region === r);
+        if (e) return e;
+    }
+    return null;
+}
+
+function attackSection(r) {
+    const who = regionController(r);
+    if (!who || who === 'POL' || !state.nations[who]) return '';
+    if (!state.wars.some((w) => w.enemy === who)) {
+        return `<div class="attack-box"><b>⚔ Attack</b><div class="note">Poland is not at war with ${esc(nationName(who))}.
+            Declare war in the <b>War</b> tab first; then your armies can attack its provinces.</div></div>`;
+    }
+    const armies = state.derived.armies || [];
+    const fleets = state.derived.navy?.fleets || [];
+    const est = enemyEstimate(r);
+    const btns = [];
+    for (const a of armies) {
+        if ((a.attack_options || []).includes(r)) btns.push(`<button class="small danger" data-strike="attack:${a.id}">⚔ Attack with ${esc(a.name)} (${num(a.strength)})</button>`);
+        else if ((a.airdrop_options || []).includes(r)) btns.push(`<button class="small danger" data-strike="airdrop:${a.id}">🪂 Drop ${esc(a.name)} (${num(a.strength)})</button>`);
+        else if ((a.landing_options || []).includes(r)) btns.push(`<button class="small danger" data-strike="land:${a.id}">🚢 Land ${esc(a.name)} (${num(a.strength)})</button>`);
+    }
+    for (const f of fleets) {
+        if ((f.bombard_options || []).includes(r)) btns.push(`<button class="small" data-strike="bombard:${f.id}">💥 Bombard with ${esc(f.name)}</button>`);
+    }
+    const coastal = (mapView.m.regions[r]?.coastal);
+    return `<div class="attack-box"><b>⚔ Attack this province</b> <span class="muted">held by ${esc(nationName(who))}${est ? ` · enemy here ~${num(est.strength)}` : ''}</span>
+        ${btns.length ? `<div class="budget-buttons" style="margin-top:4px">${btns.join('')}</div>
+        <div class="note">An attack goes in during the next month's weekly rounds; compare your army's strength with the enemy's here.</div>` :
+        `<div class="note">No army can reach it yet. Armies attack a neighbouring province: select an army (click its card on the map) and click a
+        Polish province next to this one to move it there${coastal ? ', or land from the sea: an army in a Polish port and a fleet holding the sea off this coast' : ''}.
+        Airborne brigades can drop up to four provinces beyond the front.</div>`}</div>`;
 }
 
 // ---------- actions & init ----------

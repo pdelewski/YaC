@@ -337,6 +337,17 @@ class WorldMapView {
         if (this.ready) { this.buildPolitical(); this.render(); }
     }
 
+    // setTargets: provinces the selected army can attack, land on or drop on
+    // (outlined on the map with a marker at each).
+    setTargets(t) {
+        this.targets = null;
+        if (t && this.lines) {
+            const path = (rs) => rs.length ? WorldMapView.pathOf(this.lines.filter((l) => rs.includes(l.a) || rs.includes(l.b))) : null;
+            this.targets = { ...t, attackPath: path(t.attack), landPath: path(t.land), airPath: path(t.airdrop) };
+        }
+        this.render();
+    }
+
     selectRegion(r, notify = true) {
         this.selected = r;
         this.selectedPath = r && this.lines ? WorldMapView.pathOf(this.lines.filter((l) => l.a === r || l.b === r)) : null;
@@ -457,6 +468,19 @@ class WorldMapView {
         stroke('coast', 'rgba(20,35,60,0.55)', Math.max(0.6, Math.min(1.2, z / 12)));
         if (z >= 4) stroke('prov', 'rgba(30,20,10,0.35)', Math.min(1.2, z / 14), [4, 3]);
         stroke('nat', 'rgba(15,10,5,0.9)', Math.max(1, Math.min(2.5, z / 8)));
+        if (this.targets) {
+            const t = this.targets;
+            const draw = (p, color, w, dash) => {
+                if (!p) return;
+                ctx.strokeStyle = color;
+                ctx.lineWidth = w / z;
+                ctx.setLineDash(dash ? dash.map((d) => d / z) : []);
+                ctx.stroke(p);
+            };
+            draw(t.airPath, 'rgba(170,130,255,0.9)', 2.5, [6, 4]);
+            draw(t.landPath, 'rgba(90,170,255,0.9)', 2.5, [6, 4]);
+            draw(t.attackPath, 'rgba(255,60,40,0.95)', 3.5);
+        }
         if (this.selectedPath) {
             ctx.strokeStyle = '#ffd54a';
             ctx.lineWidth = 2.5 / z;
@@ -473,8 +497,57 @@ class WorldMapView {
         this.drawSeaZones();
         this.drawEnemyForces();
         this.drawArrows();
+        this.drawTargets();
         this.drawArmies();
         this.drawFleets();
+    }
+
+    // Markers on the selected army's targets, and arrows to the attacks.
+    drawTargets() {
+        const t = this.targets;
+        if (!t || !this.m) return;
+        const ctx = this.ctx;
+        const regs = this.m.regions;
+        const [ax, ay] = this.toScreen(t.from.x, t.from.y);
+        const chip = (r, icon, color, label) => {
+            const reg = regs[r];
+            if (!reg) return;
+            const [sx, y0] = this.toScreen(reg.x, reg.y);
+            const sy = y0 - 34; // above the enemy marker
+            ctx.font = 'bold 11px Georgia';
+            const w = ctx.measureText(label).width + 26;
+            ctx.fillStyle = color;
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1.5;
+            armyRound(ctx, sx - w / 2, sy - 11, w, 22, 11); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`${icon} ${label}`, sx - w / 2 + 8, sy + 1);
+        };
+        // Arrows from the army to what it can attack.
+        ctx.strokeStyle = 'rgba(255,70,50,0.8)';
+        ctx.fillStyle = 'rgba(255,70,50,0.8)';
+        ctx.lineWidth = 2.5;
+        for (const r of t.attack) {
+            const reg = regs[r];
+            if (!reg) continue;
+            const [bx, by] = this.toScreen(reg.x, reg.y);
+            const ang = Math.atan2(by - ay, bx - ax), len = Math.hypot(bx - ax, by - ay);
+            const ex = ax + Math.cos(ang) * Math.max(0, len - 16), ey = ay + Math.sin(ang) * Math.max(0, len - 16);
+            ctx.setLineDash([7, 5]);
+            ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ex, ey); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(ex, ey);
+            ctx.lineTo(ex - Math.cos(ang - 0.45) * 11, ey - Math.sin(ang - 0.45) * 11);
+            ctx.lineTo(ex - Math.cos(ang + 0.45) * 11, ey - Math.sin(ang + 0.45) * 11);
+            ctx.closePath(); ctx.fill();
+        }
+        for (const r of t.airdrop) if (!t.attack.includes(r)) chip(r, '🪂', 'rgba(110,70,190,0.9)', 'Drop');
+        for (const r of t.land) if (!t.attack.includes(r)) chip(r, '🚢', 'rgba(30,100,180,0.9)', 'Land');
+        for (const r of t.attack) chip(r, '⚔', 'rgba(190,30,20,0.95)', 'Attack');
+        ctx.textAlign = 'left';
     }
 
     // Sea zone names, and who holds each zone in wartime.

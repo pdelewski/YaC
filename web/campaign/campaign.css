@@ -287,3 +287,7 @@ body.bigmap #left, body.bigmap #right { display: none; }
 .free-badge { font-size: 11px; color: #1a140e; background: var(--accent); border-radius: 3px; padding: 1px 5px; vertical-align: middle; }
 .sky-bar { display: inline-block; width: 70px; height: 8px; border-radius: 4px; background: #6a1a1a; vertical-align: middle; overflow: hidden; }
 .sky-bar span { display: block; height: 100%; background: linear-gradient(90deg, #d0d8e8, #ffffff); }
+.attack-box { margin-top: 8px; padding: 6px 8px; border: 1px solid rgba(200,60,40,0.6); border-radius: 4px; background: rgba(120,20,10,0.15); }
+.howto { margin: 6px 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: rgba(255,213,74,0.06); font-size: 13px; }
+.howto ol { margin: 4px 0 0 18px; padding: 0; }
+.howto li { margin: 2px 0; }

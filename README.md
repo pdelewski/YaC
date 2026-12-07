@@ -74,6 +74,12 @@ Intermarium bloc.
   bombers support the army, landings and airdrops, bomb the enemy's
   industry or strike enemy fleets. Enemy bombers raid Polish factories.
   Raids and dogfights are shown on the map.
+- **Attacking**: click your army on the map — red arrows and ⚔ markers
+  show the enemy provinces it can attack (🚢 landing and 🪂 airdrop targets
+  too); hovering a province tells what a click would do and compares
+  strengths. Clicking an enemy province lists the armies and fleets that
+  can attack it, with a button for each. The War tab explains it step by
+  step.
 - **War**: field armies you compose, place and command on the map (hold,
   fighting retreat, move, attack) or leave to the general staff; enemy
   thrusts and intelligence, encirclement, weekly combat rounds, allies,
