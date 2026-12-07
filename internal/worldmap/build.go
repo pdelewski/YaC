@@ -113,9 +113,21 @@ func (f *geoFeature) num(key string) float64 {
 	return 99
 }
 
+// grid describes a raster over the map's extent.
+type grid struct {
+	w, h       int
+	lon0, lat0 float64
+	dlon, dlat float64
+}
+
+var coarse = grid{gridW, gridH, gridLon0, gridLat0, gridDLon, gridDLat}
+
 // rasterize calls fn for every tile whose centre lies inside the polygon
 // (even-odd rule, so holes are respected).
-func rasterize(rings [][][2]float64, fn func(i, j int)) {
+func rasterize(rings [][][2]float64, fn func(i, j int)) { coarse.rasterize(rings, fn) }
+
+func (g grid) rasterize(rings [][][2]float64, fn func(i, j int)) {
+	gridW, gridH, gridLon0, gridLat0, gridDLon, gridDLat := g.w, g.h, g.lon0, g.lat0, g.dlon, g.dlat
 	minLat, maxLat := 90.0, -90.0
 	for _, r := range rings {
 		for _, p := range r {
