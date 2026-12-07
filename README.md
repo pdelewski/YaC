@@ -49,8 +49,10 @@ Intermarium bloc.
 - **Goals, report and tutorial**: 13 scenario goals, a report comparing your
   Poland with the historical one, and a first-time tutorial.
 - **Walkthrough**: one whole campaign (1921–1941, 252 monthly turns)
-  replayed turn by turn. Every month shows what happened and what the player
-  decided; about 40 highlights explain the key moments, open the relevant tab
+  replayed turn by turn. Every month shows what happened in Poland, what the
+  other countries did (their wars, armies, arms budgets, relations with Poland
+  and war preparations) and every click the player made, with where to find
+  it; about 40 highlights explain the key moments, open the relevant tab
   and point at what matters. ◀ ▶ (or the arrow keys) move by one turn, ⏮ ⏭
   jump between highlights, **Auto** plays the months and stops at each
   highlight, **Play from here** hands the game over to you. A step can be

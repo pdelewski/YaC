@@ -516,7 +516,10 @@ government-in-exile play after capitulation.
   Romania and Latvia, refusing Germany in 1938 and honouring the French
   alliance in 1940. Poland holds out on two fronts until France falls.
 - Every month is a step: a turn frame with the indicators, the last month's
-  news and the player's decisions. About 40 highlights carry a commentary
+  news in Poland and abroad, the wars between the powers, a table of the
+  neighbours and great powers (army and its monthly change, arms budget,
+  relations, war preparation against Poland) and the player's clicks, each
+  with the place in the interface (budget sliders show only those moved). About 40 highlights carry a commentary
   (`walknarration.go`; numbers are taken from the game, so the text follows
   the recording). The game state of each step is kept as gzipped JSON in
   memory (about 290 steps).

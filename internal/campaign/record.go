@@ -36,10 +36,20 @@ type recorder struct {
 	turnStart  int // log length when this turn began (last month's report follows lastEnd)
 	lastEnd    int // log length before the last EndTurn
 	turn       int
-	actions    []string // the player's decisions this turn
-	lastBudget string
+	actions    []walkAction // the player's decisions this turn
+	budgetSet  *Budget      // the budget last applied
+	before     map[string]nationMark
 	done       map[string]bool
 }
+
+// walkAction is one decision: where the player clicks and what it does.
+type walkAction struct{ where, what string }
+
+// nationMark is a foreign country as it was at the end of the last turn.
+type nationMark struct{ army, relations, tension float64 }
+
+// watched are the countries shown in each turn's view abroad.
+var watched = []string{"GER", "SOV", "CZE", "LTU", "LVA", "ROU", "HUN", "FRA", "GBR", "ITA"}
 
 // RecordWalkthrough plays the walkthrough campaign; the game's log goes to
 // story.
@@ -112,11 +122,12 @@ func (r *recorder) logf(format string, a ...interface{}) {
 	fmt.Fprintf(r.story, format+"\n", a...)
 }
 
-// act notes a decision of the player for this turn's summary.
-func (r *recorder) act(format string, a ...interface{}) {
+// act notes a decision of the player for this turn's summary: where is the
+// place in the interface, what is the click.
+func (r *recorder) act(where, format string, a ...interface{}) {
 	s := fmt.Sprintf(format, a...)
-	r.actions = append(r.actions, s)
-	r.logf("  > %s", s)
+	r.actions = append(r.actions, walkAction{where, s})
+	r.logf("  > [%s] %s", where, s)
 }
 
 // month plays one month: decisions, a snapshot, then the end of the turn.
@@ -158,15 +169,15 @@ func (r *recorder) month() error {
 	return nil
 }
 
-// turnFrame records the month: what happened last month and what the
-// player decided.
+// turnFrame records the month: what happened in Poland and abroad, and
+// where the player clicks.
 func (r *recorder) turnFrame() {
 	c := r.c
 	p := c.Player()
 	var b strings.Builder
 	fmt.Fprintf(&b, `<p class="walk-ind">GDP %s mln zł · inflation %s · stability %.0f · treasury %s · army %s</p>`,
 		fmtNum(p.GDP), pctf(p.Inflation), p.Stability, fmtNum(p.Treasury), fmtNum(c.warPowerNow()))
-	var news []string
+	var home, abroad []string
 	formations := 0
 	if r.turn > 1 {
 		for _, l := range c.Log[r.lastEnd:r.turnStart] {
@@ -174,42 +185,145 @@ func (r *recorder) turnFrame() {
 			case l.Category == "economy" || strings.Contains(l.Text, "has lapsed") || strings.Contains(l.Text, "fully repaid"):
 			case strings.HasPrefix(l.Text, "New formation ready"):
 				formations++
+			case l.Category == "world" || strings.HasPrefix(l.Text, "New offer from") || strings.Contains(l.Text, "counter-offers") ||
+				strings.Contains(l.Text, "is making threats") || strings.Contains(l.Text, "is preparing for war"):
+				abroad = append(abroad, l.Text)
 			default:
-				news = append(news, l.Text)
+				home = append(home, l.Text)
 			}
 		}
 	}
 	if formations > 0 {
-		news = append(news, fmt.Sprintf("%d new formation(s) joined the army.", formations))
+		home = append(home, fmt.Sprintf("%d new formation(s) joined the army.", formations))
 	}
-	if len(news) > 0 {
-		b.WriteString("<p><b>Last month</b></p><ul>")
-		for i, n := range news {
+	list := func(title string, items []string) {
+		if len(items) == 0 {
+			return
+		}
+		b.WriteString("<p><b>" + title + "</b></p><ul>")
+		for i, n := range items {
 			if i == 10 {
-				fmt.Fprintf(&b, "<li>… and %d more in the Monthly report.</li>", len(news)-10)
+				fmt.Fprintf(&b, "<li>… and %d more in the Monthly report.</li>", len(items)-10)
 				break
 			}
 			b.WriteString("<li>" + htmlEsc(n) + "</li>")
 		}
 		b.WriteString("</ul>")
-	} else if r.turn > 1 {
-		b.WriteString("<p>A quiet month.</p>")
 	}
-	if len(r.actions) > 0 {
-		b.WriteString("<p><b>Decisions this month</b></p><ul>")
-		for _, a := range r.actions {
-			b.WriteString("<li>" + htmlEsc(a) + "</li>")
-		}
-		b.WriteString("</ul>")
-	} else {
-		b.WriteString("<p>No new decisions: the budget and orders stay as they are. <b>End month</b>.</p>")
+	if r.turn > 1 && len(home) == 0 {
+		b.WriteString("<p><b>In Poland</b>: a quiet month.</p>")
 	}
+	list("In Poland", home)
+	list("Abroad", abroad)
+	r.abroad(&b)
+	b.WriteString(`<p><b>Your clicks this turn</b></p><ol class="walk-clicks">`)
+	for _, a := range r.actions {
+		b.WriteString("<li><span class=\"where\">" + htmlEsc(a.where) + "</span> " + a.what + "</li>")
+	}
+	if len(r.actions) == 0 {
+		b.WriteString("<li>Nothing to change: the budget and orders stay as they are.</li>")
+	}
+	b.WriteString(`<li><span class="where">Top bar</span> <b>End month ▶</b></li></ol>`)
 	tab := "map"
 	if len(c.Wars) > 0 {
 		tab = "war"
 	}
 	r.snapAt(WalkStep{Kind: "turn", ID: fmt.Sprintf("turn-%d", r.turn), Title: "Turn " + fmt.Sprint(r.turn) + " · " + c.Date.String(),
 		Tab: tab, Text: b.String()})
+}
+
+// abroad writes what the other countries did last month: their wars, their
+// armies, their attitude to Poland and their war preparations.
+func (r *recorder) abroad(b *strings.Builder) {
+	c := r.c
+	now := map[string]nationMark{}
+	for _, id := range watched {
+		if n := c.Nations[id]; n != nil {
+			now[id] = nationMark{n.MilitaryStock, n.Relations, c.Tension[id]}
+		}
+	}
+	defer func() { r.before = now }()
+	if len(c.AIWars) > 0 {
+		b.WriteString("<p><b>Wars between the powers</b></p><ul>")
+		for _, w := range c.AIWars {
+			lead := func(side []string) string { return nationLabel(c, side[0]) }
+			state := "the front is stable"
+			switch {
+			case w.Progress > 15:
+				state = lead(w.SideA) + " is winning"
+			case w.Progress < -15:
+				state = lead(w.SideB) + " is winning"
+			}
+			fmt.Fprintf(b, "<li>%s — %s vs %s, month %d: %s (%+.0f).</li>", htmlEsc(w.Name), htmlEsc(sideNames(c, w.SideA)),
+				htmlEsc(sideNames(c, w.SideB)), w.Months, htmlEsc(state), w.Progress)
+		}
+		b.WriteString("</ul>")
+	}
+	b.WriteString(`<table class="walk-abroad"><tr><th></th><th>Army</th><th>Arms budget</th><th>Relations</th><th>War preparation</th></tr>`)
+	for _, id := range watched {
+		n, m := c.Nations[id], now[id]
+		if n == nil || c.controller(id) != id {
+			continue
+		}
+		old, ok := r.before[id]
+		delta := func(v, o float64, pct, upIsBad bool) string {
+			if !ok {
+				return ""
+			}
+			d := v - o
+			cls := func(d float64) string {
+				if upIsBad {
+					return sign(-d)
+				}
+				return sign(d)
+			}
+			if pct {
+				if o <= 0 || math.Abs(d/o) < 0.005 {
+					return ""
+				}
+				d = d / o * 100
+				return fmt.Sprintf(` <span class="%s">%+.1f%%</span>`, cls(d), d)
+			}
+			if math.Abs(d) < 0.5 {
+				return ""
+			}
+			return fmt.Sprintf(` <span class="%s">%+.0f</span>`, cls(d), d)
+		}
+		war := "—"
+		if m.tension > 0 || old.tension > 0 {
+			war = fmt.Sprintf("%.0f / 100%s", m.tension, delta(m.tension, old.tension, false, true))
+		}
+		if c.AtWar(id) {
+			war = `<span class="neg">at war with Poland</span>`
+		}
+		fmt.Fprintf(b, `<tr title="%s"><td>%s</td><td>%s%s</td><td>%.1f%% GDP</td><td>%.0f%s</td><td>%s</td></tr>`,
+			htmlEsc(n.Agenda), htmlEsc(n.Name), fmtNum(m.army), delta(m.army, old.army, true, id != "FRA" && id != "ROU" && id != "LVA" && id != "GBR"),
+			c.aiMilitaryShareNow(id)*100, m.relations, delta(m.relations, old.relations, false, false), war)
+	}
+	b.WriteString("</table>")
+}
+
+func condNames(ids []string) string {
+	var names []string
+	for _, id := range ids {
+		names = append(names, "“"+strings.ToLower(Conditions[id].Name)+"”")
+	}
+	return strings.Join(names, ", ")
+}
+
+func sideNames(c *Campaign, side []string) string {
+	var names []string
+	for _, id := range side {
+		names = append(names, nationLabel(c, id))
+	}
+	return strings.Join(names, ", ")
+}
+
+func sign(v float64) string {
+	if v > 0 {
+		return "pos"
+	}
+	return "neg"
 }
 
 func fmtNum(v float64) string {
@@ -266,7 +380,7 @@ func (r *recorder) events() {
 		if ch >= len(pe.Choices) {
 			ch = 0
 		}
-		r.act("%s: %s", pe.Title, pe.Choices[ch].Label)
+		r.act("Event window · "+pe.Title, "choose “%s”", pe.Choices[ch].Label)
 		if err := c.ResolveEvent(pe.ID, ch); err != nil {
 			r.logf("  event error: %v", err)
 			c.PendingEvents = c.PendingEvents[1:]
@@ -323,17 +437,43 @@ func (r *recorder) budget() {
 	if rev := c.LastBudget.Revenue; rev > 0 && len(c.Wars) > 0 && p.Treasury > 0 {
 		b.SpendingRatio = clamp(1+p.Treasury/6/rev, 1, 1.6) // the war chest goes to the army
 	}
+	if c.hasActiveCondition(CondAdviser) {
+		b.SpendingRatio = math.Min(b.SpendingRatio, 1) // the American adviser forbids deficits
+	}
+	b.SpendingRatio = math.Round(b.SpendingRatio*100) / 100
 	if err := c.SetBudget(b); err != nil {
 		r.logf("  budget: %v", err)
+		return
 	}
-	sum := fmt.Sprintf("Budget: taxes %.0f%% of GDP, spending %.0f%% of revenue; military %.0f%%, industry %.0f%%, infrastructure %.0f%%, education %.0f%%, science %.0f%%, administration %.0f%%",
-		b.TaxRate*100, b.SpendingRatio*100, b.Shares.Military*100, b.Shares.Industry*100, b.Shares.Infrastructure*100,
-		b.Shares.Education*100, b.Shares.Science*100, b.Shares.Administration*100)
-	// Report a change of policy, not the monthly fine-tuning of spending.
-	key := fmt.Sprintf("%.0f %.0f %v", b.TaxRate*100, math.Round(b.SpendingRatio*20), b.Shares)
-	if key != r.lastBudget {
-		r.lastBudget = key
-		r.act("%s.", sum)
+	// Report the sliders the player moves, not the ones left alone; the
+	// spending ratio is fine-tuned every month, so only a move of 5 points
+	// or more is shown.
+	old := r.budgetSet
+	var moved []string
+	slider := func(name string, from, to float64, step float64) {
+		if old == nil || math.Abs(from-to) >= step {
+			if old == nil {
+				moved = append(moved, fmt.Sprintf("%s %.0f%%", name, to*100))
+			} else {
+				moved = append(moved, fmt.Sprintf("%s %.0f%% → %.0f%%", name, from*100, to*100))
+			}
+		}
+	}
+	var o Budget
+	if old != nil {
+		o = *old
+	}
+	slider("Tax rate", o.TaxRate, b.TaxRate, 0.005)
+	slider("Spending vs revenue", o.SpendingRatio, b.SpendingRatio, 0.05)
+	slider("Military", o.Shares.Military, b.Shares.Military, 0.005)
+	slider("Industry", o.Shares.Industry, b.Shares.Industry, 0.005)
+	slider("Infrastructure", o.Shares.Infrastructure, b.Shares.Infrastructure, 0.005)
+	slider("Education", o.Shares.Education, b.Shares.Education, 0.005)
+	slider("Science", o.Shares.Science, b.Shares.Science, 0.005)
+	slider("Administration & social", o.Shares.Administration, b.Shares.Administration, 0.005)
+	if len(moved) > 0 {
+		r.budgetSet = &b
+		r.act("Budget panel (left)", "%s → <b>Apply budget</b>", strings.Join(moved, ", "))
 	}
 	r.policies()
 }
@@ -345,7 +485,7 @@ func (r *recorder) policies() {
 	set := func(k, v string) {
 		if c.Politics.Policies[k] != v {
 			if err := c.SetPolicy(k, v); err == nil {
-				r.act("Policy: %s → %s (a coalition demand).", strings.ReplaceAll(k, "_", " "), v)
+				r.act("Politics tab", "%s: %s (a coalition demand)", strings.ReplaceAll(k, "_", " "), v)
 			}
 		}
 	}
@@ -373,14 +513,14 @@ func (r *recorder) money() {
 				InterestRate: 0.08, DurationMonths: 180, GraceMonths: 24, Conditions: []string{}}})
 			if err == nil && res.Outcome == "accepted" {
 				c.Flags["walk_loan"] = true
-				r.act("Asked %s for a loan of 400 mln zł at 8%%: accepted.", c.Nations[partner].Name)
+				r.act("Agreements tab", "Negotiate with %s → loan of 400 mln zł at 8%% for 15 years → <b>Propose</b>: accepted", c.Nations[partner].Name)
 				break
 			}
 			if err == nil && res.Outcome == "countered" && res.Proposal != nil && res.Proposal.Terms.InterestRate <= 0.10 {
 				if _, err := c.RespondToProposal(res.Proposal.ID, true); err == nil {
 					c.Flags["walk_loan"] = true
-					r.act("Asked %s for a loan of 400 mln zł at 8%%; accepted its counter-offer (%.1f%%, %s).", c.Nations[partner].Name,
-						res.Proposal.Terms.InterestRate*100, strings.Join(res.Proposal.Terms.Conditions, ", "))
+					r.act("Agreements tab", "Negotiate with %s → loan of 400 mln zł at 8%% → <b>Propose</b>; it counter-offers %.1f%% with %s → <b>Accept</b>", c.Nations[partner].Name,
+						res.Proposal.Terms.InterestRate*100, condNames(res.Proposal.Terms.Conditions))
 					break
 				}
 			}
@@ -396,7 +536,7 @@ func (r *recorder) money() {
 <p>Cheap credit from an ally is worth taking: it goes into the army and the COP factories. The recorded player accepts loans at up to 6%% without humiliating conditions (a foreign adviser or pledged monopolies).</p>`, t.Amount, t.InterestRate*100, t.DurationMonths/12))
 			}
 			if _, err := c.RespondToProposal(pr.ID, true); err == nil {
-				r.act("Accepted a loan from %s: %.0f mln zł at %.1f%% for %d years.", c.Nations[pr.Partner].Name, t.Amount, t.InterestRate*100, t.DurationMonths/12)
+				r.act("Agreements tab · offers", "loan from %s, %.0f mln zł at %.1f%% for %d years → <b>Accept</b>", c.Nations[pr.Partner].Name, t.Amount, t.InterestRate*100, t.DurationMonths/12)
 			}
 		}
 	}
@@ -404,7 +544,7 @@ func (r *recorder) money() {
 		if ok, _ := c.CanReformCurrency(); ok {
 			r.snap("reform", "The złoty", "map", "", "#reform-box", textReform(c))
 			if err := c.ReformCurrency(); err == nil {
-				r.act("Currency reform: the złoty replaces the Polish mark.")
+				r.act("Economy panel (left)", "<b>Introduce the złoty</b>")
 			}
 		}
 	}
@@ -423,7 +563,7 @@ func (r *recorder) research() {
 		if t := techByID[id]; t != nil && !c.Tech.Researched[id] {
 			if ok, _ := c.TechStatus(t); ok {
 				c.SetResearch(id)
-				r.act("Research: %s.", t.Name)
+				r.act("Research tab", "%s → <b>Research</b>", t.Name)
 				return
 			}
 		}
@@ -432,7 +572,7 @@ func (r *recorder) research() {
 		t := &Techs[i]
 		if ok, _ := c.TechStatus(t); ok && !c.Tech.Researched[t.ID] {
 			c.SetResearch(t.ID)
-			r.act("Research: %s.", t.Name)
+			r.act("Research tab", "%s → <b>Research</b>", t.Name)
 			return
 		}
 	}
@@ -475,7 +615,7 @@ func (r *recorder) projects() {
 			return
 		}
 		c.Flags["walk_project_"+pr[0]+pr[1]] = true
-		r.act("Construction: %s in %s (%.0f mln zł over %d months).", pt.Name, pr[0], pt.Cost, pt.Months)
+		r.act("Map → click "+pr[0], "province panel → build %s (%.0f mln zł over %d months)", pt.Name, pt.Cost, pt.Months)
 	}
 }
 
@@ -502,7 +642,7 @@ func (r *recorder) military() {
 		}
 	}
 	if len(ordered) > 0 {
-		r.act("Production ordered: %s.", strings.Join(ordered, ", "))
+		r.act("Military tab · production", "<b>+1</b> %s", strings.Join(ordered, ", <b>+1</b> "))
 	}
 }
 
@@ -515,7 +655,7 @@ func (r *recorder) diplomacy() {
 	for _, d := range [][2]string{{"ROU", TreatyAlliance}, {"FRA", TreatyAlliance}, {"GBR", TreatyGuarantee},
 		{"SOV", TreatyNAP}, {"LVA", TreatyAlliance}, {"CZE", TreatyAlliance}} {
 		if res, err := c.ProposeTreaty(d[0], d[1]); err == nil && res.Accepted {
-			r.act("Treaty signed: %s with %s.", d[1], c.Nations[d[0]].Name)
+			r.act("Diplomacy tab → "+c.Nations[d[0]].Name, "<b>Offer: %s</b> — accepted", d[1])
 		}
 	}
 }
@@ -530,7 +670,7 @@ func (r *recorder) war() {
 		}
 		if w.Posture != posture {
 			c.SetFront(w.Enemy, posture, 0)
-			r.act("%s: general staff directive → %s.", w.Name, strings.SplitN(Postures[posture], ":", 2)[0])
+			r.act("War tab · "+w.Name, "directive → <b>%s</b>", strings.SplitN(Postures[posture], ":", 2)[0])
 		}
 	}
 }

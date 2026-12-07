@@ -226,7 +226,7 @@ tr.selected td { background: rgba(255,213,74,0.08); }
 .tutorial-target { outline: 3px solid var(--accent) !important; outline-offset: 2px; }
 
 /* Walkthrough */
-.walk { position: fixed; z-index: 40; right: 14px; bottom: 14px; width: 440px; max-height: 70vh; display: flex; flex-direction: column;
+.walk { position: fixed; z-index: 40; right: 14px; bottom: 14px; width: 500px; max-height: 78vh; display: flex; flex-direction: column;
     background: var(--panel); border: 2px solid var(--accent); border-radius: 6px; padding: 10px 14px; box-shadow: 0 6px 30px rgba(0,0,0,0.6); }
 .walk-head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 11px;
     text-transform: uppercase; letter-spacing: 1px; }
@@ -241,3 +241,11 @@ tr.selected td { background: rgba(255,213,74,0.08); }
 .walk.turn { border-color: var(--border, #5a4a2a); }
 .walk .badge { color: var(--accent); margin-left: 6px; }
 #walk-auto.on { background: var(--accent); color: #1a1408; }
+.walk-clicks { padding-left: 20px; margin: 4px 0 8px; }
+.walk-clicks li { margin: 3px 0; }
+.walk-clicks .where { display: inline-block; font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; padding: 0 4px; margin-right: 4px; }
+.walk-abroad { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0 10px; }
+.walk-abroad th { text-align: left; color: var(--muted); font-weight: normal; border-bottom: 1px solid #5a4a2a; }
+.walk-abroad td { padding: 1px 4px 1px 0; white-space: nowrap; }
+.walk-abroad .pos { color: #7fbf6a; }
+.walk-abroad .neg { color: #e06a5a; }
