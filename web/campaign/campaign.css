@@ -192,3 +192,6 @@ canvas { width: 100%; background: #15110d; border: 1px solid var(--line); border
 .party-bar { display: flex; height: 16px; border-radius: 3px; overflow: hidden; margin: 2px 0 8px; border: 1px solid var(--line); }
 .party-bar div { height: 100%; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+
+/* War */
+.tabs button.at-war { border-color: var(--red); color: #ff8a7a; }

@@ -53,7 +53,14 @@ func (c *Campaign) potentialGDP(n *Nation) float64 {
 // market access, the business cycle and the damage done by inflation.
 func (c *Campaign) outputFactor(n *Nation) float64 {
 	inflPenalty := 1 / (1 + 0.05*math.Max(0, n.Inflation-0.1))
-	return n.Utilization * c.tradeFactor() * c.effectiveCycle(n) * inflPenalty
+	war := 1.0
+	if n.IsPlayer {
+		war = 1 - c.occupiedShare()
+		if len(c.Wars) > 0 {
+			war *= 0.9 // mobilised labour, disrupted transport
+		}
+	}
+	return n.Utilization * c.tradeFactor() * c.effectiveCycle(n) * inflPenalty * war
 }
 
 // economyTick runs one month of the player's economy.

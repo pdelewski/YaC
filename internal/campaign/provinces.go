@@ -28,6 +28,7 @@ type Province struct {
 	Literacy       float64            `json:"literacy"`
 	Fortification  int                `json:"fortification"` // 0..5
 	Port           bool               `json:"port"`
+	Ceded          bool               `json:"ceded,omitempty"` // handed to another nation by treaty
 	Coastal        bool               `json:"coastal"`
 	Loyalty        float64            `json:"loyalty"` // 0..100, see politics
 }
@@ -141,6 +142,7 @@ func (c *Campaign) initProvinces(m *worldmap.Map) {
 	}
 	sort.Slice(c.Provinces, func(i, j int) bool { return c.Provinces[i].Name < c.Provinces[j].Name })
 	c.normaliseIndustry()
+	c.initRegions(m)
 }
 
 func (c *Campaign) normaliseIndustry() {
@@ -169,6 +171,9 @@ func (c *Campaign) Province(region int) *Province {
 func (c *Campaign) totalPopulation() float64 {
 	t := 0.0
 	for _, p := range c.Provinces {
+		if p.Ceded {
+			continue
+		}
 		t += p.Population
 	}
 	return t
@@ -177,7 +182,7 @@ func (c *Campaign) totalPopulation() float64 {
 // StartProject begins a province investment.
 func (c *Campaign) StartProject(region int, typ string) error {
 	p := c.Province(region)
-	if p == nil {
+	if p == nil || c.regionController(region) != PlayerNation {
 		return &ActionError{"Not a Polish province."}
 	}
 	pt := projectTypeByID[typ]

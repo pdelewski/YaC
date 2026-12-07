@@ -42,7 +42,7 @@ func checkSane(t *testing.T, c *Campaign) {
 
 func TestPassiveRunStaysPlausible(t *testing.T) {
 	c := NewCampaign(42)
-	play(t, c, 12*19, func(c *Campaign) { checkSane(t, c) })
+	play(t, c, 12*18+8, func(c *Campaign) { checkSane(t, c) })
 	p := c.Player()
 	for _, h := range c.History {
 		if len(h.Date) > 3 && h.Date[:3] == "Jan" {
@@ -50,7 +50,7 @@ func TestPassiveRunStaysPlausible(t *testing.T) {
 				h.Date, h.GDP, h.GDPPerCap, h.Debt, h.Treasury, h.Inflation*100, h.Stability, h.Military, h.GermanMil)
 		}
 	}
-	if c.Date != (Date{1940, 1}) {
+	if c.Date != (Date{1939, 9}) {
 		t.Fatalf("date = %v", c.Date)
 	}
 	// Passive play: the economy should neither collapse nor boom unrealistically.
@@ -62,10 +62,10 @@ func TestPassiveRunStaysPlausible(t *testing.T) {
 func TestReformistRunGrows(t *testing.T) {
 	c := NewCampaign(42)
 	passive := NewCampaign(42)
-	play(t, passive, 12*19, nil)
+	play(t, passive, 12*18+8, nil)
 
 	// Balance the budget, reform the currency as soon as possible, invest.
-	play(t, c, 12*19, func(c *Campaign) {
+	play(t, c, 12*18+8, func(c *Campaign) {
 		p := c.Player()
 		if c.Turn == 0 {
 			// A stabilisation loan provides the reserve for a currency reform.

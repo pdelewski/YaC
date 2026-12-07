@@ -3,6 +3,7 @@ package campaign
 import (
 	"fmt"
 	"math"
+	"strings"
 )
 
 // Flags set by events and agreements.
@@ -293,7 +294,7 @@ var events = []Event{
 					c.changeRelations("GER", -30, -30)
 					c.changeRelations("GBR", 20, 15)
 					c.Flags[FlagBritishGuarantee] = true
-					c.addTreaty(TreatyGuarantee, "GBR", PlayerNation, "British guarantee of Poland", "")
+					c.addTreaty(TreatyGuarantee, "GBR", PlayerNation, "British guarantee of Poland", "GER")
 				}},
 		}},
 	{ID: "anschluss", Title: "Anschluss", Year: 1938, Month: 3,
@@ -314,6 +315,11 @@ var events = []Event{
 		Text: "Hitler tears up the Munich agreement: Bohemia and Moravia become a German protectorate, Slovakia a German satellite. Poland is now flanked from the south. The Škoda works arm the Wehrmacht.",
 		OnFire: func(c *Campaign) {
 			c.annex("CZE", "GER", 0.75)
+			for i, r := range c.Regions {
+				if r.Name == "Subcarpathian Ruthenia" {
+					c.setRegionController(i, "HUN") // occupied by Hungary
+				}
+			}
 			c.Nations["GER"].MilitaryStock += 2500 // Czechoslovak army equipment
 		},
 		Choices: infoOnly},
@@ -328,6 +334,19 @@ var events = []Event{
 			c.changeRelations("SOV", -20, -20)
 		},
 		Choices: infoOnly},
+	{ID: "operation_east", Title: "Germany proposes a joint campaign in the East", Year: 1939, Month: 9,
+		Cond: func(c *Campaign) bool { return c.allied(PlayerNation, "GER") && !c.AtWar("SOV") },
+		Text: "Berlin proposes that the Wehrmacht and the Polish Army strike the Soviet Union together. Poland would take Belarus and Ukraine as far as the Dnieper; Germany the Baltic and the rest.",
+		Choices: []EventChoice{
+			{Label: "March on Kiev and Minsk", Effect: "War with the Soviet Union, Germany fights alongside",
+				apply: func(c *Campaign) {
+					if err := c.DeclareWar("SOV"); err != nil {
+						c.logf("warning", "%v", err)
+					}
+				}},
+			{Label: "Decline", Effect: "Germany −20",
+				apply: func(c *Campaign) { c.changeRelations("GER", -20, -10) }},
+		}},
 	{ID: "fission", Title: "Fission!", Year: 1938, Month: 12,
 		Text:    "In Berlin, Hahn and Strassmann split the uranium nucleus. Physicists everywhere understand what it could mean.",
 		Choices: infoOnly},
@@ -337,7 +356,7 @@ var events = []Event{
 			ger, sov := c.Nations["GER"], c.Nations["SOV"]
 			return fmt.Sprintf("Europe is on the brink of war. Military strength: Poland %.0f, Germany %.0f (%.1f×), "+
 				"Soviet Union %.0f (%.1f×). GDP per capita: %.0f zł (historical ≈ 1000 zł in 1938 prices). "+
-				"War itself arrives in roadmap phase 6; you can keep developing the country.",
+				"Watch the Diplomacy tab: a hostile power at full war readiness sends an ultimatum.",
 				p.MilitaryStock, ger.MilitaryStock, ger.MilitaryStock/p.MilitaryStock,
 				sov.MilitaryStock, sov.MilitaryStock/p.MilitaryStock, p.GDP/p.Population)
 		},
@@ -382,8 +401,13 @@ func (c *Campaign) checkEvents() {
 
 // ResolveEvent applies the player's choice for a pending event.
 func (c *Campaign) ResolveEvent(id string, choice int) error {
-	if id == "coalition" {
+	switch {
+	case id == "coalition":
 		return c.resolveCoalition(choice)
+	case strings.HasPrefix(id, "peace:"):
+		return c.resolvePeaceEvent(id, choice)
+	case strings.HasPrefix(id, "ultimatum:"):
+		return c.resolveUltimatum(id, choice)
 	}
 	for i, pe := range c.PendingEvents {
 		if pe.ID != id {

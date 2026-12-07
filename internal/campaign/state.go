@@ -97,6 +97,12 @@ type Campaign struct {
 
 	Politics Politics `json:"politics"`
 
+	Regions        []RegionInfo   `json:"regions,omitempty"`
+	RegionControl  map[int]string `json:"region_control"` // regions held by someone other than their 1921 owner
+	Wars           []*War         `json:"wars"`
+	GameOver       bool           `json:"game_over"`
+	GameOverReason string         `json:"game_over_reason,omitempty"`
+
 	Treaties []*Treaty          `json:"treaties"`
 	Control  map[string]string  `json:"control"` // annexed nation -> controller
 	Tension  map[string]float64 `json:"tension"` // war preparation against Poland, 0..100
@@ -141,16 +147,25 @@ func (c *Campaign) logf(category, format string, args ...interface{}) {
 
 // EndTurn advances the simulation by one month.
 func (c *Campaign) EndTurn() error {
+	if c.GameOver {
+		return ErrGameOver
+	}
 	if len(c.PendingEvents) > 0 {
 		return ErrPendingEvents
 	}
 
 	c.expireProposals()
 	c.processAgreements() // payments, maturities, defaults
-	c.economyTick()       // budget, growth, inflation, stability
-	c.politicsTick()      // parties, loyalty, coalition, elections, coups
-	c.aiNationsTick()     // other economies, relations drift, AI offers
-	c.diplomacyTick()     // AI war preparations
+	c.warTick()           // four weekly combat rounds
+	if c.GameOver {
+		c.recordHistory()
+		return nil
+	}
+	c.economyTick()   // budget, growth, inflation, stability
+	c.politicsTick()  // parties, loyalty, coalition, elections, coups
+	c.aiNationsTick() // other economies, relations drift, AI offers
+	c.diplomacyTick() // AI war preparations
+	c.checkUltimatums()
 	c.researchTick()
 
 	c.Turn++

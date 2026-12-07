@@ -75,12 +75,13 @@ function render() {
     renderResearch();
     renderPolitics();
     renderMilitary();
+    renderWar();
     renderWorld();
     if (activeTab === 'charts') renderCharts();
     renderLog();
     renderProvincePanel();
     renderEvent();
-    const blocked = state.pending_events.length > 0;
+    const blocked = state.pending_events.length > 0 || state.game_over;
     $('btn-end-turn').disabled = blocked;
     $('btn-end-year').disabled = blocked;
 }
@@ -474,6 +475,99 @@ function renderPolitics() {
     tab.querySelectorAll('[data-pact]').forEach((b) => b.onclick = () => confirm(`${b.textContent}?`) && act('/politics/action', { action: b.dataset.pact }));
 }
 
+const POSTURE_NAMES = { defend: 'Hold the line', attack: 'Offensive', delay: 'Fighting retreat' };
+const PEACE_TERMS = {
+    white: ['White peace', 'Status quo ante: all occupied land is returned.'],
+    uti_possidetis: ['Peace on the front line', 'Each side keeps what it holds (Poland cedes occupied provinces).'],
+    annex: ['Victor\'s peace', 'Poland keeps the land it has taken and gets back what it lost.'],
+};
+
+function renderWar() {
+    const d = state.derived;
+    const btn = $('war-tab-btn');
+    btn.classList.toggle('at-war', state.wars.length > 0);
+    btn.textContent = state.wars.length ? `War (${state.wars.length})` : 'War';
+    let html = '';
+    if (state.game_over) {
+        html += `<div class="card result rejected"><b>The campaign is over.</b> ${esc(state.game_over_reason)}</div>`;
+    }
+    if (!d.fronts.length) {
+        html += `<div class="card"><b>Poland is at peace.</b>
+            <div class="note">Army in the field after mobilisation: ${num(d.war_power)} (peacetime strength ${num(state.military.power)}).
+            Reservists count for far more once mobilised.</div></div>`;
+    } else {
+        html += `<div class="card"><div class="row"><div><b>Mobilised army: ${num(d.war_power)}</b></div>
+            <div>Occupied: <span class="${d.occupied > 0 ? 'neg' : ''}">${pct(d.occupied)}</span> of the economy</div></div>
+            <div class="note">Each month is fought as four weekly rounds. Set each front's posture and the share of the army it receives.</div></div>`;
+    }
+    for (const f of d.fronts) {
+        const ratio = f.enemy_front / Math.max(f.pol_front, 1);
+        html += `<div class="card"><div class="row"><div class="title">${esc(f.name)} <span class="muted">since ${esc(f.start)}, week ${f.weeks}</span></div>
+            <div>War score <span class="${f.score >= 0 ? 'pos' : 'neg'}">${num(f.score)}</span></div></div>
+            <div>Allies: ${f.allies && f.allies.length ? f.allies.map(nationName).join(', ') : '<span class="muted">none</span>'}
+             · ${esc(f.enemy_name)} commits ${pct(f.commitment, 0)} of its army here</div>
+            <div>Our front <b>${num(f.pol_front)}</b> vs enemy <b>${num(f.enemy_front)}</b>
+             (<span class="${ratio > 1.15 ? 'neg' : 'pos'}">${num(ratio, 1)}×</span>)
+             · losses: ours ${num(f.pol_loss)}, theirs ${num(f.enemy_loss)}</div>
+            ${f.occupied.length ? `<div class="neg">Occupied by the enemy: ${f.occupied.map(esc).join(', ')}</div>` : ''}
+            ${f.taken.length ? `<div class="pos">Taken by Poland: ${f.taken.map(esc).join(', ')}</div>` : ''}
+            <div class="form-grid" style="margin-top:6px">
+              <label>Posture<select data-posture="${f.enemy}">${Object.keys(d.postures).map((k) =>
+                  `<option value="${k}" ${f.posture === k ? 'selected' : ''}>${POSTURE_NAMES[k]}</option>`).join('')}</select></label>
+              <label>Share of the army (%)<input type="number" min="5" max="100" step="5" data-alloc="${f.enemy}" value="${Math.round(f.allocation * 100)}" ${d.fronts.length < 2 ? 'disabled' : ''}></label>
+              <div><button data-front="${f.enemy}">Apply</button></div>
+              <div class="note">${esc(d.postures[f.posture])}</div>
+            </div>
+            <div class="budget-buttons">${Object.entries(PEACE_TERMS).map(([k, [label, desc]]) =>
+                `<button class="small" data-peace="${f.enemy}" data-terms="${k}" title="${esc(desc)}">Offer: ${label}</button>`).join('')}</div></div>`;
+    }
+    // Declaring war.
+    const targets = state.nation_order.filter((id) => id !== 'POL' && !(state.control || {})[id] &&
+        !d.fronts.some((f) => f.enemy === id) && ['GER', 'SOV', 'LTU', 'CZE', 'ROU', 'LVA', 'HUN'].includes(id));
+    html += `<h3>Declare war</h3><div class="budget-buttons">${targets.map((id) =>
+        `<button class="small danger" data-declare="${id}">${esc(nationName(id))}</button>`).join('')}</div>
+        <div class="note">Starting a war breaks any pact (everyone trusts Poland less), costs stability and is not covered by guarantees.
+        Allies decide for themselves whether to join.</div>`;
+
+    const tab = $('tab-war');
+    const scroll = tab.scrollTop;
+    tab.innerHTML = html;
+    tab.scrollTop = scroll;
+    tab.querySelectorAll('[data-front]').forEach((b) => b.onclick = () => {
+        const id = b.dataset.front;
+        act('/war/front', { enemy: id, posture: tab.querySelector(`[data-posture="${id}"]`).value,
+            allocation: (parseFloat(tab.querySelector(`[data-alloc="${id}"]`).value) || 0) / 100 });
+    });
+    tab.querySelectorAll('[data-peace]').forEach((b) => b.onclick = async () => {
+        const data = await act('/war/peace', { enemy: b.dataset.peace, terms: b.dataset.terms });
+        if (data) { setState(data.state); toast(`${data.result.accepted ? 'ACCEPTED' : 'REJECTED'}: ${data.result.message}`); }
+    });
+    tab.querySelectorAll('[data-declare]').forEach((b) => b.onclick = () =>
+        confirm(`Declare war on ${b.textContent}?`) && act('/war/declare', { partner: b.dataset.declare }));
+    syncWarMap();
+}
+
+// Occupation on the map and front markers.
+function syncWarMap() {
+    if (!mapView || !mapView.m) return;
+    const rc = state.region_control || {};
+    const key = JSON.stringify(rc);
+    if (key !== syncWarMap.key) { syncWarMap.key = key; mapView.setRegionOwners(rc); }
+    const markers = [];
+    for (const f of state.derived.fronts) {
+        for (const r of f.ours) {
+            const reg = mapView.m.regions[r];
+            markers.push({ x: reg.x, y: reg.y, r: 7, color: '#dc143c', label: '' });
+        }
+        for (const r of f.theirs) {
+            const reg = mapView.m.regions[r];
+            markers.push({ x: reg.x, y: reg.y, r: 6, color: '#333', label: '' });
+        }
+    }
+    mapView.markers = markers;
+    mapView.render();
+}
+
 function renderResearch() {
     const techs = state.derived.techs;
     const current = techs.find((t) => t.id === state.tech.current);
@@ -604,6 +698,18 @@ function renderLog() {
 
 function renderEvent() {
     const ev = state.pending_events[0];
+    if (!ev && state.game_over) {
+        if (renderEvent.dismissed) { $('modal').classList.add('hidden'); return; }
+        $('modal').classList.remove('hidden');
+        $('modal-date').textContent = `${state.date.year}`;
+        $('modal-title').textContent = 'Finis Poloniae';
+        $('modal-text').textContent = state.game_over_reason;
+        $('modal-choices').innerHTML = '<button class="choice" data-go="close">Look at the final state</button><button class="choice" data-go="load">Load a saved game</button><button class="choice" data-go="new">New campaign</button>';
+        $('modal-choices').querySelector('[data-go=close]').onclick = () => { renderEvent.dismissed = true; $('modal').classList.add('hidden'); };
+        $('modal-choices').querySelector('[data-go=load]').onclick = () => { renderEvent.dismissed = true; $('btn-load').click(); };
+        $('modal-choices').querySelector('[data-go=new]').onclick = () => { renderEvent.dismissed = false; $('btn-new').click(); };
+        return;
+    }
     if (!ev) { $('modal').classList.add('hidden'); return; }
     $('modal').classList.remove('hidden');
     $('modal-date').textContent = ev.date;

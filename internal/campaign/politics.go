@@ -340,6 +340,9 @@ func (c *Campaign) politicsTick() {
 	unrest := 0.0
 	totalPop := math.Max(c.totalPopulation(), 1)
 	for _, p := range c.Provinces {
+		if c.regionController(p.Region) != PlayerNation {
+			continue
+		}
 		minority := 0.0
 		for _, v := range p.Minorities {
 			minority += v

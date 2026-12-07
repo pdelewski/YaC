@@ -74,7 +74,7 @@ var IntermariumMembers = []string{"ROU", "CZE", "LTU", "LVA", "HUN"}
 
 func initialTreaties() []*Treaty {
 	return []*Treaty{
-		{ID: "t-fra-pol", Type: TreatyAlliance, A: "POL", B: "FRA", Name: "Franco-Polish Alliance", Since: "Feb 1921"},
+		{ID: "t-fra-pol", Type: TreatyAlliance, A: "POL", B: "FRA", Name: "Franco-Polish Alliance", Since: "Feb 1921", Against: "GER"},
 		{ID: "t-pol-rou", Type: TreatyAlliance, A: "POL", B: "ROU", Name: "Polish-Romanian Alliance", Since: "Mar 1921", Against: "SOV"},
 		{ID: "t-fra-gbr", Type: TreatyAlliance, A: "FRA", B: "GBR", Name: "Entente", Since: "1904"},
 		{ID: "t-fra-cze", Type: TreatyAlliance, A: "FRA", B: "CZE", Name: "Franco-Czechoslovak Alliance", Since: "1924", Against: "GER"},

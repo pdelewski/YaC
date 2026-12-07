@@ -101,7 +101,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 
 func isUserError(err error) bool {
 	for _, e := range []error{ErrPendingEvents, ErrUnknownNation, ErrUnknownProposal, ErrUnknownAgreement,
-		ErrUnknownTech, ErrUnknownEvent, ErrInvalidTerms} {
+		ErrUnknownTech, ErrUnknownEvent, ErrInvalidTerms, ErrGameOver} {
 		if errors.Is(err, e) {
 			return true
 		}
@@ -170,6 +170,10 @@ type Derived struct {
 	Alignment     string                                `json:"alignment"`
 	Willingness   map[string]map[string]WillingnessView `json:"willingness"`
 	Intermarium   []string                              `json:"intermarium"`
+	Fronts        []FrontView                           `json:"fronts"`
+	Postures      map[string]string                     `json:"postures"`
+	WarPower      float64                               `json:"war_power"`
+	Occupied      float64                               `json:"occupied"`
 }
 
 // WillingnessView is an AI power's attitude to a treaty proposal.
@@ -229,6 +233,13 @@ func (h *Handler) view() *View {
 		Alignment:     c.Alignment(),
 		Willingness:   map[string]map[string]WillingnessView{},
 		Intermarium:   IntermariumMembers,
+		Fronts:        c.Fronts(),
+		Postures:      Postures,
+		WarPower:      c.warPower(),
+		Occupied:      c.occupiedShare(),
+	}
+	if c.Wars == nil {
+		c.Wars = []*War{}
 	}
 	for _, id := range c.NationOrder {
 		if id == PlayerNation {
@@ -502,6 +513,49 @@ func (h *Handler) diplomacyAction(r *http.Request) (interface{}, error) {
 	return h.view(), nil
 }
 
+func (h *Handler) warFront(r *http.Request) (interface{}, error) {
+	var req struct {
+		Enemy      string  `json:"enemy"`
+		Posture    string  `json:"posture"`
+		Allocation float64 `json:"allocation"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.SetFront(req.Enemy, req.Posture, req.Allocation); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) warDeclare(r *http.Request) (interface{}, error) {
+	var req struct {
+		Partner string `json:"partner"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.DeclareWar(req.Partner); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) warPeace(r *http.Request) (interface{}, error) {
+	var req struct {
+		Enemy string `json:"enemy"`
+		Terms string `json:"terms"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	res, err := h.c.ProposePeace(req.Enemy, req.Terms)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"result": res, "state": h.view()}, nil
+}
+
 func (h *Handler) event(r *http.Request) (interface{}, error) {
 	var req struct {
 		ID     string `json:"id"`
@@ -538,8 +592,8 @@ func (h *Handler) endTurn(r *http.Request) (interface{}, error) {
 		if err := h.c.EndTurn(); err != nil {
 			return nil, err
 		}
-		if len(h.c.PendingEvents) > 0 {
-			break
+		if len(h.c.PendingEvents) > 0 || len(h.c.Wars) > 0 || h.c.GameOver {
+			break // events, war and defeat need the player's attention
 		}
 	}
 	return h.view(), nil

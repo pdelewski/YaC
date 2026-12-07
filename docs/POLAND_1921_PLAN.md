@@ -229,7 +229,7 @@ docs/POLAND_1921_PLAN.md     this document
 | **3. Military build-up** ✅ implemented | Equipment, reserves, fortifications, doctrines, arms-purchase & tech-transfer agreements, licence production | Visible "readiness for 1939" |
 | **4. Internal politics** ✅ implemented | Parties, government, elections, coups, minorities, regional loyalty, policies | Domestic choices with real trade-offs |
 | **5. Diplomacy & AI powers** ✅ implemented | Alliances, pacts, AI nation goals & reactions for every major power, alternative alignments, extended events | Branching history: France / Germany / USSR / Intermarium paths |
-| **6. War** | Divisions on the map, fronts, supply, air, weekly war turns, occupation, peace deals | The 1939 test (or a different war) |
+| **6. War** ✅ implemented | Divisions on the map, fronts, supply, air, weekly war turns, occupation, peace deals | The 1939 test (or a different war) |
 | **7. Beyond 1939** | Open-ended timeline: post-war order, Cold War-era technologies (jets, missiles, nuclear power), decolonisation events | Play as long as Poland survives |
 | **8. Polish & balance** | Tuning vs. historical data, tutorial, end-game report, scenario goals | Release |
 
@@ -329,3 +329,27 @@ in phase 8.
 - AI-AI events: Rapallo, the Axis, Anschluss, Prague and Molotov–Ribbentrop,
   conditional on Poland's choices; annexations are shown on the map.
 - Diplomacy tab and a diplomatic map mode (allies, pacts, hostile powers).
+
+### Phase 6 — war
+- `war.go`: region graph built from the map (adjacency, terrain defence,
+  economic weight). Fronts are the Polish-held regions touching
+  enemy-held ones. A month at war is fought as four weekly rounds: enemy
+  commitment (reduced by great-power allies tying it down), Polish forces
+  per front (mobilised reservists count fully), posture (hold / offensive /
+  fighting retreat), terrain, fortifications, and allied neighbours on the
+  same front. Losses destroy units; regions change hands; occupation cuts
+  the economy; stability falls with casualties.
+- Wars start from ultimatums (a power at full war readiness demands
+  provinces: give in → cession, refuse → war), from the partition protocol
+  (the USSR joins two weeks into a German war), from Operation East (the
+  German-alliance path), or from the player declaring war. Allies decide
+  whether to honour treaties (reliability, relations); treaties can be
+  limited to one aggressor (France and Britain only cover Germany).
+- Peace: white peace, peace on the front line, victor's peace; the enemy
+  offers peace when exhausted or when it has lost key regions. Annexed
+  regions add population and capital; ceded provinces are lost.
+- Capitulation ends the campaign (game-over screen). Air power and supply
+  are abstracted into unit power, terrain and infrastructure for now.
+- Calibration: a passive Poland that refuses Germany's demands is attacked
+  in September 1939, the Red Army follows in week two, Poland falls within
+  about a month; the German-alliance path takes Soviet land.
