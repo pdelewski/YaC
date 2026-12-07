@@ -110,3 +110,55 @@ func TestOrganisationAndForecast(t *testing.T) {
 		t.Errorf("holding should not tire an army further: %.0f → %.0f", tired, a.Fatigue)
 	}
 }
+
+// Each week's battles are recorded with their strengths, losses, result
+// and the reason; armies remember where they came from.
+func TestBattleReport(t *testing.T) {
+	c := germanWarOnPoland(t)
+	var a *Army
+	for _, v := range c.ArmyViews() {
+		if len(v.Forecasts) > 0 {
+			a = v.Army
+			if err := c.OrderArmy(a.ID, OrderAttack, v.Forecasts[0].Target, false); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
+	if a == nil {
+		t.Fatal("no army can attack")
+	}
+	from := a.Location
+	if err := c.EndWeek(); err != nil {
+		t.Fatal(err)
+	}
+	var mine *Battle
+	for i := range c.Battles {
+		b := &c.Battles[i]
+		if b.Week != 1 || b.Note == "" || b.Result == "" || b.Attack <= 0 || b.Defence <= 0 {
+			t.Errorf("incomplete battle %+v", *b)
+		}
+		if b.Ours && containsStr(b.Armies, a.Name) {
+			mine = b
+		}
+	}
+	if mine == nil {
+		t.Fatalf("%s's attack is not in the report: %+v", a.Name, c.Battles)
+	}
+	if mine.Result == "taken" && (a.From != from || a.Moved != "advance") {
+		t.Errorf("an advance should leave a trail: from %d moved %q", a.From, a.Moved)
+	}
+	// The rest of the month adds its weeks to the same report.
+	c.PendingEvents = nil
+	if err := c.EndTurn(); err != nil {
+		t.Fatal(err)
+	}
+	last := 0
+	for _, b := range c.Battles {
+		last = max(last, b.Week)
+	}
+	if len(c.Wars) > 0 && last < 2 {
+		t.Errorf("the rest of the month should add weeks 2-4, last week %d", last)
+	}
+}
+

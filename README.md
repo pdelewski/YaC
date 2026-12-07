@@ -112,6 +112,15 @@ campaign, with its events, tutorial and walkthroughs, is unchanged.
   for each neighbouring enemy province: the odds, the chance of taking it
   this week, the expected losses, the organisation afterwards and why
   (terrain, space, supply lines, season, enemy quality and reserve).
+- **Battles on the map**: every fight of the month is recorded — where,
+  which armies, strength against strength, losses on both sides, the
+  breakthrough chance, the result and why (too weak, bad luck, the front
+  gave way elsewhere). The map marks each with crossed swords (green taken,
+  blue held, amber our attack failed, red lost; the latest week bright),
+  with lines to where the blows came from; clicking one shows the details.
+  Armies glide to their new positions after each week and leave trails
+  (advance, retreat, march, landing). The War tab lists the battles week by
+  week, and the map's news pops up each week's results.
 - **War**: field armies you compose, place and command on the map (hold,
   fighting retreat, move, attack) or leave to the general staff; enemy
   thrusts and intelligence, encirclement, weekly combat rounds, allies,

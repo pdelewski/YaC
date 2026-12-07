@@ -87,10 +87,13 @@ type Campaign struct {
 	PlayerID string `json:"player,omitempty"`
 	Turn     int    `json:"turn"`
 	// Week of the month already fought one week at a time (0: none).
-	Week        int                `json:"week,omitempty"`
-	Date        Date               `json:"date"`
-	Nations     map[string]*Nation `json:"nations"`
-	NationOrder []string           `json:"nation_order"`
+	Week int `json:"week,omitempty"`
+	// The battles of the month on the map, week by week.
+	Battles      []Battle           `json:"battles,omitempty"`
+	fightingWeek int                // the week being fought (0..3)
+	Date         Date               `json:"date"`
+	Nations      map[string]*Nation `json:"nations"`
+	NationOrder  []string           `json:"nation_order"`
 
 	Agreements []*Agreement `json:"agreements"`
 	Proposals  []*Proposal  `json:"proposals"` // offers waiting for the player's answer
@@ -194,6 +197,8 @@ func (c *Campaign) EndTurn() error {
 
 // monthOpening: what happens before the month's fighting.
 func (c *Campaign) monthOpening() {
+	c.Battles = nil
+	c.resetMoves()
 	c.expireProposals()
 	c.processAgreements() // payments, maturities, defaults
 	c.airMonth()          // the sky over the fronts, bombing raids
@@ -241,8 +246,12 @@ func (c *Campaign) fightWeek() {
 	for _, a := range c.Armies {
 		a.Report = ""
 	}
+	c.resetMoves()
 	c.warWeek(c.weekRng(c.Week), c.Week)
 	c.Week++
+	if b := c.battleSummary(c.Week); b != "" {
+		c.logf("war", "Battles, week %d: %s.", c.Week, b)
+	}
 	for _, w := range c.Wars {
 		b := was[w]
 		msg := fmt.Sprintf("Week %d of %s: %s", c.Week, c.Date, w.Report)

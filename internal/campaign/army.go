@@ -47,6 +47,10 @@ type Army struct {
 	// the last battle: an attack prepared for a week hits harder.
 	Fatigue float64 `json:"fatigue,omitempty"`
 	Rested  int     `json:"rested,omitempty"`
+	// The army's last move (this month, or this week when fought week by
+	// week): where from, and how: march | advance | retreat | landing | airdrop.
+	From  int    `json:"from,omitempty"`
+	Moved string `json:"moved,omitempty"`
 }
 
 // Fatigue per week.
@@ -969,6 +973,7 @@ func (c *Campaign) moveArmies(steps int) {
 			a.Order, a.Target = OrderHold, 0
 			continue
 		}
+		a.Moved = "march"
 		if len(p) <= steps {
 			a.Location, a.Order, a.Target = a.Target, OrderHold, 0
 			continue
@@ -1054,6 +1059,7 @@ func (c *Campaign) retreat(a *Army, supply map[int]int) {
 	}
 	c.armyLoss(a, loss)
 	a.Report = fmt.Sprintf("Fell back from %s to %s.", c.Regions[a.Location].Name, c.Regions[best].Name)
+	a.Moved = "retreat"
 	a.Location = best
 	if a.Order != OrderDelay {
 		a.Order, a.Target = OrderHold, 0
@@ -1062,6 +1068,7 @@ func (c *Campaign) retreat(a *Army, supply map[int]int) {
 
 // regionalWeek resolves one week of all wars on the map.
 func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
+	c.fightingWeek = week
 	enemies := map[string]*War{}
 	for _, w := range c.Wars {
 		enemies[w.Enemy] = w
@@ -1077,6 +1084,10 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		w.EnemyFront = c.Nations[w.Enemy].MilitaryStock * c.enemyCommitment(w) * c.enemyEdge(w)
 	}
 	c.staffOrders()
+	start := map[*Army]int{}
+	for _, a := range c.Armies {
+		start[a] = a.Location
+	}
 	fought := map[*Army]bool{}
 	for _, a := range c.Armies {
 		if a.Order == OrderMove {
@@ -1167,8 +1178,25 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 			}
 		}
 		polLossByWar[w.Enemy] += polLoss
+		bi := len(c.Battles)
+		b := c.newBattle(week, t, w.Enemy, "attack", true, as)
+		b.Attack, b.Defence, b.OurLoss, b.EnemyLoss = att, defence, polLoss, att*0.010*1.2*n2
+		if ratio < 0.9 {
+			b.Chance = math.Min(0.9, (1/ratio-1)*0.6)
+		}
+		switch {
+		case ratio >= 0.9:
+			b.Note = fmt.Sprintf("Too weak: at %s the attack cannot break through (it needs more than 1.1:1).", oddsText(att, defence))
+		case polTaken[w.Enemy] >= polLimits[w.Enemy]:
+			b.Note = fmt.Sprintf("The odds were %s, but the front gave way elsewhere: at this overall balance only %d breakthrough(s) a week.", oddsText(att, defence), polLimits[w.Enemy])
+		default:
+			b.Note = fmt.Sprintf("At %s (a %s chance) the defence held this week.", oddsText(att, defence), pctText(b.Chance))
+		}
 		if ratio < 0.9 && polTaken[w.Enemy] < polLimits[w.Enemy] && rng.Float64() < math.Min(0.9, (1/ratio-1)*0.6) {
 			polTaken[w.Enemy]++
+			b := c.battleAt(bi)
+			b.Result = "taken"
+			b.Note = fmt.Sprintf("Broke through at %s (a %s chance).", oddsText(att, defence), pctText(b.Chance))
 			name := c.Regions[t].Name
 			if c.Regions[t].Owner == c.me() {
 				w.MonthFreed = append(w.MonthFreed, name)
@@ -1179,11 +1207,13 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 			w.forces[t] = 0
 			for _, a := range as {
 				a.tire(fatigueAttack)
+				a.Moved = "advance"
 				fought[a] = true
 				a.Location, a.Order, a.Target = t, OrderHold, 0
 				a.Report = "Took " + name + "."
 			}
 		} else {
+			c.battleAt(bi).Result = "held"
 			for _, a := range as {
 				a.tire(fatigueAttack + fatigueRepulsed)
 				fought[a] = true
@@ -1200,6 +1230,7 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		ratio float64
 		here  []*Army
 	}
+	defBattle := map[int]int{}
 	var falls []fall
 	for _, r := range sortedIntKeys(attacks) {
 		if c.regionController(r) != c.me() {
@@ -1253,14 +1284,33 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 			c.enemyLoss(enemies[id], enemyLoss*attacks[r][id]/A)
 			polLossByWar[id] += polLoss * attacks[r][id] / A
 		}
+		defBattle[r] = len(c.Battles)
+		b := c.newBattle(week, r, main, "defence", false, here)
+		b.Attack, b.Defence, b.OurLoss, b.EnemyLoss, b.Result = A, D, polLoss, enemyLoss, "repulsed"
+		for _, w := range c.Wars {
+			for _, at := range w.Attacks {
+				if at[1] == r && !containsInt(b.From, at[0]) {
+					b.From = append(b.From, at[0])
+				}
+			}
+		}
+		b.Note = fmt.Sprintf("At %s our defence was strong enough: the enemy needs more than 1.15:1 to break in.", oddsText(A, D))
 		if ratio > 1.15 {
 			p := math.Min(0.9, (ratio-1)*0.35)
 			if delay {
 				p = math.Min(0.98, p+0.2)
 			}
+			b.Chance = p
+			b.Note = fmt.Sprintf("At %s (a %s chance for the enemy) the line held this week.", oddsText(A, D), pctText(p))
+			if delay {
+				b.Note += " A fighting retreat gives ground easily but saves the army."
+			}
 			if rng.Float64() < p {
 				falls = append(falls, fall{r, main, ratio, here})
+				c.battleAt(defBattle[r]).Note = fmt.Sprintf("The enemy broke in at %s, but it could exploit only so many breakthroughs this week; the line was patched.", oddsText(A, D))
 			}
+		} else if len(here) == 0 {
+			b.Note += " Only the garrison was here."
 		}
 	}
 	// How many breakthroughs an enemy achieves in a week depends on its
@@ -1278,6 +1328,14 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 			continue
 		}
 		taken[f.enemy]++
+		if i, ok := defBattle[f.r]; ok {
+			b := c.battleAt(i)
+			b.Result = "lost"
+			b.Note = fmt.Sprintf("The line broke at %s (a %s chance for the enemy).", oddsText(b.Attack, b.Defence), pctText(b.Chance))
+			if len(f.here) > 0 {
+				b.Note += " Our armies fell back."
+			}
+		}
 		w := enemies[f.enemy]
 		w.MonthLost = append(w.MonthLost, c.Regions[f.r].Name)
 		c.setRegionController(f.r, f.enemy)
@@ -1297,6 +1355,9 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		}
 		if fought[a] && ok {
 			a.Fatigue = math.Max(0, a.Fatigue-recoverFighting)
+		}
+		if s, seen := start[a]; seen && s != a.Location && a.From == 0 {
+			a.From = s
 		}
 		if !fought[a] {
 			if ok {

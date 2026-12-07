@@ -308,3 +308,14 @@ body.bigmap #left, body.bigmap #right { display: none; }
 .forecast .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .forecast details summary { cursor: pointer; font-size: 11px; }
 .forecast ul { margin: 2px 0 0 16px; padding: 0; }
+
+/* Battle report and battle details */
+.battle-week { margin: 6px 0; }
+.battle-row { display: grid; grid-template-columns: 2.2fr 1.6fr 1.1fr 1.2fr 0.9fr auto; gap: 6px; align-items: center; padding: 3px 6px; border-left: 4px solid #888; margin-top: 3px; background: rgba(255,255,255,0.03); font-size: 12px; }
+.battle { margin-top: 6px; padding: 5px 7px; border-left: 4px solid #888; background: rgba(255,255,255,0.04); border-radius: 3px; font-size: 12px; }
+.battle .row { display: flex; justify-content: space-between; gap: 8px; }
+.res-taken { border-left-color: #3c8d40; }
+.res-held { border-left-color: #d08a1a; }
+.res-repulsed { border-left-color: #2f6db5; }
+.res-lost { border-left-color: #c0392b; }
+.battles-here { margin-top: 8px; }

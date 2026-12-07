@@ -433,6 +433,12 @@ in phase 8.
   already ordered to the target, the defence through the map's ±20%
   intelligence noise, the chance of a breakthrough this week, the expected
   loss, the organisation afterwards, the factors and advice.
+- Battle report: `Campaign.Battles` (reset when a month's fighting
+  begins) records each assault, defence, landing and airdrop of the week
+  with its odds, chance, losses, result and a note on why it went so; the
+  dice and the rules are unchanged. `Army.From`/`Moved` keep the army's
+  last move (the month's, or the week's when fought week by week) for the
+  map's trails; the UI animates counters between positions.
 - The general staff commands "auto" armies: it covers the threatened
   provinces (water-filling by threat × value), and follows the front's
   directive: hold the line (counter-attack only to win back Polish land),

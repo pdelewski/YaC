@@ -89,7 +89,7 @@ function setState(s) {
     const prev = state;
     state = s;
     render();
-    if (prev && s.turn === prev.turn + 1) mapNews(prev, s);
+    if (prev && (s.turn === prev.turn + 1 || (s.turn === prev.turn && (s.week || 0) > (prev.week || 0)))) mapNews(prev, s);
 }
 
 // ---------- rendering ----------
@@ -953,6 +953,94 @@ function orgBar(a) {
 }
 
 // forecastFor: the staff's estimate of an attack by army a on region r.
+// ---------- battles ----------
+
+const BATTLE_RESULT = {
+    taken: ['Taken', 'pos', '🚩'], held: ['Attack failed', '', '✋'],
+    repulsed: ['Held', 'pos', '🛡'], lost: ['Lost', 'neg', '🏴'],
+};
+
+function battleTitle(b) {
+    const kind = { attack: 'Our attack on', defence: 'Enemy attack on', landing: 'Landing in', airdrop: 'Airdrop on' }[b.kind] || 'Battle of';
+    return `${kind} ${b.name}`;
+}
+
+// battleSides: our and the enemy's strength and losses in a battle.
+function battleSides(b) {
+    const ours = b.ours ? b.attack : b.defence, theirs = b.ours ? b.defence : b.attack;
+    return { ours, theirs };
+}
+
+function battleCard(b) {
+    const [res, cls, icon] = BATTLE_RESULT[b.result] || [b.result, '', '⚔'];
+    const { ours, theirs } = battleSides(b);
+    const odds = b.attack / Math.max(b.defence, 1);
+    return `<div class="battle res-${b.result}">
+        <div class="row"><b>${icon} ${esc(battleTitle(b))}</b><span class="${cls}"><b>${res}</b> · week ${b.week}</span></div>
+        <div>${b.ours ? 'Attackers' : 'Defenders'}: ${b.armies?.length ? esc(b.armies.join(', ')) : 'the garrison'}${b.ours ? '' : ''}
+            · against ${esc(nationName(b.enemy))}</div>
+        <div>Ours <b>${num(ours)}</b> vs enemy <b>${num(theirs)}</b> · attacker's odds ${num(odds, 2)}:1
+            · breakthrough chance ${Math.round(b.chance * 100)}%</div>
+        <div>Losses: ours <span class="neg">${num(b.our_loss, 1)}</span>, enemy <span class="pos">${num(b.enemy_loss, 1)}</span></div>
+        <div class="note">${esc(b.note)}</div></div>`;
+}
+
+// battleMarkers: one marker per province fought over this month, showing
+// its latest battle.
+function battleMarkers() {
+    const regs = mapView?.m?.regions;
+    const list = state.battles || [];
+    if (!regs || !list.length) return [];
+    const last = Math.max(...list.map((b) => b.week));
+    const byRegion = {};
+    for (const b of list) (byRegion[b.region] ||= []).push(b);
+    return Object.values(byRegion).map((bs) => {
+        const b = bs[bs.length - 1];
+        return { region: b.region, x: b.x, y: b.y, result: b.result, latest: b.week === last, count: bs.length,
+            label: `W${b.week} ${(BATTLE_RESULT[b.result] || [b.result])[0]}`,
+            from: (b.from || []).filter((r) => regs[r]).map((r) => ({ x: regs[r].x, y: regs[r].y })) };
+    });
+}
+
+function renderBattleReport() {
+    const list = state.battles || [];
+    if (!list.length) return '';
+    const weeks = [...new Set(list.map((b) => b.week))].sort((a, b) => b - a);
+    let html = `<h3>Battles ${state.week ? `this month (week ${state.week} of 4)` : 'last month'}</h3>
+        <div class="note">Every fight of the month on the map, newest first. On the Map, battles are marked with crossed swords
+        (green: taken, blue: held, amber: our attack failed, red: lost); click one for the details.</div>`;
+    for (const w of weeks) {
+        html += `<div class="battle-week"><b>Week ${w}</b>`;
+        list.forEach((b, i) => {
+            if (b.week !== w) return;
+            const [res, cls, icon] = BATTLE_RESULT[b.result] || [b.result, '', '⚔'];
+            const { ours, theirs } = battleSides(b);
+            html += `<div class="battle-row res-${b.result}"><span>${icon} ${esc(battleTitle(b))}</span>
+                <span class="muted">${b.armies?.length ? esc(b.armies.join(', ')) : 'garrison'}</span>
+                <span>${num(ours)} vs ${num(theirs)}</span>
+                <span>losses ${num(b.our_loss, 1)} / ${num(b.enemy_loss, 1)}</span>
+                <span class="${cls}"><b>${res}</b></span>
+                <button class="small" data-battle="${i}" title="${esc(b.note)}">Show</button></div>`;
+        });
+        html += '</div>';
+    }
+    return html;
+}
+
+function battlesHere(r) {
+    const list = (state.battles || []).filter((b) => b.region === r);
+    if (!list.length) return '';
+    return `<div class="battles-here"><b>⚔ Battles here ${state.week ? 'this month' : 'last month'}</b>${list.slice().reverse().map(battleCard).join('')}</div>`;
+}
+
+function showBattle(i) {
+    const b = (state.battles || [])[i];
+    if (!b) return;
+    showTab('map');
+    mapView.flyTo(b.x, b.y, Math.max(mapView.zoom, 14));
+    mapView.selectRegion(b.region);
+}
+
 function forecastFor(a, r) {
     return (a.forecasts || []).find((f) => f.target === r);
 }
@@ -1153,6 +1241,7 @@ function renderWar() {
             <div class="budget-buttons">${Object.entries(PEACE_TERMS).map(([k, [label, desc]]) =>
                 `<button class="small" data-peace="${f.enemy}" data-terms="${k}" title="${esc(desc)}">Offer: ${label}</button>`).join('')}</div></div>`;
     }
+    html += renderBattleReport();
     html += renderArmies();
     // Declaring war.
     const targets = state.nation_order.filter((id) => id !== me() && !(state.control || {})[id] &&
@@ -1182,6 +1271,7 @@ function renderWar() {
         act('/war/front', { enemy: id, posture: tab.querySelector(`[data-posture="${id}"]`).value });
     });
     bindArmies(tab);
+    tab.querySelectorAll('[data-battle]').forEach((b) => b.onclick = () => showBattle(+b.dataset.battle));
     tab.querySelectorAll('[data-peace]').forEach((b) => b.onclick = async () => {
         const data = await act('/war/peace', { enemy: b.dataset.peace, terms: b.dataset.terms });
         if (data) { setState(data.state); toast(`${data.result.accepted ? 'ACCEPTED' : 'REJECTED'}: ${data.result.message}`); }
@@ -1228,8 +1318,19 @@ function syncWarMap() {
     if (key !== syncWarMap.key) { syncWarMap.key = key; mapView.setRegionOwners(rc); }
     const regs = mapView.m.regions;
     const armies = state.derived.armies || [];
+    // Counters glide from where they stood to where the week left them.
+    const prevPos = {};
+    for (const a of armies) {
+        const old = syncWarMap.pos?.[a.id];
+        if (old && old.location !== a.location && old.turn >= state.turn - 1) prevPos[a.id] = { x: old.x, y: old.y };
+    }
+    syncWarMap.pos = Object.fromEntries(armies.map((a) => [a.id, { location: a.location, x: a.x, y: a.y, turn: state.turn }]));
     mapView.armies = armies.map((a) => ({ id: a.id, label: armyLabel(a), x: a.x, y: a.y, location: a.location,
         strength: a.strength, order: a.order, auto: a.auto, supplied: a.supplied, mix: armyMix(a.units), org: 100 - (a.fatigue || 0) }));
+    mapView.trails = armies.filter((a) => a.from && a.from !== a.location && regs[a.from])
+        .map((a) => ({ x1: regs[a.from].x, y1: regs[a.from].y, x2: a.x, y2: a.y, kind: a.moved || 'march' }));
+    mapView.battles = battleMarkers();
+    if (Object.keys(prevPos).length) mapView.animateArmies(prevPos);
     if (selectedArmy) syncTargets();
     const nv = state.derived.navy;
     mapView.fleets = (nv?.fleets || []).map((f) => ({ id: f.id, label: f.name, x: f.x, y: f.y, strength: f.strength, order: f.order, ships: f.ships }));
@@ -1733,6 +1834,13 @@ function syncMapFx() {
     if (!mapFx || !mapView?.m || !state) return;
     const battles = [];
     const seen = new Set();
+    const fought = state.battles || [];
+    const lastWeek = fought.length ? Math.max(...fought.map((b) => b.week)) : 0;
+    for (const b of fought.slice().reverse()) {
+        if (seen.has(b.region)) continue;
+        seen.add(b.region);
+        battles.push({ x: b.x, y: b.y, intensity: b.week === lastWeek ? 1 : 0.4 });
+    }
     for (const f of state.derived.fronts || []) {
         for (const [, to] of f.attacks || []) {
             if (seen.has(to)) continue;
@@ -1821,13 +1929,18 @@ function mapNews(prev, cur) {
     for (const p of cur.projects || []) {
         if (!prevProjects.has(p.id)) items.push({ r: p.province, icon: '🏗', text: `Started: ${ptName(p.type)} — ${regs[p.province]?.name}`, color: '#ffd54a' });
     }
-    const seen = new Set();
-    for (const f of cur.derived.fronts || []) {
-        for (const [, to] of f.attacks || []) {
-            if (seen.has(to) || seen.size >= 4) continue;
-            seen.add(to);
-            items.push({ r: to, icon: '⚔', text: `Fighting: ${regs[to]?.name}`, color: '#ff8c3a' });
-        }
+    // The battles fought since the last look: all of them for a month, the
+    // last week's when fought week by week.
+    // (the month's battles stay listed until the next month's fighting begins)
+    const fresh = (cur.battles || []).filter((b) => b.week > (prev.week || 0));
+    const order = { lost: 0, taken: 1, held: 2, repulsed: 3 };
+    const shown = new Set();
+    for (const b of fresh.slice().sort((a, c) => (order[a.result] ?? 4) - (order[c.result] ?? 4) || c.week - a.week)) {
+        if (shown.has(b.region) || shown.size >= 6) continue;
+        shown.add(b.region);
+        const [res, , icon] = BATTLE_RESULT[b.result] || [b.result, '', '⚔'];
+        items.push({ r: b.region, icon, text: `${res}: ${b.name} (week ${b.week}, ${num(b.attack / Math.max(b.defence, 1), 1)}:1)`,
+            color: { taken: '#7fbf6a', repulsed: '#7fc4ff', held: '#e0a050', lost: '#e06a5a' }[b.result] || '#ff8c3a' });
     }
     // At sea: battles, raids, landings and airdrops.
     for (const b of cur.sea_battles || []) {
@@ -1860,7 +1973,7 @@ function mapNews(prev, cur) {
     if (!located.length) { box.classList.add('hidden'); return; }
     // Bursts where things happened, one after another.
     located.forEach((it, i) => mapFx?.burst(it.x, it.y, it.kind || 'news', `${it.icon} ${it.text}`, it.color, i * 700));
-    box.innerHTML = `<h4><span>${esc(dateText(cur.date))} on the map</span><button class="small close" id="map-news-close">✕</button></h4>` +
+    box.innerHTML = `<h4><span>${esc(cur.week ? `${dateText(cur.date)}, week ${cur.week}` : dateText(prev.date))} on the map</span><button class="small close" id="map-news-close">✕</button></h4>` +
         located.map((it, i) => `<button class="item" data-news="${i}"><span class="ic">${it.icon}</span>${esc(it.text)}</button>`).join('');
     box.classList.remove('hidden');
     $('map-news-close').onclick = () => box.classList.add('hidden');
@@ -1953,6 +2066,7 @@ function initMap() {
         onOrder: (id, r) => orderOnMap(id, r),
         onFleet: (id) => chooseFleet(id === selectedFleet ? null : id),
         onFleetOrder: (id, info) => orderFleetOnMap(id, info),
+        onBattle: (r) => mapView.selectRegion(r),
         onHover: (info, e) => {
             const tip = $('map-tooltip');
             if (!info || !e) { tip.classList.add('hidden'); return; }
@@ -1990,7 +2104,7 @@ function renderProvincePanel() {
     if (!region) { panel.classList.add('hidden'); return; }
     panel.classList.remove('hidden');
     const prov = (state.provinces || []).find((p) => p.region === selectedRegion);
-    let html = `<button class="small close" id="pp-close">✕</button><h3>${esc(region.name)}</h3>`;
+    let html = `<button class="small close" id="pp-close">✕</button><h3>${esc(region.name)}</h3>` + battlesHere(selectedRegion);
     if (prov) {
         const minorities = Object.entries(prov.minorities || {}).sort((a, b) => b[1] - a[1])
             .map(([k, v]) => `${k} ${pct(v, 0)}`).join(', ') || '—';

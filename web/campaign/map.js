@@ -51,7 +51,7 @@ function flagBand(ctx, id, x, y, w, h) {
 }
 
 class WorldMapView {
-    constructor(canvas, { onSelect, onHover, onArmy, onOrder, onFleet, onFleetOrder } = {}) {
+    constructor(canvas, { onSelect, onHover, onArmy, onOrder, onFleet, onFleetOrder, onBattle } = {}) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
         this.onSelect = onSelect;
@@ -60,6 +60,11 @@ class WorldMapView {
         this.onOrder = onOrder; // province clicked while an army is selected: (armyId, region)
         this.onFleet = onFleet;           // fleet counter clicked: (id)
         this.onFleetOrder = onFleetOrder; // map clicked while a fleet is selected: (fleetId, tileInfo)
+        this.onBattle = onBattle;         // battle marker clicked: (region)
+        this.battles = [];     // [{region, x, y, result, latest, count, label, from: [{x, y}]}]
+        this.battleHits = [];
+        this.trails = [];      // [{x1, y1, x2, y2, kind}]: the armies' last moves
+        this.armyAnim = null;  // {prev: {id: {x, y}}, t0, ms}
         this.fleets = [];       // [{id, label, x, y, strength, order, ships}]
         this.enemyFleets = [];  // [{x, y, strength, control}]
         this.seaZones = [];     // [{id, name, x, y, control}]
@@ -511,6 +516,8 @@ class WorldMapView {
         this.drawEnemyForces();
         this.drawArrows();
         this.drawTargets();
+        this.drawTrails();
+        this.drawBattles();
         this.drawArmies();
         this.drawFleets();
     }
@@ -723,6 +730,116 @@ class WorldMapView {
         }
     }
 
+    // The armies' last moves: advance (green), retreat (red), march (blue),
+    // landing or airdrop (violet).
+    drawTrails() {
+        const ctx = this.ctx;
+        const col = { advance: '#4caf50', retreat: '#e04a3a', march: '#4a90e2', landing: '#a070e0', airdrop: '#a070e0' };
+        for (const t of this.trails) {
+            const [sx, sy] = this.toScreen(t.x1, t.y1);
+            const [ex, ey] = this.toScreen(t.x2, t.y2);
+            const len = Math.hypot(ex - sx, ey - sy);
+            if (len < 8) continue;
+            const ang = Math.atan2(ey - sy, ex - sx);
+            ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+            ctx.lineWidth = 6;
+            ctx.setLineDash([]);
+            ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+            ctx.strokeStyle = col[t.kind] || col.march;
+            ctx.fillStyle = col[t.kind] || col.march;
+            ctx.lineWidth = 3;
+            ctx.setLineDash(t.kind === 'retreat' ? [5, 4] : [10, 5]);
+            ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex - Math.cos(ang) * 6, ey - Math.sin(ang) * 6); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(ex, ey);
+            ctx.lineTo(ex - Math.cos(ang - 0.5) * 11, ey - Math.sin(ang - 0.5) * 11);
+            ctx.lineTo(ex - Math.cos(ang + 0.5) * 11, ey - Math.sin(ang + 0.5) * 11);
+            ctx.closePath(); ctx.fill();
+            ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+
+    // Battle markers: crossed swords on a disc coloured by the result, the
+    // week and the outcome under it; earlier weeks are faded.
+    drawBattles() {
+        const ctx = this.ctx;
+        this.battleHits = [];
+        const col = { taken: '#3c8d40', held: '#d08a1a', repulsed: '#2f6db5', lost: '#c0392b' };
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const b of this.battles) {
+            const [cx, cy] = this.toScreen(b.x, b.y);
+            const sx = cx + 24, sy = cy + 6, r = b.latest ? 12 : 9;
+            ctx.globalAlpha = b.latest ? 1 : 0.6;
+            // Where the blows came from.
+            if (b.latest) {
+                for (const f of b.from || []) {
+                    const [fx, fy] = this.toScreen(f.x, f.y);
+                    ctx.strokeStyle = col[b.result] || '#888';
+                    ctx.lineWidth = 1.5;
+                    ctx.setLineDash([2, 3]);
+                    ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(sx, sy); ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            }
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+            ctx.fillStyle = col[b.result] || '#888';
+            ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
+            // Crossed swords.
+            const k = r * 0.55;
+            ctx.lineWidth = 2; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(sx - k, sy - k); ctx.lineTo(sx + k, sy + k); ctx.moveTo(sx + k, sy - k); ctx.lineTo(sx - k, sy + k); ctx.stroke();
+            ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(sx - k * 0.2, sy + k * 0.6); ctx.lineTo(sx - k * 0.6, sy + k * 0.2);
+            ctx.moveTo(sx + k * 0.2, sy + k * 0.6); ctx.lineTo(sx + k * 0.6, sy + k * 0.2); ctx.stroke();
+            ctx.lineCap = 'butt';
+            if (b.count > 1) {
+                ctx.fillStyle = '#1a140e';
+                ctx.beginPath(); ctx.arc(sx + r - 1, sy - r + 1, 6, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#fff'; ctx.font = 'bold 8px sans-serif';
+                ctx.fillText(String(b.count), sx + r - 1, sy - r + 1.5);
+            }
+            if (b.latest && this.zoom >= 6) {
+                ctx.font = 'bold 9px Georgia';
+                const tw = ctx.measureText(b.label).width + 8;
+                ctx.fillStyle = 'rgba(20,14,10,0.85)';
+                armyRound(ctx, sx - tw / 2, sy + r + 2, tw, 12, 3); ctx.fill();
+                ctx.fillStyle = '#fff';
+                ctx.fillText(b.label, sx, sy + r + 8);
+            }
+            ctx.globalAlpha = 1;
+            this.battleHits.push({ region: b.region, x: sx, y: sy, r: r + 3 });
+        }
+        ctx.textAlign = 'left';
+    }
+
+    battleAt(sx, sy) {
+        for (let i = this.battleHits.length - 1; i >= 0; i--) {
+            const h = this.battleHits[i];
+            if (Math.hypot(sx - h.x, sy - h.y) <= h.r) return h.region;
+        }
+        return null;
+    }
+
+    // animateArmies slides the counters from where they were to where they
+    // are now.
+    animateArmies(prev, ms = 1600) {
+        if (!Object.keys(prev).length) return;
+        this.armyAnim = { prev, t0: performance.now(), ms };
+        const step = () => {
+            if (!this.armyAnim) return;
+            this.draw();
+            if (performance.now() - this.armyAnim.t0 < this.armyAnim.ms) requestAnimationFrame(step);
+            else { this.armyAnim = null; this.render(); }
+        };
+        requestAnimationFrame(step);
+    }
+
     // Enemy concentrations: a red hostile diamond sized by strength, a
     // soldier inside, the estimate under it; a thrust is ringed.
     drawEnemyForces() {
@@ -775,7 +892,14 @@ class WorldMapView {
         ctx.textBaseline = 'middle';
         for (const list of Object.values(byRegion)) {
             list.forEach((a, i) => {
-                const [cx, cy] = this.toScreen(a.x, a.y);
+                let ax = a.x, ay = a.y;
+                const an = this.armyAnim, p = an?.prev[a.id];
+                if (p) {
+                    const f = Math.min(1, (performance.now() - an.t0) / an.ms);
+                    const e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+                    ax = p.x + (a.x - p.x) * e; ay = p.y + (a.y - p.y) * e;
+                }
+                const [cx, cy] = this.toScreen(ax, ay);
                 const sx = Math.round(cx - (list.length * (W + 5) - 5) / 2 + i * (W + 5)), sy = Math.round(cy - H - 10);
                 const sel = a.id === this.selectedArmy;
                 const mix = a.mix && a.mix.length ? a.mix : [{ kind: 'infantry', share: 1 }];
@@ -1045,7 +1169,10 @@ class WorldMapView {
                 const army = this.armyAt(e.offsetX, e.offsetY);
                 const fleet = this.fleetAt(e.offsetX, e.offsetY);
                 const info = this.tileInfo(e.offsetX, e.offsetY);
-                if (fleet) {
+                const battle = !army && !fleet && !this.selectedArmy && !this.selectedFleet ? this.battleAt(e.offsetX, e.offsetY) : null;
+                if (battle !== null) {
+                    if (this.onBattle) this.onBattle(battle);
+                } else if (fleet) {
                     if (this.onFleet) this.onFleet(fleet);
                 } else if (army) {
                     if (this.onArmy) this.onArmy(army);

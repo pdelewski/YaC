@@ -1002,7 +1002,19 @@ func (c *Campaign) landings(rng *rand.Rand, enemies map[string]*War, polLossByWa
 			kind = "airdrop"
 		}
 		reg := c.Regions[t]
+		bi := len(c.Battles)
+		b := c.newBattle(c.fightingWeek, t, w.Enemy, kind, true, []*Army{a})
+		b.Attack, b.Defence, b.OurLoss, b.EnemyLoss, b.Result = att, def, polLoss, att*0.012*n2, "held"
+		if ratio < 0.9 {
+			b.Chance = math.Min(0.9, (1/ratio-1)*0.7)
+		}
+		b.Note = fmt.Sprintf("At %s the %s was thrown back.", oddsText(att, def), kind)
+		from := a.Location
 		if ratio < 0.9 && rng.Float64() < math.Min(0.9, (1/ratio-1)*0.7) {
+			b := c.battleAt(bi)
+			b.Result = "taken"
+			b.Note = fmt.Sprintf("Ashore at %s (a %s chance).", oddsText(att, def), pctText(b.Chance))
+			a.From, a.Moved = from, kind
 			c.setRegionController(t, c.me())
 			if w.forces != nil {
 				w.forces[t] = 0
