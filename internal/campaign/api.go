@@ -57,6 +57,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		"/api/campaign/endturn":          h.endTurn,
 		"/api/campaign/project":          h.project,
 		"/api/campaign/project/cancel":   h.cancelProject,
+		"/api/campaign/military/queue":   h.militaryQueue,
+		"/api/campaign/military/dequeue": h.militaryDequeue,
+		"/api/campaign/military/disband": h.militaryDisband,
+		"/api/campaign/military/policy":  h.militaryPolicy,
 		"/api/campaign/save":             h.save,
 		"/api/campaign/saves":            h.listSaves,
 		"/api/campaign/load":             h.load,
@@ -149,6 +153,10 @@ type Derived struct {
 	ReformReason  string                   `json:"reform_reason"`
 	AdviserActive bool                     `json:"adviser_active"`
 	ProjectTypes  []ProjectType            `json:"project_types"`
+	UnitTypes     []UnitType               `json:"unit_types"`
+	UnitQuality   map[string]float64       `json:"unit_quality"`
+	Doctrines     interface{}              `json:"doctrines"`
+	ArmsCatalog   interface{}              `json:"arms_catalog"`
 	ProjectCost   float64                  `json:"project_cost"`
 }
 
@@ -160,6 +168,25 @@ type View struct {
 
 func (h *Handler) view() *View {
 	c := h.c
+	// Send empty lists as [] rather than null.
+	if c.PendingEvents == nil {
+		c.PendingEvents = []PendingEvent{}
+	}
+	if c.Proposals == nil {
+		c.Proposals = []*Proposal{}
+	}
+	if c.Agreements == nil {
+		c.Agreements = []*Agreement{}
+	}
+	if c.Projects == nil {
+		c.Projects = []*Project{}
+	}
+	if c.Provinces == nil {
+		c.Provinces = []*Province{}
+	}
+	if c.Military.Queue == nil {
+		c.Military.Queue = []BuildOrder{}
+	}
 	p := c.Player()
 	d := Derived{
 		ForeignDebt:   c.ForeignDebt(),
@@ -172,6 +199,13 @@ func (h *Handler) view() *View {
 		AdviserActive: c.hasActiveCondition(CondAdviser),
 		ProjectTypes:  ProjectTypes,
 		ProjectCost:   c.projectSpending(),
+		UnitTypes:     UnitTypes,
+		UnitQuality:   map[string]float64{},
+		Doctrines:     Doctrines,
+		ArmsCatalog:   ArmsCatalog,
+	}
+	for i := range UnitTypes {
+		d.UnitQuality[UnitTypes[i].ID] = c.unitQuality(&UnitTypes[i])
 	}
 	d.CanReform, d.ReformReason = c.CanReformCurrency()
 	for i := range Techs {
@@ -305,6 +339,61 @@ func (h *Handler) project(r *http.Request) (interface{}, error) {
 
 func (h *Handler) cancelProject(r *http.Request) (interface{}, error) {
 	return h.idAction(r, h.c.CancelProject)
+}
+
+func (h *Handler) militaryQueue(r *http.Request) (interface{}, error) {
+	var req struct {
+		Unit  string `json:"unit"`
+		Count int    `json:"count"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.QueueUnit(req.Unit, req.Count); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) militaryDequeue(r *http.Request) (interface{}, error) {
+	var req struct {
+		Index int `json:"index"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.DequeueUnit(req.Index); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) militaryDisband(r *http.Request) (interface{}, error) {
+	var req struct {
+		Unit  string `json:"unit"`
+		Count int    `json:"count"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.DisbandUnit(req.Unit, req.Count); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) militaryPolicy(r *http.Request) (interface{}, error) {
+	var req struct {
+		Doctrine string  `json:"doctrine"`
+		Training float64 `json:"training"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.SetMilitaryPolicy(req.Doctrine, req.Training); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
 }
 
 func (h *Handler) event(r *http.Request) (interface{}, error) {

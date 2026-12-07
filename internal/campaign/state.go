@@ -91,6 +91,7 @@ type Campaign struct {
 
 	Tech TechState `json:"tech"`
 
+	Military  Military    `json:"military"`
 	Provinces []*Province `json:"provinces"`
 	Projects  []*Project  `json:"projects"`
 

@@ -73,6 +73,7 @@ function render() {
     renderAgreements();
     renderLenders();
     renderResearch();
+    renderMilitary();
     renderWorld();
     if (activeTab === 'charts') renderCharts();
     renderLog();
@@ -195,6 +196,11 @@ function termsText(type, t) {
     if (type === 'loan') {
         s = `${num(t.amount)} mln zł at ${num(t.interest_rate * 100, 2)}% for ${num(t.duration_months / 12, 0)} yrs` +
             (t.grace_months ? `, ${t.grace_months} months grace` : '');
+    } else if (type === 'arms') {
+        const u = state.derived.unit_types.find((x) => x.id === t.sector);
+        s = `${t.quantity} × ${esc(u?.name)} for ${num(t.amount)} mln zł` + (t.duration_months ? ` on credit at ${num(t.interest_rate * 100, 2)}% for ${num(t.duration_months / 12)} yrs` : ' (cash)');
+    } else if (type === 'licence') {
+        s = `${esc(state.derived.techs.find((x) => x.id === t.sector)?.name)} for ${num(t.amount)} mln zł`;
     } else if (type === 'trade') {
         s = `tariffs −${num(t.tariff_cut * 100)}% for ${num(t.duration_months / 12, 0)} yrs`;
     } else {
@@ -228,18 +234,19 @@ function renderAgreements() {
     $('agreements').innerHTML = `<table class="grid"><tr><th>Agreement</th><th>Terms</th><th class="num">Outstanding</th>
         <th class="num">Paid/mo</th><th>Status</th><th></th></tr>` + list.map((a) => {
         const active = a.status === 'active';
+        const debt = a.type === 'loan' || (a.type === 'arms' && a.terms.duration_months > 0);
         let actions = '';
-        if (active && a.type === 'loan') {
+        if (active && debt) {
             actions = `<button class="small" data-repay="${a.id}" ${state.nations.POL.treasury >= a.outstanding ? '' : 'disabled'}>Repay</button>
                 <button class="small danger" data-cancel="${a.id}" title="Stop paying: default">Suspend</button>`;
         } else if (active) {
             actions = `<button class="small danger" data-cancel="${a.id}">${a.type === 'trade' ? 'Denounce' : 'Nationalise'}</button>`;
         }
-        const left = a.type === 'loan' ? '' : ` <span class="muted">(${a.terms.duration_months - a.months_elapsed} mo left)</span>`;
+        const left = debt ? '' : ` <span class="muted">(${a.terms.duration_months - a.months_elapsed} mo left)</span>`;
         return `<tr class="${active ? '' : 'muted'}"><td>${esc(a.name)}<br><span class="muted">${esc(a.signed_date)}</span></td>
             <td>${termsText(a.type, a.terms)}${left}</td>
-            <td class="num">${a.type === 'loan' ? num(a.outstanding) : '—'}</td>
-            <td class="num">${a.type === 'loan' && active ? num(a.last_payment, 1) : '—'}</td>
+            <td class="num">${debt ? num(a.outstanding) : '—'}</td>
+            <td class="num">${debt && active ? num(a.last_payment, 1) : '—'}</td>
             <td>${a.status}${a.missed_in_a_row ? ` <span class="neg">(${a.missed_in_a_row} missed)</span>` : ''}</td>
             <td>${actions}</td></tr>`;
     }).join('') + '</table>';
@@ -320,6 +327,87 @@ async function propose() {
     $('propose-result').innerHTML = `<div class="result ${r.outcome}"><b>${r.outcome.toUpperCase()}</b> — ${esc(r.message)}
         ${r.outcome === 'countered' ? '<div class="note">The counter-offer is listed above under offers; it is valid until the end of next month.</div>' : ''}</div>`;
     $('p-partner').onchange();
+}
+
+function renderMilitary() {
+    const m = state.military;
+    m.queue = m.queue || [];
+    m.units = m.units || {};
+    const d = state.derived;
+    const p = state.nations.POL;
+    const ger = state.nations.GER, sov = state.nations.SOV;
+    const ratio = (x) => (p.military_stock > 0 ? x.military_stock / p.military_stock : 0);
+    let html = `<div class="card"><div class="row"><div><b>Military strength ${num(m.power)}</b>
+        · Germany ${num(ger.military_stock)} (${num(ratio(ger), 1)}×) · Soviet Union ${num(sov.military_stock)} (${num(ratio(sov), 1)}×)</div></div>
+        <div class="note">Military budget last month: ${num(state.last_budget.lines.military, 1)} mln zł · upkeep ${num(m.upkeep, 1)}
+        · free for training & production ${num(m.free, 1)} · reserves ${num(m.reserves, 2)} mln men · spare equipment ${num(m.stockpile)} mln zł</div>
+        ${m.free < 0 ? '<div class="neg">Upkeep exceeds the military budget: formations are being disbanded.</div>' : ''}</div>`;
+
+    html += `<h3>Doctrine & training</h3><div class="form-grid">
+        <label>Doctrine<select id="m-doctrine">${Object.entries(d.doctrines).map(([k, v]) =>
+            `<option value="${k}" ${k === m.doctrine ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+        <label>Training share of free money (%)<input id="m-training" type="number" min="0" max="100" step="5" value="${Math.round(m.training_share * 100)}"></label>
+        <div><button id="m-policy">Apply</button></div>
+        <div class="note" id="m-doc-desc">${esc(d.doctrines[m.doctrine].description)}${m.doctrine_months > 0 ? ` Adapting: ${m.doctrine_months} months left (−10%).` : ''}</div></div>`;
+
+    html += `<h3>Forces</h3><table class="grid"><tr><th>Formation</th><th class="num">Count</th><th class="num">Quality</th>
+        <th class="num">Power</th><th class="num">Cost</th><th class="num">Upkeep/mo</th><th></th></tr>`;
+    for (const u of d.unit_types) {
+        const n = m.units[u.id] || 0;
+        const q = d.unit_quality[u.id];
+        const locked = u.requires && !state.tech.researched[u.requires];
+        html += `<tr><td>${esc(u.name)}${u.tech_bonus && !state.tech.researched[u.tech_bonus] ?
+            ` <span class="muted" title="+30% with this technology">(${esc(d.techs.find((t) => t.id === u.tech_bonus)?.name)})</span>` : ''}</td>
+            <td class="num">${num(n, n % 1 ? 1 : 0)}</td><td class="num">${num(q * 100)}%</td><td class="num">${num(n * u.power * q)}</td>
+            <td class="num">${num(u.cost)}</td><td class="num">${num(u.upkeep, 1)}</td>
+            <td>${locked ? `<span class="muted">needs ${esc(d.techs.find((t) => t.id === u.requires)?.name)}</span>` :
+            `<button class="small" data-build="${u.id}" data-n="1">+1</button> <button class="small" data-build="${u.id}" data-n="5">+5</button>`}
+            ${n >= 1 ? `<button class="small danger" data-disband="${u.id}">−1</button>` : ''}</td></tr>`;
+    }
+    html += '</table>';
+
+    html += `<h3>Production queue (${m.queue.length})</h3>`;
+    html += m.queue.length ? m.queue.map((o, i) => {
+        const u = d.unit_types.find((x) => x.id === o.unit);
+        return `<div class="card"><div class="row"><span>${i + 1}. ${esc(u.name)}</span>
+            <button class="small danger" data-dequeue="${i}">Remove</button></div>
+            <div class="progress"><div style="width:${(o.progress / u.cost) * 100}%"></div></div></div>`;
+    }).join('') : '<div class="muted">Empty — free money buys spare equipment.</div>';
+
+    html += '<h3>Arms market</h3><table class="grid"><tr><th>Seller</th><th>Formations</th><th>Production licences</th></tr>';
+    for (const [id, cat] of Object.entries(d.arms_catalog)) {
+        const n = state.nations[id];
+        const units = cat.units.filter((o) => state.date.year >= o.from).map((o) =>
+            `<button class="small" data-arms="${id}" data-item="${o.item}" data-price="${o.price}">${esc(d.unit_types.find((u) => u.id === o.item).name)} · ${num(o.price)}</button>`).join(' ');
+        const lic = cat.licences.filter((o) => state.date.year >= o.from && !state.tech.researched[o.item]).map((o) =>
+            `<button class="small" data-licence="${id}" data-item="${o.item}">${esc(d.techs.find((t) => t.id === o.item).name)} · ${num(o.price)}</button>`).join(' ');
+        html += `<tr><td>${esc(n.name)} <span class="muted">(${num(n.relations)})</span></td><td>${units || '—'}</td><td>${lic || '—'}</td></tr>`;
+    }
+    html += `</table><div class="note">Prices in mln zł per formation. Purchases can be paid in cash or on credit (an arms loan).
+        Licences give 70% of a technology's research at once.</div>`;
+    const tab = $('tab-military');
+    const scroll = tab.scrollTop;
+    tab.innerHTML = html;
+    tab.scrollTop = scroll;
+
+    $('m-policy').onclick = () => act('/military/policy', { doctrine: $('m-doctrine').value, training: (parseFloat($('m-training').value) || 0) / 100 });
+    tab.querySelectorAll('[data-build]').forEach((b) => b.onclick = () => act('/military/queue', { unit: b.dataset.build, count: parseInt(b.dataset.n, 10) }));
+    tab.querySelectorAll('[data-disband]').forEach((b) => b.onclick = () => confirm('Disband one formation? Its soldiers go to the reserve.') &&
+        act('/military/disband', { unit: b.dataset.disband, count: 1 }));
+    tab.querySelectorAll('[data-dequeue]').forEach((b) => b.onclick = () => act('/military/dequeue', { index: parseInt(b.dataset.dequeue, 10) }));
+    tab.querySelectorAll('[data-arms]').forEach((b) => b.onclick = async () => {
+        const qty = parseInt(prompt(`How many? (${b.dataset.price} mln zł each)`, '2'), 10);
+        if (!qty) return;
+        const years = parseInt(prompt('Credit period in years (0 = pay cash now):', '10'), 10) || 0;
+        const rate = years ? (parseFloat(prompt('Interest you offer (% per year):', '7')) || 0) / 100 : 0;
+        const data = await act('/propose', { partner: b.dataset.arms, type: 'arms',
+            terms: { sector: b.dataset.item, quantity: qty, duration_months: years * 12, interest_rate: rate } });
+        if (data) { setState(data.state); toast(`${data.result.outcome.toUpperCase()}: ${data.result.message}`); }
+    });
+    tab.querySelectorAll('[data-licence]').forEach((b) => b.onclick = async () => {
+        const data = await act('/propose', { partner: b.dataset.licence, type: 'licence', terms: { sector: b.dataset.item } });
+        if (data) { setState(data.state); toast(`${data.result.outcome.toUpperCase()}: ${data.result.message}`); }
+    });
 }
 
 function renderResearch() {
@@ -604,6 +692,8 @@ function bindTopbar() {
         state = await api('');
         buildProposeForm();
         render();
+        const tabBtn = document.querySelector(`.tabs [data-tab="${location.hash.slice(1)}"]`);
+        if (tabBtn) tabBtn.click();
     } catch (e) {
         toast('Cannot reach the server: ' + e.message);
     }

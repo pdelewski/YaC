@@ -154,7 +154,9 @@ func (c *Campaign) economyTick() {
 	n.Population *= 1 + n.PopGrowth/12
 
 	// --- Military ---------------------------------------------------------
-	n.MilitaryStock += rep.Lines.Military*(1+0.1*foreignArms)*(1+mods.Military) - n.MilitaryStock*milDepreciation
+	c.militaryTick(rep.Lines.Military, foreignArms)
+	n.MilitaryStock = c.militaryPower()
+	c.Military.Power = n.MilitaryStock
 
 	// --- Research points --------------------------------------------------
 	c.Tech.LastPoints = rep.Lines.Science * researchPerZloty * n.HumanCapital * (1 + mods.Research)
@@ -185,7 +187,7 @@ func (c *Campaign) economyTick() {
 func (c *Campaign) ForeignDebt() float64 {
 	total := 0.0
 	for _, a := range c.Agreements {
-		if a.Type == AgreementLoan && (a.Status == StatusActive || a.Status == StatusDefaulted) {
+		if (a.Type == AgreementLoan || a.Type == AgreementArms) && (a.Status == StatusActive || a.Status == StatusDefaulted) {
 			total += a.Outstanding
 		}
 	}

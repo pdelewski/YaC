@@ -68,7 +68,7 @@ func (c *Campaign) Exposure(lender string) float64 {
 			continue
 		}
 		switch a.Type {
-		case AgreementLoan:
+		case AgreementLoan, AgreementArms:
 			total += a.Outstanding
 		case AgreementConcession:
 			total += a.Terms.Amount
@@ -116,6 +116,12 @@ func validateTerms(t AgreementType, terms Terms) error {
 		if terms.TariffCut < 0.05 || terms.TariffCut > 0.5 || terms.DurationMonths < 12 || terms.DurationMonths > 240 {
 			return &ActionError{"Trade terms: tariff cut 5–50%, 1–20 years."}
 		}
+	case AgreementArms:
+		if terms.Quantity < 1 || terms.Quantity > 20 || (terms.DurationMonths != 0 && (terms.DurationMonths < 12 || terms.DurationMonths > 240)) ||
+			terms.InterestRate < 0 || terms.InterestRate > 0.3 {
+			return &ActionError{"Arms terms: 1–20 formations, cash or credit for 1–20 years."}
+		}
+	case AgreementLicence:
 	case AgreementConcession:
 		if _, ok := ConcessionSectors[terms.Sector]; !ok {
 			return &ActionError{"Unknown concession sector."}
@@ -140,6 +146,20 @@ func (c *Campaign) Propose(req ProposalRequest) (*NegotiationResult, error) {
 	partner := c.Nations[req.Partner]
 	if partner == nil || partner.IsPlayer {
 		return nil, ErrUnknownNation
+	}
+	switch req.Type {
+	case AgreementArms, AgreementLicence:
+		offer := c.armsOffer(req.Partner, req.Terms.Sector, req.Type == AgreementLicence)
+		if offer == nil {
+			return nil, &ActionError{fmt.Sprintf("%s does not sell that.", partner.Name)}
+		}
+		if req.Type == AgreementLicence {
+			req.Terms = Terms{Sector: req.Terms.Sector, Amount: offer.Price}
+		} else {
+			req.Terms.Amount = offer.Price * float64(req.Terms.Quantity)
+			req.Terms.GraceMonths = 0
+			req.Terms.Conditions = nil
+		}
 	}
 	if err := validateTerms(req.Type, req.Terms); err != nil {
 		return nil, err
@@ -184,6 +204,27 @@ func (c *Campaign) evaluate(partner *Nation, t AgreementType, terms Terms) *Nego
 	if t == AgreementTrade {
 		return c.evaluateTrade(partner, terms, reject, counter)
 	}
+	if t == AgreementArms || t == AgreementLicence {
+		minRel := -10.0
+		if partner.ID == "GER" || partner.ID == "SOV" {
+			minRel = 20
+		}
+		if partner.Relations < minRel {
+			return reject(fmt.Sprintf("%s will not sell weapons or licences to Poland (relations %.0f).", partner.Name, partner.Relations))
+		}
+		if t == AgreementLicence && c.Tech.Researched[terms.Sector] {
+			return reject("Poland already masters this technology.")
+		}
+		if t == AgreementLicence || terms.DurationMonths == 0 {
+			if p.Treasury < terms.Amount {
+				return reject(fmt.Sprintf("The treasury holds %.0f mln zł; %.0f is needed. Ask for credit instead.", p.Treasury, terms.Amount))
+			}
+			return &NegotiationResult{Outcome: "accepted", Message: fmt.Sprintf("%s agrees to the sale.", partner.Name)}
+		}
+		if !partner.CanLend {
+			return reject(fmt.Sprintf("%s sells only for cash.", partner.Name))
+		}
+	}
 
 	// Loans and concessions.
 	if !partner.CanLend {
@@ -208,8 +249,18 @@ func (c *Campaign) evaluate(partner *Nation, t AgreementType, terms Terms) *Nego
 	nt.Conditions = append([]string(nil), terms.Conditions...)
 	var notes []string
 	if nt.Amount > free {
-		nt.Amount = math.Floor(free/10) * 10
-		notes = append(notes, fmt.Sprintf("at most %.0f mln zł is available", nt.Amount))
+		if t == AgreementArms {
+			price := nt.Amount / float64(nt.Quantity)
+			nt.Quantity = int(free / price)
+			if nt.Quantity < 1 {
+				return reject(fmt.Sprintf("%s's bankers will not finance more arms for Poland now.", partner.Name))
+			}
+			nt.Amount = price * float64(nt.Quantity)
+			notes = append(notes, fmt.Sprintf("credit only for %d formations", nt.Quantity))
+		} else {
+			nt.Amount = math.Floor(free/10) * 10
+			notes = append(notes, fmt.Sprintf("at most %.0f mln zł is available", nt.Amount))
+		}
 	}
 	if t == AgreementLoan && partner.LoanCondition != "" && nt.Amount > partner.ConditionAbove &&
 		!nt.has(partner.LoanCondition) && !(isPolitical(partner.LoanCondition) && partner.Relations >= 40) {
@@ -275,7 +326,10 @@ func (c *Campaign) RespondToProposal(id string, accept bool) (*Agreement, error)
 			c.logf("diplomacy", "Offer from %s declined.", partner.Name)
 			return nil, nil
 		}
-		if pr.Type != AgreementTrade {
+		if pr.Type == AgreementArms && pr.Terms.DurationMonths == 0 && c.Player().Treasury < pr.Terms.Amount {
+			return nil, &ActionError{"Not enough money in the treasury."}
+		}
+		if pr.Type != AgreementTrade && !(pr.Type == AgreementArms && pr.Terms.DurationMonths == 0) {
 			if free := c.LendingLimit(partner) - c.Exposure(partner.ID); pr.Terms.Amount > free+1 {
 				return nil, &ActionError{fmt.Sprintf("%s can no longer provide this amount.", partner.Name)}
 			}

@@ -1,6 +1,9 @@
 package campaign
 
-import "math"
+import (
+	"fmt"
+	"math"
+)
 
 // AgreementType is the kind of economic agreement.
 type AgreementType string
@@ -9,6 +12,8 @@ const (
 	AgreementLoan       AgreementType = "loan"
 	AgreementTrade      AgreementType = "trade"
 	AgreementConcession AgreementType = "concession"
+	AgreementArms       AgreementType = "arms"    // weapons bought abroad, cash or on credit
+	AgreementLicence    AgreementType = "licence" // production licence (technology)
 )
 
 // Agreement statuses.
@@ -64,9 +69,10 @@ type Terms struct {
 	Amount         float64  `json:"amount"`        // loan principal / concession capital, mln zł
 	InterestRate   float64  `json:"interest_rate"` // annual; for concessions the annual revenue share (of Amount)
 	DurationMonths int      `json:"duration_months"`
-	GraceMonths    int      `json:"grace_months"`     // loans: interest-only months
-	TariffCut      float64  `json:"tariff_cut"`       // trade: 0.1..0.5
-	Sector         string   `json:"sector,omitempty"` // concession
+	GraceMonths    int      `json:"grace_months"`       // loans: interest-only months
+	TariffCut      float64  `json:"tariff_cut"`         // trade: 0.1..0.5
+	Sector         string   `json:"sector,omitempty"`   // concession sector; arms: unit type; licence: technology
+	Quantity       int      `json:"quantity,omitempty"` // arms: number of formations
 	Conditions     []string `json:"conditions"`
 }
 
@@ -156,6 +162,22 @@ func (c *Campaign) sign(partner string, t AgreementType, terms Terms) *Agreement
 			c.logf("economy", "The customs war with Germany is over.")
 		}
 		c.changeRelations(partner, 5, 3)
+	case AgreementArms:
+		a.Name = fmt.Sprintf("%d × %s from %s", terms.Quantity, unitTypeByID[terms.Sector].Name, p.Name)
+		if terms.DurationMonths == 0 {
+			n.Treasury -= terms.Amount
+			a.Status = StatusCompleted
+		} else {
+			a.Outstanding = terms.Amount
+		}
+		c.deliverArms(a)
+		c.changeRelations(partner, 3, 1)
+	case AgreementLicence:
+		a.Name = fmt.Sprintf("Licence: %s (%s)", techByID[terms.Sector].Name, p.Name)
+		n.Treasury -= terms.Amount
+		a.Status = StatusCompleted
+		c.deliverArms(a)
+		c.changeRelations(partner, 2, 1)
 	case AgreementConcession:
 		a.Name = ConcessionSectors[terms.Sector] + " (" + p.Name + ")"
 		n.Treasury += terms.Amount
@@ -225,7 +247,7 @@ func (c *Campaign) processAgreements() {
 		}
 		a.MonthsElapsed++
 		switch a.Type {
-		case AgreementLoan:
+		case AgreementLoan, AgreementArms:
 			paid += c.payLoan(a)
 		case AgreementTrade, AgreementConcession:
 			if a.MonthsElapsed >= a.Terms.DurationMonths {
@@ -316,7 +338,7 @@ func (c *Campaign) CancelAgreement(id string) error {
 		return ErrUnknownAgreement
 	}
 	switch a.Type {
-	case AgreementLoan:
+	case AgreementLoan, AgreementArms:
 		c.logf("diplomacy", "The government suspends payments on the %s.", a.Name)
 		c.defaultOn(a)
 	case AgreementTrade:
@@ -343,7 +365,7 @@ func (c *Campaign) CancelAgreement(id string) error {
 // RepayLoan pays off a loan early from the treasury.
 func (c *Campaign) RepayLoan(id string) error {
 	a := c.findAgreement(id)
-	if a == nil || a.Status != StatusActive || a.Type != AgreementLoan {
+	if a == nil || a.Status != StatusActive || (a.Type != AgreementLoan && a.Type != AgreementArms) {
 		return ErrUnknownAgreement
 	}
 	n := c.Player()

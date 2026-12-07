@@ -102,6 +102,9 @@ func NewCampaign(seed int64) *Campaign {
 	c.addInitialLoan("FRA", "French military loan (1921)", 250, 0.05, 120, 0, []string{CondArmsPurchase})
 	c.addInitialLoan("GBR", "British relief credit", 150, 0.04, 240, 24, nil)
 
+	c.Military = newMilitary()
+	poland.MilitaryStock = c.militaryPower()
+	c.Military.Power = poland.MilitaryStock
 	c.updateRating(poland)
 	c.logf("event", "January 1921. The war with Soviet Russia is over, the Treaty of Riga is being negotiated. "+
 		"The Polish mark is collapsing and the budget is deep in deficit.")
