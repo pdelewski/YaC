@@ -506,3 +506,21 @@ in phase 8.
 Further balancing ideas: tune the Operation East path (the USSR is
 somewhat weak in 1939), give AI powers their own technology, and add
 government-in-exile play after capitulation.
+
+### Walkthrough — a recorded campaign
+
+- `cmd/walkthrough` plays seed 7 with a scripted, careful player
+  (`internal/campaign/record.go`): balanced budget from the start, a US
+  stabilisation loan and the złoty in 1921, coalition demands met, projects
+  kept within 10% of revenue, cheap allied credit, alliances with France,
+  Romania and Latvia, refusing Germany in 1938 and honouring the French
+  alliance in 1940. Poland holds out on two fronts until France falls.
+- At 38 moments it stores a gzipped snapshot of the game and a commentary
+  (`walknarration.go`; numbers are taken from the game, so the text follows
+  the recording). Files: `web/campaign/data/walkthrough/`.
+- API: `GET /api/campaign/walkthrough` (steps), `POST
+  /api/campaign/walkthrough/load {step}` (replaces the game with the
+  snapshot). The UI panel shows the commentary over the game, switches tab,
+  map mode and view, opens a province and highlights the element discussed;
+  event windows stay open so the choice can be seen.
+- The recording is deterministic; re-record after changing the rules.

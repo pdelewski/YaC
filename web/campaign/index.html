@@ -14,6 +14,7 @@
     <div class="actions">
         <button id="btn-end-turn" class="primary" title="Advance one month">End month ▶</button>
         <button id="btn-end-year" title="Advance up to 12 months, stopping at events">▶▶ Year</button>
+        <button id="btn-walk" title="A recorded campaign, step by step, with commentary">Walkthrough</button>
         <button id="btn-report" title="Campaign report and goals">Report</button>
         <button id="btn-help" title="How to play">?</button>
         <button id="btn-save">Save</button>
@@ -115,6 +116,17 @@
     <div class="budget-buttons">
         <button id="tutorial-skip" class="small">Skip</button>
         <button id="tutorial-next" class="small ok">Next ▶</button>
+    </div>
+</div>
+
+<div id="walk" class="walk hidden">
+    <div class="walk-head"><span id="walk-step"></span><button class="small close" id="walk-close" title="Close the walkthrough">✕</button></div>
+    <h3 id="walk-title"></h3>
+    <div id="walk-text" class="walk-text"></div>
+    <div class="walk-buttons">
+        <button id="walk-prev" class="small">◀ Back</button>
+        <button id="walk-next" class="small ok">Next ▶</button>
+        <button id="walk-play" class="small" title="Close the walkthrough and continue this game yourself">Play from here</button>
     </div>
 </div>
 

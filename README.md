@@ -47,10 +47,17 @@ Intermarium bloc.
   occupation, peace terms, capitulation; AI wars (the Second World War,
   Barbarossa) and the post-war world to the 2020s.
 - **Goals, report and tutorial**: 13 scenario goals, a report comparing your
-  Poland with the historical one, and a first-time walkthrough.
+  Poland with the historical one, and a first-time tutorial.
+- **Walkthrough**: one whole campaign (1921–1941) recorded in 38 steps with
+  commentary — the **Walkthrough** button loads each moment of the game,
+  opens the relevant tab and explains what happens and why; **Play from
+  here** hands the game over to you. A step can be linked directly:
+  `/campaign/?walk=12`.
 
 Design and status: [docs/POLAND_1921_PLAN.md](docs/POLAND_1921_PLAN.md).
-Tests: `go test ./internal/campaign`. The map is rebuilt with
+Tests: `go test ./internal/campaign`. After changing the game rules,
+re-record the walkthrough with `go run ./cmd/walkthrough` (add
+`-story story.txt` for the full log of the recorded game). The map is rebuilt with
 `scripts/fetch_mapdata.sh` and `go run ./cmd/mapbuild` from public-domain
 Natural Earth and NOAA ETOPO1 data.
 

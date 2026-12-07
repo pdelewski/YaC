@@ -7,6 +7,7 @@ let budgetDraft = null; // budget being edited, null when in sync with the serve
 let activeTab = 'map';
 let mapView = null;
 let selectedRegion = 0;
+let mapReady = null; // resolves when the world map has loaded
 
 const BUDGET_LINES = [
     ['military', 'Military'],
@@ -1083,6 +1084,55 @@ function startTutorial(force) {
     show();
 }
 
+// ---------- walkthrough ----------
+
+const walk = { steps: null, i: 0 };
+
+// startWalkthrough opens the recorded campaign (at step n, from a ?walk=n link).
+async function startWalkthrough(n) {
+    if (!walk.steps) {
+        try { walk.steps = (await api('/walkthrough')).steps; } catch (e) { toast(e.message); return; }
+    }
+    if (!walk.steps.length) { toast('The walkthrough is empty.'); return; }
+    if (!n && !confirm('The walkthrough replaces the current game with the recorded one. Save first if you want to keep it. Continue?')) return;
+    $('walk').classList.remove('hidden');
+    showWalkStep((n || 1) - 1);
+}
+
+async function showWalkStep(i) {
+    walk.i = Math.max(0, Math.min(walk.steps.length - 1, i));
+    const st = walk.steps[walk.i];
+    let data;
+    try { data = await api('/walkthrough/load', { step: st.n }); } catch (e) { toast(e.message); return; }
+    budgetDraft = null;
+    renderEvent.dismissed = false;
+    selectedRegion = 0;
+    setState(data);
+    showTab(st.tab || 'map');
+    if (st.map_mode) document.querySelector(`.map-toolbar [data-mode="${st.map_mode}"]`)?.click();
+    if (st.view === 'home') $('map-home').click();
+    if (st.view === 'europe') $('map-europe').click();
+    if (st.region) await mapReady;
+    if (st.region && mapView?.m) {
+        const r = mapView.m.regions.findIndex((x) => x.name === st.region);
+        if (r >= 0) { selectedRegion = r; renderProvincePanel(); }
+    }
+    document.querySelectorAll('.tutorial-target').forEach((el) => el.classList.remove('tutorial-target'));
+    if (st.focus) document.querySelector(st.focus)?.classList.add('tutorial-target');
+    $('walk-step').textContent = `Walkthrough · ${walk.i + 1} / ${walk.steps.length} · ${st.date}`;
+    $('walk-title').textContent = st.title;
+    $('walk-text').innerHTML = st.text; // recorded commentary, written by the game's authors
+    $('walk-text').scrollTop = 0;
+    $('walk-prev').disabled = walk.i === 0;
+    $('walk-next').disabled = walk.i === walk.steps.length - 1;
+    $('walk-play').disabled = !!state.game_over;
+}
+
+function closeWalkthrough() {
+    $('walk').classList.add('hidden');
+    document.querySelectorAll('.tutorial-target').forEach((el) => el.classList.remove('tutorial-target'));
+}
+
 // ---------- charts ----------
 
 function drawChart(canvasId, title, series, fmt = (v) => num(v)) {
@@ -1170,7 +1220,7 @@ function initMap() {
             tip.classList.remove('hidden');
         },
     });
-    mapView.load('data/world.json').catch((e) => toast('Map failed to load: ' + e.message));
+    mapReady = mapView.load('data/world.json').catch((e) => toast('Map failed to load: ' + e.message));
     document.querySelectorAll('.map-toolbar [data-mode]').forEach((b) => b.onclick = () => {
         mapView.mode = b.dataset.mode === 'diplomatic' ? 'diplomatic' : b.dataset.mode;
         document.querySelectorAll('.map-toolbar [data-mode]').forEach((x) => x.classList.toggle('active', x === b));
@@ -1224,7 +1274,7 @@ function renderProvincePanel() {
             }).join('');
         }
         const total = (state.projects || []).length;
-        html += `<h3>Invest (${total}/6 projects nationwide)</h3>`;
+        html += `<h3>Invest (${total}/8 projects nationwide)</h3>`;
         for (const t of state.derived.project_types) {
             let why = '';
             if (t.coastal_only && !prov.coastal) why = 'no coast';
@@ -1274,6 +1324,11 @@ function renderProvincePanel() {
 function bindTopbar() {
     $('btn-end-turn').onclick = () => act('/endturn', { months: 1 });
     $('btn-report').onclick = showReport;
+    $('btn-walk').onclick = () => startWalkthrough();
+    $('walk-prev').onclick = () => showWalkStep(walk.i - 1);
+    $('walk-next').onclick = () => showWalkStep(walk.i + 1);
+    $('walk-close').onclick = closeWalkthrough;
+    $('walk-play').onclick = closeWalkthrough;
     $('btn-help').onclick = () => startTutorial(true);
     $('report-close').onclick = () => $('report').classList.add('hidden');
     $('btn-end-year').onclick = () => act('/endturn', { months: 12 });
@@ -1319,7 +1374,9 @@ function bindTopbar() {
         render();
         const tabBtn = document.querySelector(`.tabs [data-tab="${location.hash.slice(1)}"]`);
         if (tabBtn) tabBtn.click();
-        if (location.hash === '#report') showReport();
+        const walkAt = parseInt(new URLSearchParams(location.search).get('walk'), 10);
+        if (walkAt > 0) startWalkthrough(walkAt);
+        else if (location.hash === '#report') showReport();
         else if (state.turn === 0 && !location.hash) startTutorial(false);
     } catch (e) {
         toast('Cannot reach the server: ' + e.message);
