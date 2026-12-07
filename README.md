@@ -112,6 +112,15 @@ campaign, with its events, tutorial and walkthroughs, is unchanged.
   for each neighbouring enemy province: the odds, the chance of taking it
   this week, the expected losses, the organisation afterwards and why
   (terrain, space, supply lines, season, enemy quality and reserve).
+- **Holding the line**: an army on Hold backs up the neighbouring
+  provinces — when one is attacked it joins the defence with half its
+  strength (one battle a week, the most dangerous first) — and counter-
+  attacks at once to retake one just lost when the odds are good. The
+  enemy, for its part, strikes worn-out and cut-off armies even when it is
+  weaker; the Red Army hits harder in its winter. The general staff commits
+  only enough armies to a blow (about 2.2:1) and uses the rest elsewhere.
+  A great power offers peace when it loses its capital or a real part of
+  its land, not after the first defeats.
 - **Battles on the map**: every fight of the month is recorded — where,
   which armies, strength against strength, losses on both sides, the
   breakthrough chance, the result and why (too weak, bad luck, the front

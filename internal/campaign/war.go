@@ -743,6 +743,9 @@ func (c *Campaign) offerPeace(w *War, terms string) {
 		text = fmt.Sprintf("%s offers peace on the present front line: each side keeps what it holds.", e.Name)
 	case "annex":
 		text = fmt.Sprintf("%s is beaten and sues for peace: Poland keeps the land it has taken and gets back what it lost.", e.Name)
+		if !c.polish() && e.MilitaryStock > w.EnemyStart*0.5 {
+			text = fmt.Sprintf("%s is losing and sues for peace: Poland keeps the land it has taken and gets back what it lost.", e.Name)
+		}
 	case "indemnity":
 		text = fmt.Sprintf("%s dictates peace: all occupied land is returned and Poland pays an indemnity of %.0f mln zł.", e.Name, c.indemnity(w))
 	case "reparations":

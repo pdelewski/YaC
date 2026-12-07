@@ -2,6 +2,7 @@ package campaign
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -162,3 +163,33 @@ func TestBattleReport(t *testing.T) {
 	}
 }
 
+// Armies holding next to an attacked province come to its defence, so the
+// enemy can no longer simply strike wherever no army stands.
+func TestArmiesSupportNeighbours(t *testing.T) {
+	c := nationCampaign(t, "POL")
+	if err := c.DeclareWar("SOV"); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range c.Armies {
+		if err := c.OrderArmy(a.ID, OrderHold, 0, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	supported := 0
+	for i := 0; i < 8 && !c.GameOver && len(c.Wars) > 0; i++ {
+		c.PendingEvents = nil
+		if err := c.EndWeek(); err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range c.Battles {
+			for _, n := range b.Armies {
+				if strings.Contains(n, "(from ") {
+					supported++
+				}
+			}
+		}
+	}
+	if supported == 0 {
+		t.Error("no army came to the aid of a neighbouring province")
+	}
+}

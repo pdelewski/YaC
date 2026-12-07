@@ -910,6 +910,9 @@ function renderArmies() {
         <div class="note">Armies left to the <b>general staff</b> (AUTO) are deployed and ordered automatically, attacking when the front's
         directive is Offensive; any order you give takes an army under your command. Formations not in any army form the garrison,
         spread over the country with the borders manned first.</div>
+        <div class="note"><b>Holding</b> armies also back up the neighbouring provinces: when one is attacked they join its defence with half
+        their strength (each to one battle a week, the most dangerous first), and if one falls they counter-attack at once when the odds are good.
+        A central position can cover several provinces; the enemy, meanwhile, strikes worn-out and cut-off armies.</div>
         <div class="note"><b>Organisation</b> falls when an army attacks (more when the attack fails), defends or marches, and recovers
         when it holds in a quiet week (−50% attack at 0%). An army that rested a week before attacking strikes 10% harder. At war, <b>Week ▶</b>
         fights one week at a time so you can change orders between rounds.</div>
@@ -961,7 +964,7 @@ const BATTLE_RESULT = {
 };
 
 function battleTitle(b) {
-    const kind = { attack: 'Our attack on', defence: 'Enemy attack on', landing: 'Landing in', airdrop: 'Airdrop on' }[b.kind] || 'Battle of';
+    const kind = { attack: 'Our attack on', defence: 'Enemy attack on', landing: 'Landing in', airdrop: 'Airdrop on', counterattack: 'Counter-attack at' }[b.kind] || 'Battle of';
     return `${kind} ${b.name}`;
 }
 

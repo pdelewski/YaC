@@ -160,11 +160,11 @@ func (c *Campaign) economyTick() {
 	n.Capital += privateInvestment + rep.Lines.Industry*0.8*(1+mods.Industry) +
 		rep.Lines.Infrastructure*0.5 + militarySpillover - n.Capital*depreciation/12
 
-	infraShare := rep.Lines.Infrastructure * 12 / n.GDP
+	infraShare := rep.Lines.Infrastructure * 12 / math.Max(n.GDP, 1) // a fully occupied country has none
 	n.Infrastructure += (2.0*infraShare*(1+mods.Infrastructure) - 0.01) / 12
 	n.Infrastructure = math.Max(n.Infrastructure, 0.5)
 
-	eduShare := rep.Lines.Education * 12 / n.GDP
+	eduShare := rep.Lines.Education * 12 / math.Max(n.GDP, 1)
 	n.HumanCapital += (0.8*eduShare*(1+mods.Education) - 0.004) / 12
 	n.HumanCapital = math.Max(n.HumanCapital, 0.5)
 

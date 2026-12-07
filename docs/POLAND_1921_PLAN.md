@@ -433,6 +433,20 @@ in phase 8.
   already ordered to the target, the defence through the map's ±20%
   intelligence noise, the chance of a breakthrough this week, the expected
   loss, the organisation afterwards, the factors and advice.
+- Mobile defence (from playtesting: the enemy always struck where no army
+  stood, so armies took part in 1–2 of ~140 defensive battles). Armies on
+  Hold support an attacked neighbour with `supportShare` (0.5) of their
+  defence there, the most dangerous attack first, one battle a week each;
+  armies holding next to a province lost this week counter-attack at once
+  (hasty: ×0.8 against 0.6 × the attacking force) when the odds are 1.3:1.
+  Armies now fight in about 45% of defensive battles; well-placed armies
+  keep Poland in the 1940 war about a year longer than none. Defending costs
+  4 organisation (support 3) against 6 restored in supply. The enemy's
+  attack threshold falls for armies below 60% organisation or cut off;
+  the Soviet army is ×1.25 in its winter (non-Polish games). The general
+  staff commits armies to a target until 2.2:1 (`enough`). Non-Polish
+  games: a great power offers peace for its capital, 35% of its land, or
+  20% with its army at 60%, and not more often than every 16 weeks.
 - Battle report: `Campaign.Battles` (reset when a month's fighting
   begins) records each assault, defence, landing and airdrop of the week
   with its odds, chance, losses, result and a note on why it went so; the

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -283,7 +284,7 @@ func (h *Handler) view() *View {
 	p := c.Player()
 	d := Derived{
 		ForeignDebt:   c.ForeignDebt(),
-		DebtRatio:     c.ForeignDebt() / p.GDP,
+		DebtRatio:     c.ForeignDebt() / math.Max(p.GDP, 1),
 		TradeFactor:   c.tradeFactor(),
 		WorldCycle:    worldCycle(c.Date),
 		Modifiers:     c.techModifiers(),

@@ -22,7 +22,7 @@ const (
 
 // ArmyOrders describes the orders for the UI.
 var ArmyOrders = map[string]string{
-	OrderHold:    "Hold the province: full bonus from terrain and fortifications.",
+	OrderHold:    "Hold the province: full bonus from terrain and fortifications. A holding army also helps a neighbouring province under attack (with half its strength) and counter-attacks at once to retake one just lost, when the odds are good.",
 	OrderDelay:   "Fighting retreat: give ground when pressed, with light losses.",
 	OrderMove:    "Move by rail to another province (two provinces a week in wartime).",
 	OrderAttack:  "Attack a neighbouring enemy-held province and advance into it if successful.",
@@ -57,7 +57,8 @@ type Army struct {
 const (
 	fatigueAttack   = 12 // an assault that breaks through
 	fatigueRepulsed = 18 // more when it fails
-	fatigueDefend   = 8  // holding off an attack
+	fatigueDefend   = 4  // holding off an attack (replacements make up for more)
+	fatigueSupport  = 3  // helping a neighbouring province
 	fatigueMarch    = 3  // on the move
 	recoverSupplied = 20 // a quiet week in supply
 	recoverFighting = 6  // replacements reach a supplied army even in battle
@@ -585,6 +586,88 @@ func (c *Campaign) regionDefence() (map[int]float64, map[int]map[string]float64)
 	return total, contrib
 }
 
+// supportShare: the part of its strength an army holding next to an
+// attacked province brings to its defence.
+const supportShare = 0.5
+
+// lostProvince: a province the enemy took this week, with the force that
+// took it and the armies that fell back from it.
+type lostProvince struct {
+	r     int
+	enemy string
+	att   float64
+	here  []*Army
+}
+
+// counterattacks: armies holding next to a province lost this week strike
+// back at once, while the enemy is still disorganised, when the odds are
+// good.
+func (c *Campaign) counterattacks(rng *rand.Rand, week int, lost []lostProvince, enemies map[string]*War, fought map[*Army]bool, polLossByWar map[string]float64) {
+	for _, f := range lost {
+		w := enemies[f.enemy]
+		if w == nil || c.regionController(f.r) == c.me() {
+			continue
+		}
+		var group []*Army
+		att := 0.0
+		for _, a := range c.Armies {
+			if a.Order != OrderHold || a.Fatigue > 60 || !a.Supplied || containsArmy(f.here, a) ||
+				!containsInt(c.Regions[f.r].Neighbours, a.Location) || c.regionController(a.Location) != c.me() {
+				continue
+			}
+			group = append(group, a)
+			att += c.attackShare(a) * 0.8 // a hasty attack
+		}
+		def := f.att*0.6*c.Regions[f.r].Defence + 1
+		if len(group) == 0 || att < def*1.3 {
+			continue // no army near, or too weak to try
+		}
+		ratio := def / att
+		chance := math.Min(0.9, (1/ratio-1)*0.6)
+		n := 0.8 + 0.4*rng.Float64()
+		polLoss, enemyLoss := def*0.012*1.3*n, att*0.012*n
+		c.enemyLoss(w, enemyLoss)
+		polLossByWar[w.Enemy] += polLoss
+		for _, a := range group {
+			if a.Strength > 0 {
+				c.armyLoss(a, polLoss*(c.attackShare(a)*0.8/att)/a.Strength)
+			}
+			fought[a] = true
+		}
+		b := c.newBattle(week, f.r, f.enemy, "counterattack", true, group)
+		b.Attack, b.Defence, b.OurLoss, b.EnemyLoss, b.Chance = att, def, polLoss, enemyLoss, chance
+		if rng.Float64() < chance {
+			b.Result = "taken"
+			b.Note = fmt.Sprintf("Counter-attacked at once at %s (a %s chance) before the enemy could dig in.", oddsText(att, def), pctText(chance))
+			c.setRegionController(f.r, c.me())
+			if w.forces != nil {
+				w.forces[f.r] = 0
+			}
+			w.MonthFreed = append(w.MonthFreed, c.Regions[f.r].Name)
+			for _, a := range group {
+				a.tire(fatigueAttack)
+				a.Report = "Counter-attacked and retook " + c.Regions[f.r].Name + "."
+			}
+		} else {
+			b.Result = "held"
+			b.Note = fmt.Sprintf("A counter-attack at %s (a %s chance) failed to retake it.", oddsText(att, def), pctText(chance))
+			for _, a := range group {
+				a.tire(fatigueAttack + fatigueRepulsed)
+				a.Report = "Counter-attack on " + c.Regions[f.r].Name + " failed."
+			}
+		}
+	}
+}
+
+func containsArmy(list []*Army, a *Army) bool {
+	for _, x := range list {
+		if x == a {
+			return true
+		}
+	}
+	return false
+}
+
 // enemyReserve: the share of the enemy's committed army held back to meet
 // Polish attacks wherever they come.
 const enemyReserve = 0.2
@@ -833,7 +916,7 @@ func (c *Campaign) staffOffensives(auto []*Army) {
 				att, def := c.attackOdds(group, w, t, depth)
 				ratio := att / def
 				if ratio > need && ratio > bestR {
-					bestT, bestR, bestGroup = t, ratio, group
+					bestT, bestR, bestGroup = t, ratio, enough(c, group, w, t, depth)
 				}
 			}
 		}
@@ -845,6 +928,20 @@ func (c *Campaign) staffOffensives(auto []*Army) {
 			delete(free, a)
 		}
 	}
+}
+
+// enough: the strongest armies of a group until the odds are comfortable;
+// the rest stay free for another blow the same week.
+func enough(c *Campaign, group []*Army, w *War, t int, depth map[int]int) []*Army {
+	sorted := append([]*Army(nil), group...)
+	sort.SliceStable(sorted, func(i, j int) bool { return c.attackShare(sorted[i]) > c.attackShare(sorted[j]) })
+	for n := 1; n < len(sorted); n++ {
+		att, def := c.attackOdds(sorted[:n], w, t, depth)
+		if att/def >= 2.2 {
+			return sorted[:n]
+		}
+	}
+	return sorted
 }
 
 // attackShare: an army's own part of an assault.
@@ -1126,6 +1223,24 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 	// The enemy picks its blows.
 	capital := c.capitalRegion()
 	attacks := map[int]map[string]float64{}
+	// Worn-out or cut-off armies invite a counter-blow even from a weaker
+	// enemy.
+	weak := map[int]float64{}
+	for _, a := range c.Armies {
+		k := 1 - 0.6*math.Max(0, a.Fatigue-40)/100 // only an army really worn out
+		if !a.Supplied {
+			k -= 0.2
+		}
+		if v, ok := weak[a.Location]; !ok || k < v {
+			weak[a.Location] = math.Max(k, 0.4)
+		}
+	}
+	weakness := func(r int) float64 {
+		if v, ok := weak[r]; ok {
+			return v
+		}
+		return 1
+	}
 	for _, w := range c.Wars {
 		edge := c.enemyEdge(w)
 		// An enemy weaker overall stays on the defensive and only strikes
@@ -1136,6 +1251,9 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		}
 		for _, t := range sortedIntKeys(w.forces) {
 			f := w.forces[t] * edge
+			if !c.polish() && w.Enemy == "SOV" && c.Regions[t].Owner == "SOV" && (c.Date.Month == 12 || c.Date.Month <= 2) {
+				f *= 1.25 // the winter counter-offensive: troops made for the cold
+			}
 			best, bestScore := 0, 0.0
 			for _, r := range c.Regions[t].Neighbours {
 				if c.regionController(r) != c.me() {
@@ -1145,11 +1263,11 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 				if r == capital {
 					v += 1
 				}
-				if s := f / math.Max(def[r], 1) * v; s > bestScore {
+				if s := f / math.Max(def[r], 1) * v / weakness(r); s > bestScore {
 					best, bestScore = r, s
 				}
 			}
-			if best > 0 && f/math.Max(def[best], 1) > threshold {
+			if best > 0 && f/math.Max(def[best], 1) > threshold*weakness(best) {
 				if attacks[best] == nil {
 					attacks[best] = map[string]float64{}
 				}
@@ -1249,10 +1367,29 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		enemy string
 		ratio float64
 		here  []*Army
+		att   float64
 	}
 	defBattle := map[int]int{}
 	var falls []fall
-	for _, r := range sortedIntKeys(attacks) {
+	// The most dangerous attacks first: neighbouring armies come to their
+	// aid, each to one battle a week.
+	attackSum := func(r int) float64 {
+		t := 0.0
+		for _, f := range attacks[r] {
+			t += f
+		}
+		return t
+	}
+	order := sortedIntKeys(attacks)
+	sort.SliceStable(order, func(i, j int) bool {
+		return attackSum(order[i])/math.Max(def[order[i]], 1) > attackSum(order[j])/math.Max(def[order[j]], 1)
+	})
+	attacked := map[int]bool{}
+	for _, r := range order {
+		attacked[r] = true
+	}
+	supporting := map[*Army]bool{}
+	for _, r := range order {
 		if c.regionController(r) != c.me() {
 			continue
 		}
@@ -1265,6 +1402,22 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 			}
 		}
 		D := math.Max(def[r], 1)
+		var support []*Army
+		if A/D > 0.9 && contrib[r] != nil {
+			for _, a := range c.Armies {
+				if supporting[a] || a.Order != OrderHold || a.Location == r || attacked[a.Location] ||
+					!containsInt(c.Regions[r].Neighbours, a.Location) || c.regionController(a.Location) != c.me() {
+					continue
+				}
+				s := a.Strength * c.supplyFactor(a) * defenceOrg(a) * supportShare * c.terrainDefence(r)
+				contrib[r][a.ID] = s
+				D += s
+				supporting[a] = true
+				support = append(support, a)
+				a.tire(fatigueSupport)
+				fought[a] = true
+			}
+		}
 		ratio := A / D
 		var here []*Army
 		delay := true
@@ -1306,6 +1459,9 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		}
 		defBattle[r] = len(c.Battles)
 		b := c.newBattle(week, r, main, "defence", false, here)
+		for _, a := range support {
+			b.Armies = append(b.Armies, a.Name+" (from "+c.Regions[a.Location].Name+")")
+		}
 		b.Attack, b.Defence, b.OurLoss, b.EnemyLoss, b.Result = A, D, polLoss, enemyLoss, "repulsed"
 		for _, w := range c.Wars {
 			for _, at := range w.Attacks {
@@ -1326,7 +1482,7 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 				b.Note += " A fighting retreat gives ground easily but saves the army."
 			}
 			if rng.Float64() < p {
-				falls = append(falls, fall{r, main, ratio, here})
+				falls = append(falls, fall{r, main, ratio, here, A})
 				c.battleAt(defBattle[r]).Note = fmt.Sprintf("The enemy broke in at %s, but it could exploit only so many breakthroughs this week; the line was patched.", oddsText(A, D))
 			}
 		} else if len(here) == 0 {
@@ -1343,11 +1499,13 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		// Near parity the front stalls; at 3:1 about one province a week.
 		limits[w.Enemy] = int(math.Max(0, (overall-0.8)/2.2) + rng.Float64())
 	}
+	var fallen []lostProvince
 	for _, f := range falls {
 		if taken[f.enemy] >= limits[f.enemy] {
 			continue
 		}
 		taken[f.enemy]++
+		fallen = append(fallen, lostProvince{f.r, f.enemy, f.att, f.here})
 		if i, ok := defBattle[f.r]; ok {
 			b := c.battleAt(i)
 			b.Result = "lost"
@@ -1363,6 +1521,7 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 			c.retreat(a, supply)
 		}
 	}
+	c.counterattacks(rng, week, fallen, enemies, fought, polLossByWar)
 
 	// Cut-off armies wither; allies bleed the enemy on their own fronts.
 	// Armies out of battle recover.
@@ -1453,6 +1612,39 @@ func (c *Campaign) checkExhaustion(w *War, ratio float64) {
 	}
 	if w.PeaceOffered > 0 && w.Weeks-w.PeaceOffered < 8 {
 		return // a refused offer is not repeated at once
+	}
+	if !c.polish() {
+		// A great power gives up only when a real part of its land is lost
+		// (or its army is broken), and does not keep asking.
+		total := 0.0
+		for i, r := range c.Regions {
+			if i > 0 && r.Owner == w.Enemy {
+				total += r.Value
+			}
+		}
+		if w.PeaceOffered > 0 && w.Weeks-w.PeaceOffered < 16 {
+			return
+		}
+		if total > 0 {
+			held /= total
+		}
+		capital := false
+		if pk := nationPacks[w.Enemy]; pk != nil {
+			r := c.regionByName(pk.Capital)
+			capital = r > 0 && c.regionController(r) == c.me()
+		}
+		terms := ""
+		switch {
+		case e.MilitaryStock < w.EnemyStart*0.3 || held > 0.35 || capital || held > 0.2 && e.MilitaryStock < w.EnemyStart*0.6 || w.Nuked > 0:
+			terms = "annex"
+		case e.MilitaryStock < w.EnemyStart*0.5 || (w.Weeks > 26 && ratio < 0.9):
+			terms = "white"
+		}
+		if terms != "" {
+			w.PeaceOffered = w.Weeks
+			c.offerPeace(w, terms)
+		}
+		return
 	}
 	// A power gives up land only when it is beaten, not merely because a
 	// province has been lost.
