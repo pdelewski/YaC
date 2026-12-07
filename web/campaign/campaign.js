@@ -1166,6 +1166,15 @@ function syncWarMap() {
                 color: a.order === 'attack' ? 'rgba(255,140,0,0.95)' : 'rgba(40,90,170,0.95)', dash: a.order === 'move' ? [8, 5] : null });
         }
     }
+    // Wars between other powers: their attacks this month.
+    for (const w of state.derived.world_wars || []) {
+        for (const [from, to] of w.attacks || []) {
+            if (!regs[from] || !regs[to]) continue;
+            const aSide = w.side_a.includes(regionController(from)) || w.side_a.includes(regs[from].owner);
+            arrows.push({ x1: regs[from].x, y1: regs[from].y, x2: regs[to].x, y2: regs[to].y,
+                color: aSide ? 'rgba(235,140,40,0.8)' : 'rgba(80,150,235,0.8)', width: 3 });
+        }
+    }
     mapView.arrows = arrows;
     // Places hit by an atomic bomb.
     mapView.markers = Object.keys(state.nuked || {}).map((r) => regs[r] && { x: regs[r].x, y: regs[r].y, r: 11, label: '☢', color: '#e0b030' }).filter(Boolean);
@@ -1256,7 +1265,9 @@ function renderWorld() {
             return `<div class="card"><div class="row"><b>${esc(w.name)}</b><span class="muted">since ${esc(w.start)}</span></div>
                 <div class="row"><span>${w.side_a.map(nationName).join(', ')} <span class="muted">(${num(w.strength_a)})</span></span>
                 <span>${w.side_b.map(nationName).join(', ')} <span class="muted">(${num(w.strength_b)})</span></span></div>
-                <div class="progress"><div style="width:${pos}%;background:var(--red)"></div></div></div>`;
+                <div class="progress"><div style="width:${pos}%;background:var(--red)"></div></div>
+                ${w.taken?.length ? `<div class="note">Last month: ${w.taken.slice(0, 6).map(esc).join('; ')}${w.taken.length > 6 ? ` and ${w.taken.length - 6} more` : ''}.</div>` : ''}
+                ${w.front?.length ? `<button class="small" data-war-map="${w.id}">Show the front on the map</button>` : '<div class="note">No land front: fought at sea and in the air.</div>'}</div>`;
         }).join('')}`;
     }
     html += `<h3>Nations</h3><table class="grid"><tr><th>Nation</th><th class="num">GDP</th><th class="num">Growth</th>
@@ -1294,6 +1305,25 @@ function renderWorld() {
     const scroll = tab.scrollTop;
     tab.innerHTML = html;
     tab.scrollTop = scroll;
+    tab.querySelectorAll('[data-war-map]').forEach((b) => b.onclick = () => {
+        const w = state.derived.world_wars.find((x) => x.id === b.dataset.warMap);
+        // Frame the main front: its densest part (Europe before the
+        // colonies), with this month's fighting there.
+        const regs = mapView.m.regions;
+        const ids = [...(w?.front || []), ...(w?.attacks || []).flat()].filter((r) => regs[r]);
+        if (!ids.length) return;
+        const dist = (a, b) => Math.hypot(regs[a].x - regs[b].x, regs[a].y - regs[b].y);
+        const dense = (r) => ids.filter((o) => dist(r, o) < 30).length;
+        const core = ids.reduce((m, r) => dense(r) > dense(m) ? r : m, ids[0]);
+        const near = (r) => dist(r, core) < 45;
+        const pts = ids.filter(near).map(regionXY);
+        const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        showTab('map');
+        const W = mapView.canvas.width / mapView.dpr, H = mapView.canvas.height / mapView.dpr;
+        const zoom = Math.max(1.5, Math.min(16, W / (x1 - x0 + 30), H / (y1 - y0 + 30)));
+        mapView.flyTo((x0 + x1) / 2, (y0 + y1) / 2, zoom);
+    });
     tab.querySelectorAll('[data-mission]').forEach((b) => b.onclick = () => act('/diplomacy/action', { action: 'mission', partner: b.dataset.mission }));
     tab.querySelectorAll('[data-wilno]').forEach((b) => b.onclick = () => confirm('Offer Lithuania autonomy for the Wilno region?') && act('/diplomacy/action', { action: 'wilno_compromise' }));
     tab.querySelectorAll('[data-cancel-treaty]').forEach((b) => b.onclick = () => confirm('Denounce this treaty? The partner will be furious and others will trust Poland less.') &&
@@ -1632,6 +1662,16 @@ function syncMapFx() {
     for (const b of state.sea_battles || []) {
         if (b.kind === 'battle' || b.kind === 'raid') battles.push({ x: b.x, y: b.y, intensity: b.kind === 'battle' ? 1 : 0.4, sea: true });
     }
+    for (const w of state.derived.world_wars || []) {
+        const hit = new Set((w.attacks || []).map(([, to]) => to));
+        const quiet = (w.front || []).filter((r) => !hit.has(r)).slice(0, 3);
+        for (const r of [...hit, ...quiet]) {
+            if (seen.has(r)) continue;
+            seen.add(r);
+            const p = regionXY(r);
+            if (p) battles.push({ ...p, intensity: hit.has(r) ? 0.7 : 0.35 });
+        }
+    }
     const raids = (state.air?.raids || []).map((r, i) => {
         const a = regionXY(r.from), b = regionXY(r.to);
         return a && b ? { x1: a.x, y1: a.y, x2: b.x, y2: b.y, polish: r.polish, phase: i * 1.7 } : null;
@@ -1670,11 +1710,16 @@ function mapNews(prev, cur) {
     const regs = mapView.m.regions;
     const ctl = (s, r) => (s.region_control || {})[r] || regs[r]?.owner;
     const keys = new Set([...Object.keys(prev.region_control || {}), ...Object.keys(cur.region_control || {})]);
+    let aiNews = 0;
     for (const k of keys) {
         const r = +k, a = ctl(prev, r), b = ctl(cur, r);
         if (a === b || !regs[r]) continue;
         if (b === 'POL') items.push({ r, icon: '🚩', text: `${regs[r].owner === 'POL' ? 'Liberated' : 'Taken'}: ${regs[r].name}`, color: '#7fbf6a' });
         else if (a === 'POL') items.push({ r, icon: '🏴', text: `Lost to ${nationName(b)}: ${regs[r].name}`, color: '#e06a5a' });
+        else if (aiNews < 8) {
+            aiNews++;
+            items.push({ r, icon: '⚑', text: `${nationName(b)} ${b === regs[r].owner ? 'retakes' : 'takes'} ${regs[r].name}`, color: '#e0a050' });
+        }
     }
     for (const k of Object.keys(cur.nuked || {})) {
         if (!(prev.nuked || {})[k]) items.push({ r: +k, icon: '☢', text: `Atomic strike: ${regs[k]?.name}`, color: '#ffd54a', kind: 'nuke' });

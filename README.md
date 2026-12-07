@@ -84,7 +84,12 @@ Intermarium bloc.
   fighting retreat, move, attack) or leave to the general staff; enemy
   thrusts and intelligence, encirclement, weekly combat rounds, allies,
   occupation, peace terms, capitulation; AI wars (the Second World War,
-  Barbarossa) and the post-war world to the 2020s.
+  Barbarossa) and the post-war world to the 2020s. The wars between other
+  powers are fought on the map too: each week the side that is winning takes
+  border provinces (orange and blue arrows, battles, the month's news), gives
+  them back when the war turns, and the map is settled at the peace. The
+  Diplomacy tab lists each war with last month's changes and a button that
+  flies to its front.
 - **Goals, report and tutorial**: 13 scenario goals, a report comparing your
   Poland with the historical one, and a first-time tutorial.
 - **Walkthrough**: one whole campaign (1921–1941, 252 monthly turns)

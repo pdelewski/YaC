@@ -622,6 +622,27 @@ government-in-exile play after capitulation.
   along the bottom. Unsupplied armies are hatched. The effects layer keeps
   the counters clear of smoke.
 
+### Wars between the powers on the map (`aifront.go`)
+
+- Who wins an AI war is still decided by `Progress` (strength against
+  strength, in `worldTick`); the front line follows it. Four times a month
+  `aiFrontWeek` lets each side take border provinces of the other until the
+  share of the enemy's land it holds (weighted by value) is 0.85 × its
+  progress: `aiTake` picks the most valuable enemy province next to its own
+  land (up to three a week); when the war turns, `aiGiveBack` returns them.
+  Its own RNG (`Seed + Turn·7919 + 91`), so the rest of the game is unchanged.
+- Polish land and land Poland holds are never part of these fronts.
+- `AIWar.Attacks` (from, to) and `Taken` are the month's changes, logged as
+  one line per war; `AIWarView.Front` lists the provinces on the front.
+- Peace (`endAIWar` → `settleAIWarMap`): the winners get their own land
+  back; the losers' land held by the winners is returned unless the loser
+  is occupied.
+- UI: arrows for the month's attacks (side A orange, side B blue), battles
+  at the provinces fought over, a burst in the month's news for each change
+  of hands (up to 8), and in Diplomacy last month's changes with *Show the
+  front on the map* (frames the densest part of the front, so Europe before
+  the colonies).
+
 ### Walkthrough — a recorded campaign
 
 - Two plans (`walkPlans` in `record.go`): *careful* and *nuclear*. The

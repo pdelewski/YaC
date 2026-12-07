@@ -3,6 +3,7 @@ package campaign
 import (
 	"fmt"
 	"math"
+	"math/rand"
 	"strings"
 )
 
@@ -30,6 +31,9 @@ type AIWar struct {
 	Start    string   `json:"start"`
 	Months   int      `json:"months"`
 	Progress float64  `json:"progress"` // +100: side A wins, −100: side B wins
+	// The map: this month's attacks (from, to) and changes of hands.
+	Attacks [][2]int `json:"attacks,omitempty"`
+	Taken   []string `json:"taken,omitempty"`
 }
 
 // remote powers cannot be occupied by a land campaign in this model.
@@ -219,6 +223,13 @@ func (c *Campaign) worldTick() {
 		// Attrition, spread over members by size.
 		c.attrition(w.SideA, b*0.02, a)
 		c.attrition(w.SideB, a*0.02, b)
+		// The front on the map follows the war, week by week.
+		w.Attacks, w.Taken = nil, nil
+		frng := rand.New(rand.NewSource(c.Seed + int64(c.Turn)*7919 + 91))
+		for week := 0; week < 4; week++ {
+			c.aiFrontWeek(w, frng)
+		}
+		c.aiWarNews(w)
 		if w.Progress >= 100 || w.Progress <= -100 {
 			c.endAIWar(w, w.Progress > 0)
 		}
@@ -243,6 +254,7 @@ func (c *Campaign) endAIWar(w *AIWar, aWins bool) {
 	}
 	leader := winners[0]
 	var fallen, peace []string
+	occupied := map[string]bool{}
 	stillFighting := false
 	for _, id := range losers {
 		if c.controller(id) != id {
@@ -253,8 +265,10 @@ func (c *Campaign) endAIWar(w *AIWar, aWins bool) {
 			continue
 		}
 		fallen = append(fallen, c.Nations[id].Name)
+		occupied[id] = true
 		c.occupy(id, winners)
 	}
+	c.settleAIWarMap(winners, losers, occupied)
 	_ = stillFighting
 	c.removeAIWar(w)
 	msg := fmt.Sprintf("The %s ends: %s prevails", w.Name, c.Nations[leader].Name)
@@ -463,13 +477,14 @@ type AIWarView struct {
 	*AIWar
 	StrengthA float64 `json:"strength_a"`
 	StrengthB float64 `json:"strength_b"`
+	Front     []int   `json:"front"` // provinces on the front line
 }
 
 // WorldWars summarises AI wars.
 func (c *Campaign) WorldWars() []AIWarView {
 	out := []AIWarView{}
 	for _, w := range c.AIWars {
-		out = append(out, AIWarView{w, c.sideStrength(w.SideA), c.sideStrength(w.SideB)})
+		out = append(out, AIWarView{w, c.sideStrength(w.SideA), c.sideStrength(w.SideB), c.aiFront(w)})
 	}
 	return out
 }
