@@ -85,6 +85,11 @@ var events = []Event{
 					p.Treasury -= 150
 					p.Infrastructure += 0.03
 					c.Flags[FlagGdynia] = true
+					for _, pr := range c.Provinces {
+						if pr.Name == "Pomeranian Voivodeship" {
+							pr.Port = true
+						}
+					}
 				}},
 			{Label: "Keep relying on Danzig", Effect: "No cost; dependence on a German-dominated city"},
 		}},

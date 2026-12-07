@@ -4,7 +4,9 @@
 const API = '/api/campaign';
 let state = null;
 let budgetDraft = null; // budget being edited, null when in sync with the server
-let activeTab = 'agreements';
+let activeTab = 'map';
+let mapView = null;
+let selectedRegion = 0;
 
 const BUDGET_LINES = [
     ['military', 'Military'],
@@ -74,6 +76,7 @@ function render() {
     renderWorld();
     if (activeTab === 'charts') renderCharts();
     renderLog();
+    renderProvincePanel();
     renderEvent();
     const blocked = state.pending_events.length > 0;
     $('btn-end-turn').disabled = blocked;
@@ -177,6 +180,7 @@ function renderBudgetReport() {
         ['− tariff cuts', -r.customs_loss],
         ['− concessions abroad', -r.concession_cost],
         ['Spending', -r.spending],
+        ['Province projects', -(r.projects || 0)],
         ['Foreign debt service', -r.debt_service],
         ['Money printed', r.printed],
         ['Balance', r.balance],
@@ -447,6 +451,115 @@ function renderCharts() {
     ]);
 }
 
+// ---------- map ----------
+
+const PARTITIONS = { prussian: 'Prussian', austrian: 'Austrian', russian: 'Russian' };
+
+function initMap() {
+    mapView = new WorldMapView($('map-canvas'), {
+        onSelect: (r) => { selectedRegion = r; renderProvincePanel(); },
+        onHover: (info, e) => {
+            const tip = $('map-tooltip');
+            if (!info || !e) { tip.classList.add('hidden'); return; }
+            const lat = `${Math.abs(info.lat).toFixed(1)}°${info.lat >= 0 ? 'N' : 'S'}`;
+            const lon = `${Math.abs(info.lon).toFixed(1)}°${info.lon >= 0 ? 'E' : 'W'}`;
+            tip.innerHTML = `<b>${esc(info.regionName || 'Sea')}</b>${info.owner?.name ? ` · ${esc(info.owner.name)}` : ''}<br>
+                ${esc(info.terrain)}${info.river ? ', river' : ''} · ${lat} ${lon}`;
+            tip.style.left = `${e.offsetX + 14}px`;
+            tip.style.top = `${e.offsetY + 14}px`;
+            tip.classList.remove('hidden');
+        },
+    });
+    mapView.load('data/world.json').catch((e) => toast('Map failed to load: ' + e.message));
+    document.querySelectorAll('.map-toolbar [data-mode]').forEach((b) => b.onclick = () => {
+        mapView.mode = b.dataset.mode;
+        document.querySelectorAll('.map-toolbar [data-mode]').forEach((x) => x.classList.toggle('active', x === b));
+        mapView.render();
+    });
+    const view = (lon, lat, zoom) => () => { mapView.zoom = zoom; mapView.centerOn(lon, lat); };
+    $('map-home').onclick = view(22.5, 52.0, 14);
+    $('map-europe').onclick = view(15, 50, 4.5);
+    $('map-world').onclick = view(10, 20, 1.4);
+}
+
+function renderProvincePanel() {
+    const panel = $('province-panel');
+    if (!state || !selectedRegion || !mapView?.m) { panel.classList.add('hidden'); return; }
+    const region = mapView.m.regions[selectedRegion];
+    if (!region) { panel.classList.add('hidden'); return; }
+    panel.classList.remove('hidden');
+    const prov = (state.provinces || []).find((p) => p.region === selectedRegion);
+    let html = `<button class="small close" id="pp-close">✕</button><h3>${esc(region.name)}</h3>`;
+    if (prov) {
+        const minorities = Object.entries(prov.minorities || {}).sort((a, b) => b[1] - a[1])
+            .map(([k, v]) => `${k} ${pct(v, 0)}`).join(', ') || '—';
+        const rows = [
+            ['Capital', esc(prov.capital)],
+            ['Population', `${num(prov.population, 2)} mln`],
+            ['Former partition', PARTITIONS[prov.partition] || prov.partition],
+            ['Share of industry', pct(prov.industry)],
+            ['Infrastructure', num(prov.infrastructure, 2)],
+            ['Literacy', pct(prov.literacy, 0)],
+            ['Loyalty to the state', num(prov.loyalty)],
+            ['Fortification', `${prov.fortification} / 5`],
+            ['Port', prov.port ? 'yes' : prov.coastal ? 'coast, no port' : '—'],
+            ['Minorities', esc(minorities)],
+            ['Resources', esc((prov.resources || []).join(', ') || '—')],
+        ];
+        html += `<table class="kv">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
+        const here = (state.projects || []).filter((p) => p.province === selectedRegion);
+        if (here.length) {
+            html += '<h3>Under construction</h3>' + here.map((p) => {
+                const t = state.derived.project_types.find((x) => x.id === p.type);
+                return `<div class="card"><div class="row"><span>${esc(t?.name)}</span>
+                    <button class="small danger" data-cancel-project="${p.id}">Cancel</button></div>
+                    <div class="progress"><div style="width:${(p.progress / p.months) * 100}%"></div></div>
+                    <div class="note">${p.progress}/${p.months} months · ${num(p.cost / p.months, 1)} mln zł/month</div></div>`;
+            }).join('');
+        }
+        const total = (state.projects || []).length;
+        html += `<h3>Invest (${total}/6 projects nationwide)</h3>`;
+        for (const t of state.derived.project_types) {
+            let why = '';
+            if (t.coastal_only && !prov.coastal) why = 'no coast';
+            else if (t.id === 'port' && prov.port) why = 'already built';
+            else if (t.id === 'fort' && prov.fortification >= 5) why = 'max level';
+            else if (here.some((p) => p.type === t.id)) why = 'in progress';
+            else if (total >= 6) why = 'too many projects';
+            html += `<button class="project-btn" data-project="${t.id}" ${why ? 'disabled' : ''} title="${esc(t.description)}">
+                <span>${esc(t.name)}</span><span class="muted">${why || `${num(t.cost)} mln · ${t.months} mo`}</span></button>`;
+        }
+        html += '<div class="note">Project costs are paid monthly on top of the budget; deficits are printed.</div>';
+    } else {
+        const owner = region.owner;
+        const n = state.nations[owner];
+        const ownerName = mapView.m.owners.find((o) => o.id === owner)?.name || owner;
+        html += `<div>${esc(ownerName)}</div>`;
+        if (n && owner !== 'POL') {
+            html += `<table class="kv" style="margin-top:6px">
+                <tr><td>Relations with Poland</td><td class="${n.relations >= 0 ? 'pos' : 'neg'}">${num(n.relations)}</td></tr>
+                <tr><td>GDP</td><td>${num(n.gdp)} mln zł</td></tr>
+                <tr><td>Military strength</td><td>${num(n.military_stock)}</td></tr></table>
+                <div class="note">${esc(n.agenda)}</div>
+                <button id="pp-negotiate" class="primary" style="margin-top:8px">Negotiate with ${esc(n.name)}</button>`;
+        } else if (owner !== 'POL') {
+            html += '<div class="note">Not an active power in this phase of the game.</div>';
+        }
+    }
+    panel.innerHTML = html;
+    $('pp-close').onclick = () => mapView.selectRegion(0);
+    panel.querySelectorAll('[data-project]').forEach((b) =>
+        b.onclick = () => act('/project', { region: selectedRegion, type: b.dataset.project }));
+    panel.querySelectorAll('[data-cancel-project]').forEach((b) =>
+        b.onclick = () => confirm('Cancel? Money already spent is lost.') && act('/project/cancel', { id: b.dataset.cancelProject }));
+    const neg = $('pp-negotiate');
+    if (neg) neg.onclick = () => {
+        document.querySelector('.tabs [data-tab=agreements]').click();
+        $('p-partner').value = region.owner;
+        $('p-partner').onchange();
+    };
+}
+
 // ---------- actions & init ----------
 
 function bindTopbar() {
@@ -477,6 +590,7 @@ function bindTopbar() {
         document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
         document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== 'tab-' + activeTab));
         if (activeTab === 'charts') renderCharts();
+        if (activeTab === 'map' && mapView) mapView.resize();
     });
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && e.target === document.body && !state?.pending_events.length) act('/endturn', { months: 1 });
@@ -485,6 +599,7 @@ function bindTopbar() {
 
 (async function init() {
     bindTopbar();
+    initMap();
     try {
         state = await api('');
         buildProposeForm();

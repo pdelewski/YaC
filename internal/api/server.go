@@ -73,7 +73,7 @@ func (s *Server) SetupRoutes() http.Handler {
 	mux.HandleFunc("/api/game/saves", s.handleListSaves)
 
 	// Poland 1921 campaign (separate game mode, served at /campaign/)
-	campaign.NewHandler(s.savesPath).Register(mux)
+	campaign.NewHandler(s.savesPath, filepath.Join(s.staticPath, "campaign", "data", "world.json")).Register(mux)
 
 	// WebSocket
 	mux.HandleFunc("/ws", s.handleWebSocket)

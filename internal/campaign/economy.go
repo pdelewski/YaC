@@ -95,13 +95,14 @@ func (c *Campaign) economyTick() {
 
 	// --- Spending ---------------------------------------------------------
 	spending := math.Max(0, rep.Revenue) * b.SpendingRatio
-	n.Treasury += rep.Revenue - spending
+	rep.Projects = c.projectSpending()
+	n.Treasury += rep.Revenue - spending - rep.Projects
 	if n.Treasury < 0 {
 		rep.Printed = -n.Treasury // deficit financed by the central bank
 		n.Treasury = 0
 	}
 	rep.Spending = spending
-	rep.Balance = rep.Revenue - spending - rep.DebtService
+	rep.Balance = rep.Revenue - spending - rep.Projects - rep.DebtService
 	s := b.Shares
 	rep.Lines = BudgetShares{
 		Military: spending * s.Military, Industry: spending * s.Industry,
@@ -176,6 +177,7 @@ func (c *Campaign) economyTick() {
 		mods.Stability
 	n.Stability = clamp(n.Stability+0.1*(stTarget-n.Stability), 0, 100)
 
+	c.advanceProjects()
 	c.updateRating(n)
 }
 

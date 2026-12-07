@@ -36,12 +36,25 @@
 
     <section id="center" class="panel">
         <nav class="tabs">
-            <button data-tab="agreements" class="active">Agreements</button>
+            <button data-tab="map" class="active">Map</button>
+            <button data-tab="agreements">Agreements</button>
             <button data-tab="research">Research</button>
             <button data-tab="world">World</button>
             <button data-tab="charts">Charts</button>
         </nav>
-        <div id="tab-agreements" class="tab">
+        <div id="tab-map" class="tab">
+            <canvas id="map-canvas"></canvas>
+            <div class="map-toolbar">
+                <button data-mode="political" class="active">Political</button>
+                <button data-mode="terrain">Terrain</button>
+                <button id="map-home">Poland</button>
+                <button id="map-europe">Europe</button>
+                <button id="map-world">World</button>
+            </div>
+            <div id="map-tooltip" class="map-tooltip hidden"></div>
+            <div id="province-panel" class="province-panel hidden"></div>
+        </div>
+        <div id="tab-agreements" class="tab hidden">
             <h3>Offers waiting for an answer</h3>
             <div id="offers"></div>
             <h3>Negotiate</h3>
@@ -78,6 +91,8 @@
 
 <div id="toast" class="toast hidden"></div>
 
+<script src="../js/tiles.js"></script>
+<script src="map.js"></script>
 <script src="campaign.js"></script>
 </body>
 </html>

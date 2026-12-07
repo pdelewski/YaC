@@ -1,8 +1,10 @@
 package campaign
 
 import (
+	"civilization/internal/worldmap"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,11 +20,25 @@ type Handler struct {
 	mu        sync.Mutex
 	c         *Campaign
 	savesPath string
+	world     *worldmap.Map
 }
 
-// NewHandler creates a handler storing saves in savesPath.
-func NewHandler(savesPath string) *Handler {
-	return &Handler{savesPath: savesPath}
+// NewHandler creates a handler storing saves in savesPath. The world map is
+// loaded from mapPath; without it the campaign runs without provinces.
+func NewHandler(savesPath, mapPath string) *Handler {
+	h := &Handler{savesPath: savesPath}
+	if m, err := worldmap.Load(mapPath); err != nil {
+		log.Printf("campaign: world map not loaded (%v); provinces disabled", err)
+	} else {
+		h.world = m
+	}
+	return h
+}
+
+func (h *Handler) newCampaign(seed int64) *Campaign {
+	c := NewCampaign(seed)
+	c.initProvinces(h.world)
+	return c
 }
 
 // Register mounts the API routes on mux.
@@ -39,6 +55,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		"/api/campaign/reform":           h.reform,
 		"/api/campaign/event":            h.event,
 		"/api/campaign/endturn":          h.endTurn,
+		"/api/campaign/project":          h.project,
+		"/api/campaign/project/cancel":   h.cancelProject,
 		"/api/campaign/save":             h.save,
 		"/api/campaign/saves":            h.listSaves,
 		"/api/campaign/load":             h.load,
@@ -52,7 +70,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 			}
 			h.mu.Lock()
 			if h.c == nil {
-				h.c = NewCampaign(time.Now().UnixNano())
+				h.c = h.newCampaign(time.Now().UnixNano())
 			}
 			out, err := fn(r)
 			h.mu.Unlock()
@@ -130,6 +148,8 @@ type Derived struct {
 	CanReform     bool                     `json:"can_reform"`
 	ReformReason  string                   `json:"reform_reason"`
 	AdviserActive bool                     `json:"adviser_active"`
+	ProjectTypes  []ProjectType            `json:"project_types"`
+	ProjectCost   float64                  `json:"project_cost"`
 }
 
 // View is the full API response: campaign state plus derived values.
@@ -150,6 +170,8 @@ func (h *Handler) view() *View {
 		Conditions:    Conditions,
 		Sectors:       ConcessionSectors,
 		AdviserActive: c.hasActiveCondition(CondAdviser),
+		ProjectTypes:  ProjectTypes,
+		ProjectCost:   c.projectSpending(),
 	}
 	d.CanReform, d.ReformReason = c.CanReformCurrency()
 	for i := range Techs {
@@ -191,7 +213,7 @@ func (h *Handler) newGame(r *http.Request) (interface{}, error) {
 	if req.Seed == 0 {
 		req.Seed = time.Now().UnixNano()
 	}
-	h.c = NewCampaign(req.Seed)
+	h.c = h.newCampaign(req.Seed)
 	return h.view(), nil
 }
 
@@ -265,6 +287,24 @@ func (h *Handler) reform(r *http.Request) (interface{}, error) {
 		return nil, err
 	}
 	return h.view(), nil
+}
+
+func (h *Handler) project(r *http.Request) (interface{}, error) {
+	var req struct {
+		Region int    `json:"region"`
+		Type   string `json:"type"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.StartProject(req.Region, req.Type); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) cancelProject(r *http.Request) (interface{}, error) {
+	return h.idAction(r, h.c.CancelProject)
 }
 
 func (h *Handler) event(r *http.Request) (interface{}, error) {

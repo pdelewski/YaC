@@ -170,3 +170,20 @@ table.grid td.num, table.grid th.num { text-align: right; }
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #5a1d1d; border: 1px solid var(--red); padding: 8px 16px; border-radius: 4px; z-index: 20; max-width: 70%; }
 
 canvas { width: 100%; background: #15110d; border: 1px solid var(--line); border-radius: 4px; margin-bottom: 8px; }
+
+/* Map */
+#center { display: flex; flex-direction: column; }
+#center .tab { flex: 1; min-height: 0; overflow-y: auto; }
+#tab-map { position: relative; overflow: hidden !important; margin: 0 -12px -10px; }
+#map-canvas { position: absolute; inset: 0; border: none; border-radius: 0; margin: 0; cursor: grab; background: #2a4a78; }
+#map-canvas:active { cursor: grabbing; }
+.map-toolbar { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; }
+.map-toolbar button { background: rgba(43,36,27,0.9); font-size: 12px; }
+.map-toolbar button.active { border-color: var(--accent); color: var(--accent); }
+.map-tooltip { position: absolute; pointer-events: none; background: rgba(27,23,18,0.92); border: 1px solid var(--line);
+    padding: 4px 8px; font-size: 12px; border-radius: 3px; white-space: nowrap; }
+.province-panel { position: absolute; top: 8px; right: 8px; width: 300px; max-height: calc(100% - 16px); overflow-y: auto;
+    background: rgba(43,36,27,0.95); border: 1px solid var(--accent); border-radius: 4px; padding: 10px 12px; }
+.province-panel h3 { margin-top: 0; }
+.province-panel .close { float: right; padding: 0 6px; }
+.project-btn { display: flex; justify-content: space-between; width: 100%; margin: 3px 0; text-align: left; font-size: 12px; }

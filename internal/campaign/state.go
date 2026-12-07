@@ -91,6 +91,9 @@ type Campaign struct {
 
 	Tech TechState `json:"tech"`
 
+	Provinces []*Province `json:"provinces"`
+	Projects  []*Project  `json:"projects"`
+
 	FiredEvents   map[string]bool `json:"fired_events"`
 	PendingEvents []PendingEvent  `json:"pending_events"`
 	Flags         map[string]bool `json:"flags"`
