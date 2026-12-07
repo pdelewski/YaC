@@ -59,9 +59,14 @@ type War struct {
 	forces       map[int]float64 // enemy forces by region this week
 	// A war without a land front (free history): fought at sea, in the air
 	// and with money; Pressure > 0 when Poland is winning it.
-	Distant  bool    `json:"distant,omitempty"`
-	Pressure float64 `json:"pressure,omitempty"`
-	Months   int     `json:"months,omitempty"`
+	Distant bool `json:"distant,omitempty"`
+	// The air war this month: −1 (the enemy rules the sky) .. +1 (Poland
+	// does), the Polish bombers' support (0..1) and a summary.
+	Sky        float64 `json:"sky,omitempty"`
+	AirSupport float64 `json:"air_support,omitempty"`
+	AirReport  string  `json:"air_report,omitempty"`
+	Pressure   float64 `json:"pressure,omitempty"`
+	Months     int     `json:"months,omitempty"`
 }
 
 // warPower is the army in the field once reservists are mobilised.

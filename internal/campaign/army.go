@@ -445,10 +445,11 @@ func (c *Campaign) supplyFactor(a *Army) float64 {
 }
 
 func (c *Campaign) enemyEdge(w *War) float64 {
+	e := c.airEdge(w)
 	if w.Enemy == "GER" && c.Flags[FlagNazi] {
-		return 1.15 // mechanised doctrine
+		e *= 1.15 // mechanised doctrine
 	}
-	return 1
+	return e
 }
 
 func (c *Campaign) terrainDefence(r int) float64 {

@@ -8,7 +8,7 @@ class MapFx {
         this.view = view;
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
-        this.scene = { battles: [], sites: [], factories: [], nuked: [], capital: null };
+        this.scene = { battles: [], sites: [], factories: [], nuked: [], capital: null, raids: [], dogfights: [] };
         this.bursts = []; // transient: {x, y, kind, label, color, t0, life}
         this.particles = [];
         this.last = 0;
@@ -58,6 +58,8 @@ class MapFx {
         for (const n of s.nuked) this.drawNuked(ctx, n, sec, onScreen);
         this.drawMarches(ctx, sec);
         for (const b of s.battles) this.drawBattle(ctx, b, sec, dt, onScreen, z);
+        for (const d of s.dogfights || []) this.drawDogfight(ctx, d, sec, onScreen, z);
+        for (const r of s.raids || []) this.drawRaid(ctx, r, sec, onScreen);
         this.drawParticles(ctx, dt);
         // Smoke and fire never cover an army counter.
         for (const h of [...(v.armyHits || []), ...(v.fleetHits || [])]) ctx.clearRect(h.x - 3, h.y - 13, h.w + 13, h.h + 16);
@@ -184,6 +186,68 @@ class MapFx {
                 ctx.closePath();
                 ctx.fill();
                 ctx.restore();
+            }
+        }
+    }
+
+    // A bombing raid: bombers fly from their base to the target, where
+    // bombs flash; Polish bombers are white-and-red, the enemy's dark.
+    drawRaid(ctx, r, sec, onScreen) {
+        const [x1, y1] = this.view.toScreen(r.x1, r.y1);
+        const [x2, y2] = this.view.toScreen(r.x2, r.y2);
+        if (!onScreen(x2, y2, 80) && !onScreen(x1, y1, 80)) return;
+        const ang = Math.atan2(y2 - y1, x2 - x1);
+        const color = r.polish ? '#f4f4f4' : '#2a1a1a';
+        ctx.save();
+        ctx.setLineDash([2, 6]);
+        ctx.strokeStyle = r.polish ? 'rgba(255,255,255,0.25)' : 'rgba(40,10,10,0.3)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.restore();
+        const period = 5;
+        for (let k = 0; k < 3; k++) {
+            const f = ((sec + k * 0.35 + (r.phase || 0)) % period) / period;
+            if (f > 0.85) continue;
+            const t = f / 0.85;
+            const px = x1 + (x2 - x1) * t + Math.cos(ang + Math.PI / 2) * (k - 1) * 9;
+            const py = y1 + (y2 - y1) * t + Math.sin(ang + Math.PI / 2) * (k - 1) * 9;
+            planeTop(ctx, px, py, ang, 0.8, color, r.polish ? '#c8102e' : '#000');
+        }
+        // Bombs falling on the target.
+        const f = ((sec + (r.phase || 0)) % period) / period;
+        if (f > 0.72 && onScreen(x2, y2)) {
+            const a = (f - 0.72) / 0.28;
+            for (let k = 0; k < 4; k++) {
+                const ox = Math.sin(k * 2.3 + r.phase) * 10, oy = Math.cos(k * 1.7 + r.phase) * 7;
+                const rr = 3 + a * 10;
+                const g = ctx.createRadialGradient(x2 + ox, y2 + oy, 0, x2 + ox, y2 + oy, rr);
+                g.addColorStop(0, `rgba(255,240,180,${0.9 * (1 - a)})`);
+                g.addColorStop(0.5, `rgba(255,120,30,${0.7 * (1 - a)})`);
+                g.addColorStop(1, 'rgba(80,30,10,0)');
+                ctx.fillStyle = g;
+                ctx.beginPath(); ctx.arc(x2 + ox, y2 + oy, rr, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+    }
+
+    // A dogfight over a front: fighters circling, tracer bursts.
+    drawDogfight(ctx, d, sec, onScreen, z) {
+        const [sx, sy] = this.view.toScreen(d.x, d.y);
+        if (!onScreen(sx, sy, 60)) return;
+        const cx = sx + 14, cy = sy - 34;
+        const R = 16 * Math.min(1.3, Math.max(0.7, z / 14));
+        for (let k = 0; k < 2; k++) {
+            const a = sec * 1.6 + k * Math.PI;
+            const px = cx + Math.cos(a) * R, py = cy + Math.sin(a) * R * 0.55;
+            planeTop(ctx, px, py, a + Math.PI / 2, 0.55, k === 0 ? '#f4f4f4' : '#3a2a2a', k === 0 ? '#c8102e' : '#000');
+            if (Math.sin(sec * 9 + k * 2) > 0.6) {
+                const b = a + Math.PI / 2;
+                ctx.strokeStyle = 'rgba(255,230,120,0.85)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(px + Math.cos(b) * 5, py + Math.sin(b) * 5);
+                ctx.lineTo(px + Math.cos(b) * 13, py + Math.sin(b) * 13);
+                ctx.stroke();
             }
         }
     }
@@ -339,4 +403,20 @@ function hexA(hex, a) {
     const h = hex.replace('#', '');
     const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, a)})`;
+}
+
+// planeTop: an aeroplane seen from above, nose along ang.
+function planeTop(ctx, x, y, ang, s, color, mark) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang + Math.PI / 2);
+    ctx.scale(s, s);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.ellipse(0, 0, 2.4, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-11, -1); ctx.lineTo(11, -1); ctx.lineTo(11, 2); ctx.lineTo(-11, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-4.5, 7); ctx.lineTo(4.5, 7); ctx.lineTo(4.5, 9); ctx.lineTo(-4.5, 9); ctx.closePath(); ctx.fill();
+    if (mark) { ctx.fillStyle = mark; ctx.fillRect(-9, -0.5, 3, 2); ctx.fillRect(6, -0.5, 3, 2); }
+    ctx.restore();
 }

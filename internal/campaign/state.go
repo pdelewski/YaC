@@ -116,6 +116,7 @@ type Campaign struct {
 
 	// The navy: Polish fleets, enemy navies, who holds each sea zone this
 	// month, and this month's battles and landings (for the map).
+	Air        AirState           `json:"air"`
 	Fleets     []*Fleet           `json:"fleets,omitempty"`
 	Navies     map[string]float64 `json:"navies,omitempty"`
 	SeaControl map[string]string  `json:"sea_control,omitempty"`
@@ -175,6 +176,7 @@ func (c *Campaign) EndTurn() error {
 
 	c.expireProposals()
 	c.processAgreements() // payments, maturities, defaults
+	c.airMonth()          // the sky over the fronts, bombing raids
 	c.navalMonth()        // fleets sail and fight; sea control
 	c.warTick()           // four weekly combat rounds
 	if c.GameOver {

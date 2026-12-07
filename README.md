@@ -68,6 +68,12 @@ Intermarium bloc.
   any enemy coast off which a Polish fleet holds the sea — even Sweden,
   Britain or America — and airborne brigades (with Aviation) **drop** on
   enemy provinces up to four beyond the front.
+- **Air force**: missions instead of counters. Fighters fight for the sky
+  over the fronts (control of the sky makes the enemy weaker or stronger on
+  the ground) or defend Polish cities with the anti-aircraft regiments;
+  bombers support the army, landings and airdrops, bomb the enemy's
+  industry or strike enemy fleets. Enemy bombers raid Polish factories.
+  Raids and dogfights are shown on the map.
 - **War**: field armies you compose, place and command on the map (hold,
   fighting retreat, move, attack) or leave to the general staff; enemy
   thrusts and intelligence, encirclement, weekly combat rounds, allies,

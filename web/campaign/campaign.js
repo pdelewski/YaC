@@ -401,6 +401,7 @@ function renderMilitary() {
             ${n >= 1 ? `<button class="small danger" data-disband="${u.id}">−1</button>` : ''}</td></tr>`;
     }
     html += '</table>';
+    html += renderAir();
     html += renderNavy();
 
     const ind = state.industry || {};
@@ -438,6 +439,8 @@ function renderMilitary() {
         act('/military/disband', { unit: b.dataset.disband, count: 1 }));
     tab.querySelectorAll('[data-dequeue]').forEach((b) => b.onclick = () => act('/military/dequeue', { index: parseInt(b.dataset.dequeue, 10) }));
     bindNavy(tab);
+    const am = $('air-apply');
+    if (am) am.onclick = () => act('/air/missions', { fighters: $('air-fighters').value, bombers: $('air-bombers').value, target: $('air-target').value });
     tab.querySelectorAll('[data-arms]').forEach((b) => b.onclick = async () => {
         const qty = parseInt(prompt(`How many? (${b.dataset.price} mln zł each)`, '2'), 10);
         if (!qty) return;
@@ -636,6 +639,42 @@ const FLEET_ORDER_NAMES = { hold: 'Hold the zone', move: 'Sail', raid: 'Raid shi
 let selectedArmy = null;
 let selectedFleet = null;
 let openFleet = null;
+
+// ---------- the air force ----------
+
+const AIR_NAMES = { front: 'Air superiority over the front', defend: 'Defend the cities', support: 'Support the army',
+    strategic: 'Strategic bombing', naval: 'Strike enemy fleets', reserve: 'Reserve' };
+
+function skyBar(sky) {
+    const p = Math.round((sky + 1) * 50);
+    return `<span class="sky-bar" title="Control of the sky: ${Math.round(sky * 100)}"><span style="width:${p}%"></span></span>`;
+}
+
+function renderAir() {
+    const av = state.derived.air;
+    if (!av) return '';
+    const air = state.air || {};
+    const enemies = state.wars.map((w) => w.enemy);
+    let html = `<h3>✈ Air Force</h3><div class="note">Fighters ${num(av.fighters)} · bombers ${num(av.bombers)} · anti-aircraft ${num(av.aa)} (strength).
+        Aircraft fly from the armies and the garrison alike; their missions decide what they do in a war. Build fighters, bombers and
+        anti-aircraft regiments above.</div>
+        <div class="form-grid">
+          <label>Fighters<select id="air-fighters">${['front', 'defend'].map((k) => `<option value="${k}" ${(air.fighters || 'front') === k ? 'selected' : ''}>${AIR_NAMES[k]}</option>`).join('')}</select></label>
+          <label>Bombers<select id="air-bombers">${['support', 'strategic', 'naval', 'reserve'].map((k) => `<option value="${k}" ${(air.bombers || 'support') === k ? 'selected' : ''}>${AIR_NAMES[k]}</option>`).join('')}</select></label>
+          <label>Bombing target<select id="air-target"><option value="">every enemy</option>${enemies.map((id) =>
+              `<option value="${id}" ${air.target === id ? 'selected' : ''}>${esc(nationName(id))}</option>`).join('')}</select></label>
+          <div><button id="air-apply">Apply</button></div>
+          <div class="note">${esc(av.missions[air.fighters || 'front'])} ${esc(av.missions[air.bombers || 'support'])}</div>
+        </div>`;
+    const fronts = (state.derived.fronts || []).filter((f) => f.air_report);
+    if (fronts.length) {
+        html += `<table class="grid" style="margin-top:6px"><tr><th>War</th><th>Sky</th><th>Last month</th></tr>${fronts.map((f) =>
+            `<tr><td>${esc(f.name)}</td><td>${skyBar(f.sky || 0)}</td><td class="note">${esc(f.air_report)}</td></tr>`).join('')}</table>`;
+    } else if (state.wars.length) {
+        html += '<div class="muted">No enemy within reach of Polish aircraft.</div>';
+    }
+    return html;
+}
 
 // ---------- the navy ----------
 
@@ -963,6 +1002,7 @@ function renderWar() {
             ${f.weeks === 0 && !f.pol_front ? '<div class="muted">The fighting begins with the next month.</div>' : `<div>Our forces <b>${num(f.pol_front)}</b> vs enemy <b>${num(f.enemy_front)}</b>
              (<span class="${ratio > 1.05 ? 'neg' : 'pos'}">${ratio >= 1.05 ? `enemy ${num(ratio, 1)}× stronger` : ratio <= 0.95 ? `we are ${num(1 / Math.max(ratio, 0.01), 1)}× stronger` : 'even'}</span>)
              · losses: ours ${num(f.pol_loss)}, theirs ${num(f.enemy_loss)}</div>`}
+            ${f.air_report ? `<div>In the air ${skyBar(f.sky || 0)} ${esc(f.air_report)}</div>` : ''}
             ${f.occupied.length ? `<div class="neg">Occupied by the enemy: ${f.occupied.map(esc).join(', ')}</div>` : ''}
             ${f.taken.length ? `<div class="pos">Taken by Poland: ${f.taken.map(esc).join(', ')}</div>` : ''}
             ${f.enemy_forces && f.enemy_forces.length ? `<div class="note">Intelligence (±20%): ${f.enemy_forces.slice().sort((a, b) => b.strength - a.strength)
@@ -1546,6 +1586,17 @@ function syncMapFx() {
     for (const b of state.sea_battles || []) {
         if (b.kind === 'battle' || b.kind === 'raid') battles.push({ x: b.x, y: b.y, intensity: b.kind === 'battle' ? 1 : 0.4, sea: true });
     }
+    const raids = (state.air?.raids || []).map((r, i) => {
+        const a = regionXY(r.from), b = regionXY(r.to);
+        return a && b ? { x1: a.x, y1: a.y, x2: b.x, y2: b.y, polish: r.polish, phase: i * 1.7 } : null;
+    }).filter(Boolean);
+    const dogfights = [];
+    for (const f of state.derived.fronts || []) {
+        if (f.distant || !f.air_report) continue;
+        const t = (f.thrusts || [])[0] ?? (f.attacks || [])[0]?.[1];
+        const p = t !== undefined ? regionXY(t) : null;
+        if (p) dogfights.push(p);
+    }
     const perProvince = {};
     const sites = (state.projects || []).map((pr) => {
         const p = regionXY(pr.province);
@@ -1562,7 +1613,7 @@ function syncMapFx() {
         return p && { ...p, n: list.length, working, label: list.map(([t, n]) => `${PLANT_ICONS[t]?.[0] || t}${n > 1 ? ' ' + n : ''}`).join(' · ') };
     }).filter(Boolean);
     const nuked = Object.keys(state.nuked || {}).map((r) => regionXY(+r)).filter(Boolean);
-    mapFx.setScene({ battles, sites, factories, nuked, capital: polishCapital() });
+    mapFx.setScene({ battles, sites, factories, nuked, capital: polishCapital(), raids, dogfights });
 }
 
 // mapNews shows the month's events where they happened, and lists them so
@@ -1605,6 +1656,10 @@ function mapNews(prev, cur) {
         const what = { battle: `Naval battle in the ${b.name}${b.won ? ' — won' : ' — lost'}`, raid: `Raiders in the ${b.name}`,
             landing: `Landing in ${b.name}${b.won ? ' — ashore' : ' — thrown back'}`, airdrop: `Airdrop on ${b.name}${b.won ? ' — taken' : ' — failed'}` }[b.kind];
         items.push({ x: b.x, y: b.y, icon, text: what, color: b.won ? '#7fc4ff' : '#e06a5a' });
+    }
+    for (const r of cur.air?.raids || []) {
+        items.push({ r: r.to, icon: r.polish ? '✈' : '💣', text: r.polish ? `Polish bombers over ${regs[r.to]?.name}` : `Air raid on ${regs[r.to]?.name}`,
+            color: r.polish ? '#9fc4ff' : '#e06a5a', kind: 'news' });
     }
     const cap = polishCapital();
     const units = [];

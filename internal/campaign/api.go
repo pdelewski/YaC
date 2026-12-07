@@ -72,6 +72,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		"/api/campaign/war/declare":       h.warDeclare,
 		"/api/campaign/war/join":          h.warJoin,
 		"/api/campaign/fleet/create":      h.fleetCreate,
+		"/api/campaign/air/missions":      h.airMissions,
 		"/api/campaign/fleet/assign":      h.fleetAssign,
 		"/api/campaign/fleet/order":       h.fleetOrder,
 		"/api/campaign/fleet/disband":     h.fleetDisband,
@@ -202,6 +203,7 @@ type Derived struct {
 	WorldWars     []AIWarView                           `json:"world_wars"`
 	Goals         []GoalStatus                          `json:"goals"`
 	Navy          NavyView                              `json:"navy"`
+	Air           AirView                               `json:"air"`
 }
 
 // WillingnessView is an AI power's attitude to a treaty proposal.
@@ -274,6 +276,7 @@ func (h *Handler) view() *View {
 		WorldWars:     c.WorldWars(),
 		Goals:         c.GoalStatuses(),
 		Navy:          c.navyView(),
+		Air:           c.airView(),
 	}
 	if c.Wars == nil {
 		c.Wars = []*War{}
@@ -672,6 +675,21 @@ func (h *Handler) warDeclare(r *http.Request) (interface{}, error) {
 		return nil, err
 	}
 	if err := h.c.DeclareWar(req.Partner); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) airMissions(r *http.Request) (interface{}, error) {
+	var req struct {
+		Fighters string `json:"fighters"`
+		Bombers  string `json:"bombers"`
+		Target   string `json:"target"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.SetAirMissions(req.Fighters, req.Bombers, req.Target); err != nil {
 		return nil, err
 	}
 	return h.view(), nil

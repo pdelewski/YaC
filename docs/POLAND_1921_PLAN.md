@@ -578,6 +578,28 @@ government-in-exile play after capitulation.
   coast (bombard); an army in a port or of airborne troops lands or drops
   on a click. Battles, raids, landings and airdrops join the month's news.
 
+### Air force (`air.go`)
+
+- No counters: `Air.Fighters` (front | defend) and `Air.Bombers` (support |
+  strategic | naval | reserve, optional target nation), set in the
+  Military tab (`POST /api/campaign/air/missions`).
+- `airMonth` (before the fleets and the land war), for every enemy within
+  eight provinces of Polish land: enemy air force = `airShare` of its army
+  (5% before 1930, 8% to 1939, 12% after; ×1.4 Nazi Germany, Britain, USA;
+  ×0.7 minor powers), 60% fighters. Polish fighters over the front (a third
+  when defending) plus allies' against the enemy's fighters give
+  `War.Sky` in −1..1 (log base 3 of the ratio); both lose aircraft.
+- `enemyEdge` × `airEdge` = 1 − 0.12·sky − 0.1·support: the sky and bomber
+  support tip every land battle. Support also strengthens landings and
+  airdrops; under an enemy sky airdrops lose 30%.
+- Strategic bombing: up to 2% of enemy GDP a month, arms production, war
+  pressure; Britain, the USA and Sweden think less of Poland. Naval
+  strikes add to Polish fleets' battles or hit enemy ships off the Polish
+  coast. Enemy bombers destroy Polish capital, less with fighters at home
+  and anti-aircraft regiments.
+- Raids (`Air.Raids`) fly across the map (mapfx: bombers, falling bombs);
+  dogfights circle over each front; raids join the month's news.
+
 ### Living map
 
 - `web/campaign/mapfx.js`: `MapFx`, a transparent canvas (`#map-fx`) over

@@ -582,6 +582,21 @@ func (c *Campaign) navalMonth() {
 		for _, f := range raiders {
 			R += c.fleetPower(f, true)
 		}
+		// Bombers strike enemy ships off the Polish coast and where Polish
+		// fleets fight.
+		if c.Air.sea > 0 && E > 0 && (len(fleets) > 0 || c.offPolishCoast(z.ID)) {
+			if len(fleets) > 0 {
+				P += c.Air.sea * 0.5
+			} else {
+				for _, id := range sortedKeys(enemies) {
+					d := math.Min(enemies[id]*0.08, c.Air.sea*0.1*enemies[id]/E)
+					c.Navies[id] = math.Max(0, c.Navies[id]-d)
+					if w := c.war(id); w != nil {
+						c.enemyLoss(w, d)
+					}
+				}
+			}
+		}
 		// Raiders avoid battle unless the enemy is overwhelming.
 		if E > 2*(P+A+R) && R > 0 {
 			fighters = append(fighters, raiders...)
@@ -969,7 +984,10 @@ func (c *Campaign) landings(rng *rand.Rand, enemies map[string]*War, polLossByWa
 		if !sea {
 			mult = 0.75 // scattered drops, light weapons
 		}
-		att = att*mult + c.bombard[t]
+		att = att*mult*(1+0.2*w.AirSupport) + c.bombard[t]
+		if !sea && w.Sky < -0.3 {
+			att *= 0.7 // transports shot down on the way
+		}
 		def := c.landingDefence(w, t)
 		ratio := def / math.Max(att, 1)
 		n1, n2 := 0.8+0.4*rng.Float64(), 0.8+0.4*rng.Float64()
@@ -1013,6 +1031,16 @@ func (c *Campaign) landings(rng *rand.Rand, enemies map[string]*War, polLossByWa
 		}
 		a.Strength = c.armyStrength(a)
 	}
+}
+
+// offPolishCoast: a zone touching a coast Poland holds.
+func (c *Campaign) offPolishCoast(zone string) bool {
+	for _, r := range c.polishRegions() {
+		if containsStr(c.Regions[r].Zones, zone) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Campaign) fleetIn(zone string) bool {
