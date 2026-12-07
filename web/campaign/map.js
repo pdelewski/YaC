@@ -814,6 +814,14 @@ class WorldMapView {
                 ctx.strokeStyle = sel ? '#ffd54a' : '#2a2016';
                 ctx.lineWidth = sel ? 3 : 1.2;
                 armyRound(ctx, sx, sy, W, H, 5); ctx.stroke();
+                // Organisation: a bar down the left edge.
+                if (a.org !== undefined && a.org < 99.5) {
+                    const h = (H - 15) * a.org / 100;
+                    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+                    ctx.fillRect(sx + 2, sy + 9, 4, H - 15);
+                    ctx.fillStyle = a.org > 70 ? '#3c8d40' : a.org > 40 ? '#d08a1a' : '#c0392b';
+                    ctx.fillRect(sx + 2, sy + 9 + (H - 15) - h, 4, h);
+                }
                 // The main troops, and small pictures of the next two.
                 armyPicture(ctx, mix[0].kind, sx + W / 2 + 3, sy + 20, mix[0].kind === 'infantry' ? 0.78 : 0.95);
                 mix.slice(1, 3).filter((m) => m.share >= 0.12).forEach((m, k) => armyPicture(ctx, m.kind, sx + 7 + k * 0, sy + 14 + k * 10, 0.42));

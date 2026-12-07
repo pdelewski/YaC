@@ -58,6 +58,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		"/api/campaign/reform":            h.reform,
 		"/api/campaign/event":             h.event,
 		"/api/campaign/endturn":           h.endTurn,
+		"/api/campaign/endweek":           h.endWeek,
 		"/api/campaign/project":           h.project,
 		"/api/campaign/project/cancel":    h.cancelProject,
 		"/api/campaign/military/queue":    h.militaryQueue,
@@ -873,6 +874,17 @@ func (h *Handler) endTurn(r *http.Request) (interface{}, error) {
 		if len(h.c.PendingEvents) > 0 || len(h.c.Wars) > 0 || h.c.GameOver {
 			break // events, war and defeat need the player's attention
 		}
+	}
+	return h.view(), nil
+}
+
+// endWeek fights one week of the war (or ends the month in peace).
+func (h *Handler) endWeek(r *http.Request) (interface{}, error) {
+	if r.Method != http.MethodPost {
+		return nil, &ActionError{"POST required"}
+	}
+	if err := h.c.EndWeek(); err != nil {
+		return nil, err
 	}
 	return h.view(), nil
 }

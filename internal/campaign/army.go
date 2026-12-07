@@ -42,6 +42,42 @@ type Army struct {
 	Supplied bool               `json:"supplied"`
 	Strength float64            `json:"strength"` // combat value last computed
 	Report   string             `json:"report,omitempty"`
+	// Fatigue 0..100: worn out by attacking, fighting and marching;
+	// recovers while the army holds. Rested counts the quiet weeks since
+	// the last battle: an attack prepared for a week hits harder.
+	Fatigue float64 `json:"fatigue,omitempty"`
+	Rested  int     `json:"rested,omitempty"`
+}
+
+// Fatigue per week.
+const (
+	fatigueAttack   = 12 // an assault that breaks through
+	fatigueRepulsed = 18 // more when it fails
+	fatigueDefend   = 8  // holding off an attack
+	fatigueMarch    = 3  // on the move
+	recoverSupplied = 20 // a quiet week in supply
+	recoverFighting = 6  // replacements reach a supplied army even in battle
+	recoverCutOff   = 5
+	prepBonus       = 1.10 // an attack prepared for at least a week
+)
+
+// attackOrg: how fatigue and preparation change an army's blow.
+func attackOrg(a *Army) float64 {
+	f := 1 - 0.5*a.Fatigue/100
+	if a.Rested >= 1 {
+		f *= prepBonus
+	}
+	return f
+}
+
+// defenceOrg: how fatigue weakens an army's defence.
+func defenceOrg(a *Army) float64 {
+	return 1 - 0.3*a.Fatigue/100
+}
+
+func (a *Army) tire(f float64) {
+	a.Fatigue = clamp(a.Fatigue+f, 0, 100)
+	a.Rested = 0
 }
 
 const maxArmies = 12
@@ -528,7 +564,7 @@ func (c *Campaign) regionDefence() (map[int]float64, map[int]map[string]float64)
 		if _, ok := total[r]; !ok {
 			continue
 		}
-		s := a.Strength * c.supplyFactor(a)
+		s := a.Strength * c.supplyFactor(a) * defenceOrg(a)
 		switch a.Order {
 		case OrderHold:
 			s *= c.holdMultiplier(r)
@@ -758,7 +794,7 @@ func (c *Campaign) planOffensive(auto []*Army, need map[int]float64) {
 func (c *Campaign) staffOffensives(auto []*Army) {
 	free := map[*Army]bool{}
 	for _, a := range auto {
-		if a.Order == OrderHold {
+		if a.Order == OrderHold && a.Fatigue <= 60 {
 			free[a] = true
 		}
 	}
@@ -807,11 +843,16 @@ func (c *Campaign) staffOffensives(auto []*Army) {
 	}
 }
 
+// attackShare: an army's own part of an assault.
+func (c *Campaign) attackShare(a *Army) float64 {
+	return a.Strength * 0.9 * c.supplyFactor(a) * attackOrg(a)
+}
+
 // attackStrength of armies attacking together, with allied help.
 func (c *Campaign) attackStrength(as []*Army, w *War) float64 {
 	att := 0.0
 	for _, a := range as {
-		att += a.Strength * 0.9 * c.supplyFactor(a)
+		att += c.attackShare(a)
 	}
 	if len(as) > 0 {
 		if ours, _ := c.frontRegions(w.Enemy); len(ours) > 0 {
@@ -1036,6 +1077,13 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		w.EnemyFront = c.Nations[w.Enemy].MilitaryStock * c.enemyCommitment(w) * c.enemyEdge(w)
 	}
 	c.staffOrders()
+	fought := map[*Army]bool{}
+	for _, a := range c.Armies {
+		if a.Order == OrderMove {
+			a.tire(fatigueMarch)
+			fought[a] = true
+		}
+	}
 	c.moveArmies(2)
 	supply := c.supplyNetwork()
 	for _, a := range c.Armies {
@@ -1115,7 +1163,7 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		c.enemyLoss(w, att*0.010*1.2*n2)
 		for _, a := range as {
 			if a.Strength > 0 {
-				c.armyLoss(a, polLoss*(a.Strength*0.9*c.supplyFactor(a)/math.Max(att, 1))/a.Strength)
+				c.armyLoss(a, polLoss*(c.attackShare(a)/math.Max(att, 1))/a.Strength)
 			}
 		}
 		polLossByWar[w.Enemy] += polLoss
@@ -1130,11 +1178,15 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 			c.setRegionController(t, c.me())
 			w.forces[t] = 0
 			for _, a := range as {
+				a.tire(fatigueAttack)
+				fought[a] = true
 				a.Location, a.Order, a.Target = t, OrderHold, 0
 				a.Report = "Took " + name + "."
 			}
 		} else {
 			for _, a := range as {
+				a.tire(fatigueAttack + fatigueRepulsed)
+				fought[a] = true
 				a.Report = "Attack on " + c.Regions[t].Name + " held."
 			}
 		}
@@ -1175,6 +1227,10 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		}
 		if len(here) == 0 {
 			delay = false
+		}
+		for _, a := range here {
+			a.tire(fatigueDefend)
+			fought[a] = true
 		}
 		n1, n2 := 0.8+0.4*rng.Float64(), 0.8+0.4*rng.Float64()
 		// A held position favours the defender.
@@ -1231,11 +1287,24 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 	}
 
 	// Cut-off armies wither; allies bleed the enemy on their own fronts.
+	// Armies out of battle recover.
 	supply = c.supplyNetwork()
 	for _, a := range append([]*Army(nil), c.Armies...) {
-		if _, ok := supply[a.Location]; !ok {
+		_, ok := supply[a.Location]
+		if !ok {
 			a.Supplied = false
 			c.armyLoss(a, 0.04)
+		}
+		if fought[a] && ok {
+			a.Fatigue = math.Max(0, a.Fatigue-recoverFighting)
+		}
+		if !fought[a] {
+			if ok {
+				a.Fatigue = math.Max(0, a.Fatigue-recoverSupplied)
+			} else {
+				a.Fatigue = math.Max(0, a.Fatigue-recoverCutOff)
+			}
+			a.Rested = min(a.Rested+1, 9)
 		}
 		a.Strength = c.armyStrength(a)
 	}
@@ -1390,17 +1459,119 @@ type ArmyView struct {
 	AttackOptions  []int   `json:"attack_options"`
 	LandingOptions []int   `json:"landing_options"`
 	AirdropOptions []int   `json:"airdrop_options"`
+	// Forecasts: the expected outcome of an attack on each neighbouring
+	// enemy province, by the staff's estimate.
+	Forecasts []AttackForecast `json:"forecasts,omitempty"`
+}
+
+// AttackForecast is the staff's estimate of an assault.
+type AttackForecast struct {
+	Target   int      `json:"target"`
+	Name     string   `json:"name"`
+	Attack   float64  `json:"attack"`  // our blow, with the armies already ordered there
+	Defence  float64  `json:"defence"` // the enemy's hold, estimate ±20%
+	Odds     float64  `json:"odds"`    // attack / defence
+	Chance   float64  `json:"chance"`  // of taking it this week
+	Loss     float64  `json:"loss"`    // expected share of this army lost per week
+	With     []string `json:"with,omitempty"`
+	Factors  []string `json:"factors"`
+	OrgAfter float64  `json:"org_after"` // organisation after a successful week
+	Advice   string   `json:"advice"`
+}
+
+// forecast: what an attack by a (and the armies already ordered there)
+// on t should bring.
+func (c *Campaign) forecast(a *Army, t int, depth map[int]int) AttackForecast {
+	w := c.war(c.regionController(t))
+	f := AttackForecast{Target: t, Name: c.Regions[t].Name, Factors: []string{}}
+	if w == nil {
+		return f
+	}
+	group := []*Army{a}
+	for _, b := range c.Armies {
+		if b != a && b.Order == OrderAttack && b.Target == t {
+			group = append(group, b)
+			f.With = append(f.With, b.Name)
+		}
+	}
+	att, def := c.attackOdds(group, w, t, depth)
+	noise := 0.8 + 0.4*float64((t*7919+c.Turn*104729)%1000)/1000 // the same intelligence as the map's
+	def *= noise
+	f.Attack, f.Defence = math.Round(att), math.Round(def)
+	f.Odds = att / math.Max(def, 1)
+	if r := 1 / math.Max(f.Odds, 0.01); r < 0.9 {
+		f.Chance = math.Min(0.9, (1/r-1)*0.6)
+	}
+	if a.Strength > 0 {
+		f.Loss = def * 0.012 * 1.3 * (c.attackShare(a) / math.Max(att, 1)) / a.Strength
+	}
+	f.OrgAfter = 100 - clamp(a.Fatigue+fatigueAttack-recoverFighting, 0, 100)
+
+	pct := func(x float64) string { return fmt.Sprintf("%+.0f%%", (x-1)*100) }
+	reg := c.Regions[t]
+	if reg.Defence > 1.01 {
+		f.Factors = append(f.Factors, "terrain "+pct(1/reg.Defence)+" (enemy holds it ×"+fmt.Sprintf("%.2f", reg.Defence)+")")
+	}
+	if sp := c.spaceFactor(t); sp > 1.01 {
+		eff := sp
+		if !c.polish() {
+			eff = 1 + (sp-1)*(1-mobileShare(c, group))
+		}
+		f.Factors = append(f.Factors, fmt.Sprintf("vast province: the defence ×%.2f", eff))
+	}
+	if d := depth[t]; d > 1 {
+		f.Factors = append(f.Factors, "long supply lines "+pct(math.Pow(0.8, float64(d-1))))
+	}
+	if !c.polish() {
+		if s := c.russianSeasons(t); s < 1 {
+			f.Factors = append(f.Factors, "season (mud, winter) "+pct(s))
+		}
+	}
+	if !a.Supplied {
+		f.Factors = append(f.Factors, "cut off "+pct(0.7))
+	}
+	if a.Fatigue > 0 {
+		f.Factors = append(f.Factors, fmt.Sprintf("organisation %.0f%%: %s", 100-a.Fatigue, pct(1-0.5*a.Fatigue/100)))
+	}
+	if a.Rested >= 1 {
+		f.Factors = append(f.Factors, "prepared for a week "+pct(prepBonus))
+	} else {
+		f.Factors = append(f.Factors, "no preparation (rest a week: "+pct(prepBonus)+")")
+	}
+	if e := c.enemyEdge(w); e > 1.01 {
+		f.Factors = append(f.Factors, fmt.Sprintf("enemy quality ×%.2f", e))
+	} else if e < 0.99 {
+		f.Factors = append(f.Factors, fmt.Sprintf("enemy quality ×%.2f", e))
+	}
+	f.Factors = append(f.Factors, fmt.Sprintf("enemy reserve: %.0f%% of its army stands ready to meet attacks", enemyReserve*100))
+	switch {
+	case f.Odds >= 2:
+		f.Advice = "Good odds: it should fall within a week or two."
+	case f.Odds >= 1.3:
+		f.Advice = "Fair odds: it may take a few weeks of fighting."
+	case f.Odds > 1.12:
+		f.Advice = "Poor odds: a costly assault that rarely breaks through. Add armies or wait."
+	default:
+		f.Advice = "Hopeless: the attack will be thrown back. Concentrate more armies here."
+	}
+	if a.Fatigue > 60 {
+		f.Advice += " The army is worn out: let it rest first."
+	}
+	return f
 }
 
 // ArmyViews lists the armies for the UI.
 func (c *Campaign) ArmyViews() []ArmyView {
 	out := []ArmyView{}
+	var depth map[int]int
+	for _, a := range c.Armies {
+		a.Strength = c.armyStrength(a)
+	}
 	for _, a := range c.Armies {
 		if a.Location <= 0 || a.Location >= len(c.Regions) {
 			continue
 		}
 		reg := c.Regions[a.Location]
-		a.Strength = c.armyStrength(a)
 		v := ArmyView{Army: a, LocationName: reg.Name, X: reg.X, Y: reg.Y, AttackOptions: []int{},
 			LandingOptions: c.landingOptions(a), AirdropOptions: c.airdropOptions(a)}
 		if a.Target > 0 && a.Target < len(c.Regions) {
@@ -1409,6 +1580,10 @@ func (c *Campaign) ArmyViews() []ArmyView {
 		for _, nb := range reg.Neighbours {
 			if c.AtWar(c.regionController(nb)) {
 				v.AttackOptions = append(v.AttackOptions, nb)
+				if depth == nil {
+					depth = c.depthFromPoland()
+				}
+				v.Forecasts = append(v.Forecasts, c.forecast(a, nb, depth))
 			}
 		}
 		out = append(out, v)

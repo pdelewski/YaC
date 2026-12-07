@@ -194,8 +194,8 @@ func textReform(c *Campaign) string {
 func textEnd(c *Campaign) string {
 	return fmt.Sprintf(`
 <p>%s</p>
-<p>Poland fought for %d months on two fronts — in history it lasted five weeks. The decisive moment was France's fall: alone against Germany and the USSR, Poland could not hold.</p>
-<p>Other roads lead elsewhere: accepting Germany's settlement in 1938 (Poland survives, gains Kiev and Minsk, but may face the victors' judgement), an alliance with the USSR, Intermarium, staying out of the war in 1940, or a much larger army and fortifications. Press <b>Report</b> for the final score and the goals, or <b>New</b> to play your own campaign.</p>`, c.GameOverReason, c.walkWarMonths())
+<p>Poland fought for %d months on two fronts — in history it lasted five weeks. %s</p>
+<p>Other roads lead elsewhere: accepting Germany's settlement in 1938 (Poland survives, gains Kiev and Minsk, but may face the victors' judgement), an alliance with the USSR, Intermarium, staying out of the war in 1940, or a much larger army and fortifications. Press <b>Report</b> for the final score and the goals, or <b>New</b> to play your own campaign.</p>`, c.GameOverReason, c.walkWarMonths(), franceVerdict(c))
 }
 
 // walkWarMonths: months since the first war of 1939 or later began.
@@ -213,4 +213,12 @@ func (c *Campaign) walkWarMonths() int {
 		}
 	}
 	return 0
+}
+
+// franceVerdict: what France's war meant for Poland's.
+func franceVerdict(c *Campaign) string {
+	if c.aiWarBetween("GER", "FRA") != nil || c.AtWar("GER") && c.aiAtWar("FRA") {
+		return "France was still fighting, but far away in the west: against Germany and the USSR together, Poland could not hold."
+	}
+	return "The decisive moment was France's fall: alone against Germany and the USSR, Poland could not hold."
 }

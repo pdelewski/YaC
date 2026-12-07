@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"strings"
 )
 
 // PlayerNation is the ID of the nation controlled by the player.
@@ -83,8 +84,10 @@ type Campaign struct {
 	// powers, keeping every conquest, research without world-knowledge dates.
 	Free bool `json:"free,omitempty"`
 	// PlayerID is the nation played ("" or POL: Poland).
-	PlayerID    string             `json:"player,omitempty"`
-	Turn        int                `json:"turn"`
+	PlayerID string `json:"player,omitempty"`
+	Turn     int    `json:"turn"`
+	// Week of the month already fought one week at a time (0: none).
+	Week        int                `json:"week,omitempty"`
 	Date        Date               `json:"date"`
 	Nations     map[string]*Nation `json:"nations"`
 	NationOrder []string           `json:"nation_order"`
@@ -180,11 +183,96 @@ func (c *Campaign) EndTurn() error {
 		return ErrPendingEvents
 	}
 
+	if c.Week == 0 {
+		c.monthOpening()
+		c.warTick() // four weekly combat rounds
+	} else {
+		c.restOfMonth() // the weeks not yet fought one by one
+	}
+	return c.closeMonth()
+}
+
+// monthOpening: what happens before the month's fighting.
+func (c *Campaign) monthOpening() {
 	c.expireProposals()
 	c.processAgreements() // payments, maturities, defaults
 	c.airMonth()          // the sky over the fronts, bombing raids
 	c.navalMonth()        // fleets sail and fight; sea control
-	c.warTick()           // four weekly combat rounds
+}
+
+// weekRng: the dice of one week fought on its own.
+func (c *Campaign) weekRng(week int) *rand.Rand {
+	return rand.New(rand.NewSource(c.Seed + int64(c.Turn)*7919 + int64(week+1)*104729))
+}
+
+// EndWeek fights one week of the month's war; after the fourth week the
+// month ends. In peace it ends the month.
+func (c *Campaign) EndWeek() error {
+	if c.GameOver {
+		return ErrGameOver
+	}
+	if len(c.PendingEvents) > 0 {
+		return ErrPendingEvents
+	}
+	if c.Week == 0 {
+		if len(c.Wars) == 0 {
+			return c.EndTurn()
+		}
+		c.monthOpening()
+		c.warBegin()
+	}
+	if c.Week < 4 && len(c.Wars) > 0 && !c.GameOver {
+		c.fightWeek()
+	}
+	if c.Week >= 4 || len(c.Wars) == 0 || c.GameOver {
+		c.restOfMonth()
+		return c.closeMonth()
+	}
+	return nil
+}
+
+// fightWeek: one week fought on its own, with its own report.
+func (c *Campaign) fightWeek() {
+	type before struct{ lost, taken, freed int }
+	was := map[*War]before{}
+	for _, w := range c.Wars {
+		was[w] = before{len(w.MonthLost), len(w.MonthTaken), len(w.MonthFreed)}
+	}
+	for _, a := range c.Armies {
+		a.Report = ""
+	}
+	c.warWeek(c.weekRng(c.Week), c.Week)
+	c.Week++
+	for _, w := range c.Wars {
+		b := was[w]
+		msg := fmt.Sprintf("Week %d of %s: %s", c.Week, c.Date, w.Report)
+		if l := w.MonthLost[min(b.lost, len(w.MonthLost)):]; len(l) > 0 {
+			msg += ". Lost: " + strings.Join(l, ", ")
+		}
+		if l := w.MonthTaken[min(b.taken, len(w.MonthTaken)):]; len(l) > 0 {
+			msg += ". Taken: " + strings.Join(l, ", ")
+		}
+		if l := w.MonthFreed[min(b.freed, len(w.MonthFreed)):]; len(l) > 0 {
+			msg += ". Liberated: " + strings.Join(l, ", ")
+		}
+		c.logf("war", "%s.", msg)
+	}
+}
+
+// restOfMonth fights the weeks left and closes the month's war.
+func (c *Campaign) restOfMonth() {
+	for c.Week < 4 && len(c.Wars) > 0 && !c.GameOver {
+		c.warWeek(c.weekRng(c.Week), c.Week)
+		c.Week++
+	}
+	if len(c.Wars) > 0 || c.Week > 0 {
+		c.warEnd(c.weekRng(4))
+	}
+	c.Week = 0
+}
+
+// closeMonth: the rest of the month after the fighting.
+func (c *Campaign) closeMonth() error {
 	if c.GameOver {
 		c.recordHistory()
 		c.checkGoals()

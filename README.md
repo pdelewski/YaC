@@ -102,6 +102,16 @@ campaign, with its events, tutorial and walkthroughs, is unchanged.
   strengths. Clicking an enemy province lists the armies and fleets that
   can attack it, with a button for each. The War tab explains it step by
   step.
+- **Commanding the battle**: at war, **Week ▶** fights one week at a time
+  (End month fights the rest), so orders can change between rounds. Each
+  army has **organisation**: attacking wears it down (more when the attack
+  fails), defending and marching a little, and a quiet week in supply
+  restores it; a worn-out army hits up to 50% weaker and the general staff
+  rests it. An army that held for a week before attacking strikes 10%
+  harder. Before an attack the army panel shows the staff's **forecast**
+  for each neighbouring enemy province: the odds, the chance of taking it
+  this week, the expected losses, the organisation afterwards and why
+  (terrain, space, supply lines, season, enemy quality and reserve).
 - **War**: field armies you compose, place and command on the map (hold,
   fighting retreat, move, attack) or leave to the general staff; enemy
   thrusts and intelligence, encirclement, weekly combat rounds, allies,

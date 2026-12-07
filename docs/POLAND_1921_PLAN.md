@@ -417,6 +417,22 @@ in phase 8.
   front model. Armies in a fallen province fall back towards the capital,
   or are destroyed if surrounded; armies cut off from the capital lose 4% a
   week. The government moves if Warsaw falls.
+- Week by week: `EndWeek` fights one week with its own dice
+  (seed + turn·7919 + (week+1)·104729) and logs it; after the fourth week
+  the month closes. `Campaign.Week` counts the weeks already fought; End
+  month with Week > 0 fights the rest. With Week = 0 End month is the old
+  path (one generator for the month), so recorded walkthroughs are kept.
+- Organisation: `Army.Fatigue` (0..100) and `Rested` (quiet weeks).
+  A week's assault +12 (+18 more if it fails), defending +8, marching +3;
+  replacements give −6 to a supplied army in battle, a quiet week −20 (−5
+  cut off). Attack × (1 − 0.5·fatigue) × 1.10 when rested a week; defence
+  × (1 − 0.3·fatigue). The general staff does not attack with armies above
+  60. Calibration: the German Barbarossa walkthrough keeps its course; the
+  careful Polish one lasts to Jul 1941 (was Oct 1940).
+- Attack forecast (`ArmyView.Forecasts`): `attackOdds` with the armies
+  already ordered to the target, the defence through the map's ±20%
+  intelligence noise, the chance of a breakthrough this week, the expected
+  loss, the organisation afterwards, the factors and advice.
 - The general staff commands "auto" armies: it covers the threatened
   provinces (water-filling by threat × value), and follows the front's
   directive: hold the line (counter-attack only to win back Polish land),

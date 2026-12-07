@@ -111,6 +111,7 @@ function render() {
     }
     const p = state.nations[me()];
     $('date').textContent = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][state.date.month - 1]} ${state.date.year}`;
+    if (state.week) $('date').insertAdjacentHTML('beforeend', ` <span class="week-badge" title="Weeks of this month already fought">week ${state.week}/4</span>`);
     $('date').insertAdjacentHTML('beforeend', state.free ? ' <span class="free-badge" title="Free history: war with anyone, any war joined, every conquest kept, no research dates">free history</span>' : '');
     renderIndicators(p);
     renderEconomy(p);
@@ -131,6 +132,12 @@ function render() {
     renderEvent();
     const blocked = state.pending_events.length > 0 || state.game_over;
     $('btn-end-turn').disabled = blocked;
+    const atWar = state.wars.length > 0;
+    $('btn-end-week').classList.toggle('hidden', !atWar && !state.week);
+    $('btn-end-week').disabled = blocked;
+    $('btn-end-week').textContent = `Week ${(state.week || 0) + 1}/4 ▶`;
+    $('btn-end-turn').textContent = state.week ? 'Rest of month ▶' : 'End month ▶';
+    $('btn-end-turn').classList.toggle('primary', !atWar);
     $('btn-end-year').disabled = blocked;
 }
 
@@ -895,23 +902,28 @@ function renderArmies() {
           <li>On the <b>Map</b>, click your army's card. Red arrows and <b>⚔ Attack</b> markers show the enemy provinces it can attack
               (those next to it); hover one to compare strengths, click it to attack. Or click an enemy province (red diamond) to see
               which armies can attack it.</li>
-          <li>Press <b>End month</b>: the attack goes in during the month's four weekly rounds and the army advances if it wins.</li>
+          <li>Read the <b>forecast</b> in the army's panel (odds, chance, losses, and why), then press <b>Week ▶</b> to fight one week and see,
+              or <b>End month</b> for all four. The army advances if it wins; armies ordered to the same province attack together.</li>
           <li>Further away: move the army first (click a Polish province). From a port, <b>🚢 land</b> on an enemy coast once a fleet holds
               the sea there (Military tab, Navy); <b>🪂 airborne</b> armies drop up to four provinces beyond the front.</li>
         </ol></div>
         <div class="note">Armies left to the <b>general staff</b> (AUTO) are deployed and ordered automatically, attacking when the front's
         directive is Offensive; any order you give takes an army under your command. Formations not in any army form the garrison,
         spread over the country with the borders manned first.</div>
-        <table class="grid"><tr><th>Army</th><th>Location</th><th>Orders</th><th class="num">Strength</th><th></th></tr>`;
+        <div class="note"><b>Organisation</b> falls when an army attacks (more when the attack fails), defends or marches, and recovers
+        when it holds in a quiet week (−50% attack at 0%). An army that rested a week before attacking strikes 10% harder. At war, <b>Week ▶</b>
+        fights one week at a time so you can change orders between rounds.</div>
+        <table class="grid"><tr><th>Army</th><th>Location</th><th>Orders</th><th class="num">Strength</th><th>Organisation</th><th></th></tr>`;
     for (const a of d.armies) {
         html += `<tr class="${selectedArmy === a.id ? 'selected' : ''}"><td><b>${esc(a.name)}</b>${a.supplied === false ? ' <span class="neg">cut off</span>' : ''}</td>
             <td>${esc(a.location_name)}</td><td>${armyOrderText(a)}${a.report ? `<div class="note">${esc(a.report)}</div>` : ''}</td>
             <td class="num">${num(a.strength)}</td>
+            <td>${orgBar(a)}</td>
             <td><button class="small" data-army-map="${a.id}">On map</button>
                 <button class="small" data-army-edit="${a.id}">${openArmy === a.id ? 'Close' : 'Formations'}</button>
                 ${a.auto ? '' : `<button class="small" data-army-auto="${a.id}" title="Hand the army back to the general staff">Auto</button>`}</td></tr>`;
         if (openArmy === a.id) {
-            html += `<tr><td colspan="5"><table class="grid"><tr><th>Formation</th><th class="num">In army</th><th class="num">Garrison</th><th></th></tr>`;
+            html += `<tr><td colspan="6"><table class="grid"><tr><th>Formation</th><th class="num">In army</th><th class="num">Garrison</th><th></th></tr>`;
             for (const t of d.unit_types.filter((t) => t.branch !== 'navy')) {
                 const inArmy = a.units[t.id] || 0, pool = d.garrison[t.id] || 0;
                 if (inArmy < 0.05 && pool < 0.05) continue;
@@ -931,6 +943,33 @@ function renderArmies() {
           <div><button id="army-create" ${d.armies.length >= 12 ? 'disabled' : ''}>Form army</button></div>
         </div>`;
     return html;
+}
+
+function orgBar(a) {
+    const org = 100 - (a.fatigue || 0);
+    const cls = org > 70 ? 'pos' : org > 40 ? '' : 'neg';
+    return `<span class="org-bar" title="Organisation ${num(org)}%${a.rested ? ` · rested ${a.rested} week${a.rested > 1 ? 's' : ''}` : ''}"><i style="width:${org}%;background:${
+        org > 70 ? '#3c8d40' : org > 40 ? '#d08a1a' : '#c0392b'}"></i></span> <span class="${cls}">${num(org)}%</span>${a.rested >= 1 ? ' <span class="muted" title="Prepared: +10% in an attack">◆</span>' : ''}`;
+}
+
+// forecastFor: the staff's estimate of an attack by army a on region r.
+function forecastFor(a, r) {
+    return (a.forecasts || []).find((f) => f.target === r);
+}
+
+function forecastLine(f) {
+    const cls = f.odds >= 1.3 ? 'pos' : f.odds > 1.12 ? '' : 'neg';
+    return `odds <b class="${cls}">${num(f.odds, 2)}:1</b> · chance this week <b class="${cls}">${Math.round(f.chance * 100)}%</b> · losses ~${num(f.loss * 100, 1)}%/week`;
+}
+
+function forecastBox(a, f) {
+    return `<div class="forecast">
+        <div class="row"><b>⚔ ${esc(f.name)}</b><button class="small danger" data-ap-attack="${f.target}">${a.order === 'attack' && a.target === f.target ? 'Attacking' : 'Attack'}</button></div>
+        <div>ours ${num(f.attack)}${f.with?.length ? ` (with ${esc(f.with.join(', '))})` : ''} vs enemy ~${num(f.defence)} · ${forecastLine(f)}</div>
+        <div class="note">${esc(f.advice)} Organisation after a week of attacking: ${num(f.org_after)}%.</div>
+        <details><summary class="muted">Why</summary><ul class="note">${f.factors.map((x) => `<li>${esc(x)}</li>`).join('')}
+            <li>An attack succeeds when ours is more than 1.1× the defence; at most one or two provinces fall a week unless we are far stronger overall.</li></ul></details>
+    </div>`;
 }
 
 function n999(x) { return Math.max(0, Math.floor(x * 1000) / 1000); }
@@ -980,7 +1019,10 @@ function hoverAction(info) {
     const e = enemyEstimate(r);
     const est = e ? ` (enemy ~${num(e.strength)} vs ours ${num(a.strength)})` : '';
     if (r === a.location) return '<br><b>Click: hold here</b>';
-    if (a.attack_options.includes(r)) return `<br><b class="neg">Click: ⚔ attack${est}</b>`;
+    if (a.attack_options.includes(r)) {
+        const f = forecastFor(a, r);
+        return `<br><b class="neg">Click: ⚔ attack${est}</b>${f ? `<br>${forecastLine(f)}<br><i>${esc(f.advice)}</i>` : ''}`;
+    }
     if ((a.airdrop_options || []).includes(r)) return `<br><b class="neg">Click: 🪂 airdrop${est}</b>`;
     if ((a.landing_options || []).includes(r)) return `<br><b class="neg">Click: 🚢 land here${est}</b>`;
     if (regionController(r) === me()) return '<br><b>Click: move here</b>';
@@ -1016,10 +1058,13 @@ function renderArmyPanel() {
     panel.innerHTML = loc(`<button class="small close" id="ap-close">✕</button>
         <h3>${esc(a.name)}</h3>
         <div>${esc(a.location_name)} · strength <b>${num(a.strength)}</b>${a.supplied === false ? ' · <span class="neg">cut off from supply</span>' : ''}</div>
+        <div>Organisation ${orgBar(a)}</div>
         <div>${armyOrderText(a)}</div>
         <div class="note">${unitSummary(a.units)}</div>
         ${a.report ? `<div class="note">${esc(a.report)}</div>` : ''}
-        ${a.attack_options.length ? `<div class="budget-buttons" style="margin-top:6px">${a.attack_options.map((r) => {
+        ${a.attack_options.length ? `<div class="forecasts">${a.attack_options.map((r) => {
+            const f = forecastFor(a, r);
+            if (f) return forecastBox(a, f);
             const e = enemyEstimate(r);
             return `<button class="small danger" data-ap-attack="${r}">⚔ ${esc(regionName(r))}${e ? ` (~${num(e.strength)})` : ''}</button>`;
         }).join('')}</div>` : (state.wars.length ? '' : '<div class="note">Poland is at peace: declare war in the War tab before attacking.</div>')}
@@ -1184,7 +1229,7 @@ function syncWarMap() {
     const regs = mapView.m.regions;
     const armies = state.derived.armies || [];
     mapView.armies = armies.map((a) => ({ id: a.id, label: armyLabel(a), x: a.x, y: a.y, location: a.location,
-        strength: a.strength, order: a.order, auto: a.auto, supplied: a.supplied, mix: armyMix(a.units) }));
+        strength: a.strength, order: a.order, auto: a.auto, supplied: a.supplied, mix: armyMix(a.units), org: 100 - (a.fatigue || 0) }));
     if (selectedArmy) syncTargets();
     const nv = state.derived.navy;
     mapView.fleets = (nv?.fleets || []).map((f) => ({ id: f.id, label: f.name, x: f.x, y: f.y, strength: f.strength, order: f.order, ships: f.ships }));
@@ -2055,7 +2100,10 @@ function attackSection(r) {
     const est = enemyEstimate(r);
     const btns = [];
     for (const a of armies) {
-        if ((a.attack_options || []).includes(r)) btns.push(`<button class="small danger" data-strike="attack:${a.id}">⚔ Attack with ${esc(a.name)} (${num(a.strength)})</button>`);
+        if ((a.attack_options || []).includes(r)) {
+            const f = forecastFor(a, r);
+            btns.push(`<button class="small danger" data-strike="attack:${a.id}" title="${f ? esc(f.advice) : ''}">⚔ Attack with ${esc(a.name)} (${num(a.strength)}${f ? ` · ${num(f.odds, 2)}:1, ${Math.round(f.chance * 100)}%` : ''})</button>`);
+        }
         else if ((a.airdrop_options || []).includes(r)) btns.push(`<button class="small danger" data-strike="airdrop:${a.id}">🪂 Drop ${esc(a.name)} (${num(a.strength)})</button>`);
         else if ((a.landing_options || []).includes(r)) btns.push(`<button class="small danger" data-strike="land:${a.id}">🚢 Land ${esc(a.name)} (${num(a.strength)})</button>`);
     }
@@ -2065,7 +2113,7 @@ function attackSection(r) {
     const coastal = (mapView.m.regions[r]?.coastal);
     return `<div class="attack-box"><b>⚔ Attack this province</b> <span class="muted">held by ${esc(nationName(who))}${est ? ` · enemy here ~${num(est.strength)}` : ''}</span>
         ${btns.length ? `<div class="budget-buttons" style="margin-top:4px">${btns.join('')}</div>
-        <div class="note">An attack goes in during the next month's weekly rounds; compare your army's strength with the enemy's here.</div>` :
+        <div class="note">An attack goes in during the next weekly round. The odds count the armies already ordered here; the percentage is the chance of taking it in one week.</div>` :
         `<div class="note">No army can reach it yet. Armies attack a neighbouring province: select an army (click its card on the map) and click a
         Polish province next to this one to move it there${coastal ? ', or land from the sea: an army in a Polish port and a fleet holding the sea off this coast' : ''}.
         Airborne brigades can drop up to four provinces beyond the front.</div>`}</div>`;
@@ -2075,6 +2123,7 @@ function attackSection(r) {
 
 function bindTopbar() {
     $('btn-end-turn').onclick = () => act('/endturn', { months: 1 });
+    $('btn-end-week').onclick = () => act('/endweek', {});
     $('btn-report').onclick = showReport;
     $('btn-walk').onclick = () => startWalkthrough();
     $('walk-prev').onclick = () => { stopWalkAuto(); showWalkStep(walk.i - 1); };

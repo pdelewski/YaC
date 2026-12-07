@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/rand"
 	"sort"
 	"strings"
 
@@ -470,6 +471,15 @@ func (c *Campaign) warTick() {
 		return
 	}
 	rng := c.rng()
+	c.warBegin()
+	for week := 0; week < 4 && len(c.Wars) > 0 && !c.GameOver; week++ {
+		c.warWeek(rng, week)
+	}
+	c.warEnd(rng)
+}
+
+// warBegin opens a month of war.
+func (c *Campaign) warBegin() {
 	c.fixArmyLocations()
 	for _, w := range c.Wars {
 		w.MonthLost, w.MonthTaken, w.MonthFreed = nil, nil, nil
@@ -477,23 +487,29 @@ func (c *Campaign) warTick() {
 	for _, a := range c.Armies {
 		a.Report = ""
 	}
-	for week := 0; week < 4 && len(c.Wars) > 0 && !c.GameOver; week++ {
-		// Partition: the Soviet Union stabs Poland in the back.
-		if g := c.war("GER"); g != nil && c.polish() && c.Flags[FlagPartitionPact] && !c.AtWar("SOV") && g.Weeks >= 2 && c.controller("SOV") == "SOV" {
-			c.logf("war", "The Red Army crosses the eastern border 'to protect the Ukrainian and Belarusian population'.")
-			w := c.startWar("SOV", false)
-			w.MonthLost, w.MonthTaken, w.MonthFreed = nil, nil, nil
-		}
-		if len(c.Regions) > 0 {
-			c.regionalWeek(rng, week)
-		} else {
-			power := c.warPower()
-			for _, w := range append([]*War(nil), c.Wars...) {
-				c.combatWeek(w, power, rng.Float64(), rng.Float64())
-			}
-		}
-		c.checkCapitulation()
+}
+
+// warWeek fights one week on every front.
+func (c *Campaign) warWeek(rng *rand.Rand, week int) {
+	// Partition: the Soviet Union stabs Poland in the back.
+	if g := c.war("GER"); g != nil && c.polish() && c.Flags[FlagPartitionPact] && !c.AtWar("SOV") && g.Weeks >= 2 && c.controller("SOV") == "SOV" {
+		c.logf("war", "The Red Army crosses the eastern border 'to protect the Ukrainian and Belarusian population'.")
+		w := c.startWar("SOV", false)
+		w.MonthLost, w.MonthTaken, w.MonthFreed = nil, nil, nil
 	}
+	if len(c.Regions) > 0 {
+		c.regionalWeek(rng, week)
+	} else {
+		power := c.warPower()
+		for _, w := range append([]*War(nil), c.Wars...) {
+			c.combatWeek(w, power, rng.Float64(), rng.Float64())
+		}
+	}
+	c.checkCapitulation()
+}
+
+// warEnd closes the month: the wars without a front, the monthly report.
+func (c *Campaign) warEnd(rng *rand.Rand) {
 	for _, w := range append([]*War(nil), c.Wars...) {
 		if !c.GameOver {
 			c.distantMonth(w, rng)
