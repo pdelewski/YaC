@@ -357,6 +357,22 @@ class WorldMapView {
         this.render();
     }
 
+    // flyTo glides the view to tile (tx, ty) at a zoom level.
+    flyTo(tx, ty, zoom, ms = 900) {
+        const from = { cx: this.cx, cy: this.cy, z: this.zoom };
+        const t0 = performance.now();
+        const step = (t) => {
+            const f = Math.min(1, (t - t0) / ms);
+            const e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+            this.cx = from.cx + (tx - from.cx) * e;
+            this.cy = from.cy + (ty - from.cy) * e;
+            this.zoom = from.z + (zoom - from.z) * e;
+            this.render();
+            if (f < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+    }
+
     toScreen(tx, ty) {
         return [(tx - this.cx) * this.zoom + this.canvas.width / (2 * this.dpr),
             (ty - this.cy) * this.zoom + this.canvas.height / (2 * this.dpr)];

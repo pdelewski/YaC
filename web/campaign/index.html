@@ -51,6 +51,7 @@
         </nav>
         <div id="tab-map" class="tab">
             <canvas id="map-canvas"></canvas>
+            <canvas id="map-fx"></canvas>
             <div class="map-toolbar">
                 <button data-mode="political" class="active">Political</button>
                 <button data-mode="diplomatic">Diplomatic</button>
@@ -59,7 +60,9 @@
                 <button id="map-home">Poland</button>
                 <button id="map-europe">Europe</button>
                 <button id="map-world">World</button>
+                <button id="map-big" title="A bigger map: hide the side panels">⛶</button>
             </div>
+            <div id="map-news" class="map-news hidden"></div>
             <div id="map-tooltip" class="map-tooltip hidden"></div>
             <div id="province-panel" class="province-panel hidden"></div>
             <div id="army-panel" class="army-panel hidden"></div>
@@ -141,6 +144,7 @@
 
 <script src="../js/tiles.js"></script>
 <script src="map.js"></script>
+<script src="mapfx.js"></script>
 <script src="campaign.js"></script>
 </body>
 </html>

@@ -267,3 +267,14 @@ tr.selected td { background: rgba(255,213,74,0.08); }
 .walk-plan-card { margin: 6px 0; }
 .walk-plan-card p { margin: 4px 0 6px; }
 #walk-choose { color: var(--accent); text-decoration: none; }
+#map-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; background: transparent; border: none; border-radius: 0; margin: 0; }
+.map-news { position: absolute; left: 8px; bottom: 8px; width: 290px; max-height: 45%; overflow-y: auto;
+    background: rgba(27,23,18,0.9); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font-size: 13px; }
+.map-news h4 { margin: 0 0 4px; color: var(--accent); font-size: 13px; display: flex; justify-content: space-between; }
+.map-news .item { display: block; width: 100%; text-align: left; background: none; border: none; border-radius: 3px; padding: 3px 4px;
+    color: var(--text, #f5ead0); font-size: 12.5px; cursor: pointer; }
+.map-news .item:hover { background: rgba(255,213,74,0.12); }
+.map-news .item .ic { display: inline-block; width: 20px; }
+body.bigmap main { grid-template-columns: 1fr; }
+body.bigmap #left, body.bigmap #right { display: none; }
+#map-big.active { border-color: var(--accent); color: var(--accent); }

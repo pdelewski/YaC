@@ -32,6 +32,13 @@ Intermarium bloc.
   licences, negotiated with counter-offers and conditions; default.
 - **World map**: the whole world on a 0.4°×0.25° grid with 1921 borders,
   16 Polish voivodeships with census data and province investments.
+  The map is alive: battles burn and smoke where the fronts are, armies'
+  marches move along their arrows, factories smoke in the provinces that
+  have them, projects under way show a crane with their progress, the
+  capital has a star and struck cities glow. After each month a list
+  *"<month> on the map"* shows what happened where (provinces taken and
+  lost, fighting, projects started and finished, new formations, research);
+  a click flies the map there. ⛶ hides the side panels for a big map.
 - **Science**: ~50 technologies from electrification to the Internet, gated
   by world knowledge (no fission before December 1938).
 - **Politics**: parties, elections, coalitions with demands, regimes,

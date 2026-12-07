@@ -8,6 +8,7 @@ let activeTab = 'map';
 let mapView = null;
 let selectedRegion = 0;
 let mapReady = null; // resolves when the world map has loaded
+let mapFx = null;    // animated effects over the map
 
 const BUDGET_LINES = [
     ['military', 'Military'],
@@ -57,13 +58,16 @@ function toast(msg) {
 }
 
 function setState(s) {
+    const prev = state;
     state = s;
     render();
+    if (prev && s.turn === prev.turn + 1) mapNews(prev, s);
 }
 
 // ---------- rendering ----------
 
 function render() {
+    syncMapFx();
     const p = state.nations.POL;
     $('date').textContent = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][state.date.month - 1]} ${state.date.year}`;
     renderIndicators(p);
@@ -1295,6 +1299,128 @@ document.addEventListener('click', (e) => {
     }
 }, true);
 
+// ---------- the living map ----------
+
+// regionXY is the centre of a region in map tiles.
+function regionXY(r) {
+    const reg = mapView?.m?.regions[r];
+    return reg ? { x: reg.x, y: reg.y } : null;
+}
+
+function polishCapital() {
+    const c = mapView?.m?.cities.find((x) => x.cap && x.o === 'POL');
+    return c ? { x: c.x, y: c.y } : null;
+}
+
+// syncMapFx gives the effects layer what is happening now: battles,
+// construction sites, working factories, bombed places.
+function syncMapFx() {
+    if (!mapFx || !mapView?.m || !state) return;
+    const battles = [];
+    const seen = new Set();
+    for (const f of state.derived.fronts || []) {
+        for (const [, to] of f.attacks || []) {
+            if (seen.has(to)) continue;
+            seen.add(to);
+            const p = regionXY(to);
+            if (p) battles.push({ ...p, intensity: 1 });
+        }
+        for (const t of f.thrusts || []) {
+            if (seen.has(t)) continue;
+            seen.add(t);
+            const p = regionXY(t);
+            if (p) battles.push({ ...p, intensity: 0.5 });
+        }
+    }
+    const perProvince = {};
+    const sites = (state.projects || []).map((pr) => {
+        const p = regionXY(pr.province);
+        if (!p) return null;
+        const i = perProvince[pr.province] = (perProvince[pr.province] ?? -1) + 1;
+        const t = state.derived.project_types.find((x) => x.id === pr.type);
+        return { ...p, i, progress: pr.months ? pr.progress / pr.months : 0, label: t?.name || pr.type };
+    }).filter(Boolean);
+    const factories = (state.provinces || []).filter(provinceHeld).map((pv) => {
+        const list = plantList(pv);
+        if (!list.length) return null;
+        const p = regionXY(pv.region);
+        const working = list.some(([t]) => plantWorking(t, pv) >= 0.5);
+        return p && { ...p, n: list.length, working, label: list.map(([t, n]) => `${PLANT_ICONS[t]?.[0] || t}${n > 1 ? ' ' + n : ''}`).join(' · ') };
+    }).filter(Boolean);
+    const nuked = Object.keys(state.nuked || {}).map((r) => regionXY(+r)).filter(Boolean);
+    mapFx.setScene({ battles, sites, factories, nuked, capital: polishCapital() });
+}
+
+// mapNews shows the month's events where they happened, and lists them so
+// the map can be travelled from one to the next.
+function mapNews(prev, cur) {
+    if (!mapView?.m) return;
+    const items = [];
+    const regs = mapView.m.regions;
+    const ctl = (s, r) => (s.region_control || {})[r] || regs[r]?.owner;
+    const keys = new Set([...Object.keys(prev.region_control || {}), ...Object.keys(cur.region_control || {})]);
+    for (const k of keys) {
+        const r = +k, a = ctl(prev, r), b = ctl(cur, r);
+        if (a === b || !regs[r]) continue;
+        if (b === 'POL') items.push({ r, icon: '🚩', text: `${regs[r].owner === 'POL' ? 'Liberated' : 'Taken'}: ${regs[r].name}`, color: '#7fbf6a' });
+        else if (a === 'POL') items.push({ r, icon: '🏴', text: `Lost to ${nationName(b)}: ${regs[r].name}`, color: '#e06a5a' });
+    }
+    for (const k of Object.keys(cur.nuked || {})) {
+        if (!(prev.nuked || {})[k]) items.push({ r: +k, icon: '☢', text: `Atomic strike: ${regs[k]?.name}`, color: '#ffd54a', kind: 'nuke' });
+    }
+    const prevProjects = new Set((prev.projects || []).map((p) => p.id));
+    const curProjects = new Set((cur.projects || []).map((p) => p.id));
+    const ptName = (t) => cur.derived.project_types.find((x) => x.id === t)?.name || t;
+    for (const p of prev.projects || []) {
+        if (!curProjects.has(p.id)) items.push({ r: p.province, icon: '🏭', text: `Completed: ${ptName(p.type)} — ${regs[p.province]?.name}`, color: '#7fbf6a' });
+    }
+    for (const p of cur.projects || []) {
+        if (!prevProjects.has(p.id)) items.push({ r: p.province, icon: '🏗', text: `Started: ${ptName(p.type)} — ${regs[p.province]?.name}`, color: '#ffd54a' });
+    }
+    const seen = new Set();
+    for (const f of cur.derived.fronts || []) {
+        for (const [, to] of f.attacks || []) {
+            if (seen.has(to) || seen.size >= 4) continue;
+            seen.add(to);
+            items.push({ r: to, icon: '⚔', text: `Fighting: ${regs[to]?.name}`, color: '#ff8c3a' });
+        }
+    }
+    const cap = polishCapital();
+    const units = [];
+    for (const [id, n] of Object.entries(cur.military?.units || {})) {
+        const d = Math.round(n - (prev.military?.units?.[id] || 0));
+        if (d >= 1) units.push(`${d} ${cur.derived.unit_types.find((u) => u.id === id)?.name || id}`);
+    }
+    if (units.length && cap) items.push({ ...cap, icon: '🎖', text: `New formations: ${units.join(', ')}`, color: '#9fc4ff' });
+    for (const t of Object.keys(cur.tech?.researched || {})) {
+        if (!prev.tech?.researched?.[t] && cap) {
+            items.push({ ...cap, icon: '💡', text: `Research: ${cur.derived.techs.find((x) => x.id === t)?.name || t}`, color: '#c9a2ff' });
+        }
+    }
+    for (const it of items) {
+        if (it.r !== undefined) Object.assign(it, regionXY(it.r) || {});
+    }
+    const located = items.filter((it) => it.x !== undefined);
+    const box = $('map-news');
+    if (!located.length) { box.classList.add('hidden'); return; }
+    // Bursts where things happened, one after another.
+    located.forEach((it, i) => mapFx?.burst(it.x, it.y, it.kind || 'news', `${it.icon} ${it.text}`, it.color, i * 700));
+    box.innerHTML = `<h4><span>${esc(dateText(cur.date))} on the map</span><button class="small close" id="map-news-close">✕</button></h4>` +
+        located.map((it, i) => `<button class="item" data-news="${i}"><span class="ic">${it.icon}</span>${esc(it.text)}</button>`).join('');
+    box.classList.remove('hidden');
+    $('map-news-close').onclick = () => box.classList.add('hidden');
+    box.querySelectorAll('[data-news]').forEach((b) => b.onclick = () => {
+        const it = located[+b.dataset.news];
+        showTab('map');
+        mapView.flyTo(it.x, it.y, Math.max(mapView.zoom, 24));
+        setTimeout(() => mapFx.burst(it.x, it.y, it.kind || 'news', `${it.icon} ${it.text}`, it.color), 700);
+    });
+}
+
+function dateText(d) {
+    return `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.month - 1]} ${d.year}`;
+}
+
 // ---------- charts ----------
 
 function drawChart(canvasId, title, series, fmt = (v) => num(v)) {
@@ -1382,7 +1508,7 @@ function initMap() {
             tip.classList.remove('hidden');
         },
     });
-    mapReady = mapView.load('data/world.json').catch((e) => toast('Map failed to load: ' + e.message));
+    mapReady = mapView.load('data/world.json').then(() => syncMapFx()).catch((e) => toast('Map failed to load: ' + e.message));
     document.querySelectorAll('.map-toolbar [data-mode]').forEach((b) => b.onclick = () => {
         mapView.mode = b.dataset.mode === 'diplomatic' ? 'diplomatic' : b.dataset.mode;
         document.querySelectorAll('.map-toolbar [data-mode]').forEach((x) => x.classList.toggle('active', x === b));
@@ -1393,6 +1519,11 @@ function initMap() {
     $('map-home').onclick = view(22.5, 52.0, 14);
     $('map-europe').onclick = view(15, 50, 4.5);
     $('map-world').onclick = view(10, 20, 1.4);
+    $('map-big').onclick = () => {
+        document.body.classList.toggle('bigmap');
+        $('map-big').classList.toggle('active', document.body.classList.contains('bigmap'));
+    };
+    mapFx = new MapFx(mapView, $('map-fx'));
 }
 
 function renderProvincePanel() {

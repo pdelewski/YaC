@@ -523,6 +523,22 @@ government-in-exile play after capitulation.
   after 1949) strikes back: GDP −15%, stability −25. Bombed regions carry a ☢
   marker on the map. The 1945 Trinity event acknowledges a Polish bomb.
 
+### Living map
+
+- `web/campaign/mapfx.js`: `MapFx`, a transparent canvas (`#map-fx`) over
+  the map, redrawn about 30 times a second on its own; it follows the map's
+  pan and zoom through `toScreen`. The scene comes from the game state
+  (`syncMapFx` in `campaign.js`): battles at the provinces the fronts
+  attack (fire, smoke, flashes; enemy thrusts weaker), marching chevrons
+  along the army arrows, factory halls with smoking chimneys at the
+  provinces' plants (zoom ≥ 6), cranes with a progress ring at projects
+  under way, a star at Warsaw, a glow at struck regions.
+- `mapNews(prev, cur)` runs when a month ends: province control changes,
+  atomic strikes, projects started and finished, fighting, new formations
+  and research become labelled bursts on the map and a clickable list in
+  the corner; a click flies there (`WorldMapView.flyTo`, eased, 0.9 s).
+- ⛶ (`#map-big`) hides the side panels; the map takes the whole window.
+
 ### Walkthrough — a recorded campaign
 
 - Two plans (`walkPlans` in `record.go`): *careful* and *nuclear*. The
