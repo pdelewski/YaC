@@ -60,7 +60,7 @@ class MapFx {
         for (const b of s.battles) this.drawBattle(ctx, b, sec, dt, onScreen, z);
         this.drawParticles(ctx, dt);
         // Smoke and fire never cover an army counter.
-        for (const h of v.armyHits || []) ctx.clearRect(h.x - 3, h.y - 13, h.w + 13, h.h + 16);
+        for (const h of [...(v.armyHits || []), ...(v.fleetHits || [])]) ctx.clearRect(h.x - 3, h.y - 13, h.w + 13, h.h + 16);
         this.drawBursts(ctx, t, onScreen);
     }
 

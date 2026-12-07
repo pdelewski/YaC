@@ -545,6 +545,39 @@ government-in-exile play after capitulation.
   war on every independent nation on the other side; the chosen side are
   its allies in those wars.
 
+### Navy, landings and airdrops (`navy.go`)
+
+- 22 sea zones (`seaZones`, with a hand-drawn adjacency graph); every
+  coastal region gets the zones its shore touches (`assignZones`: ocean
+  tiles next to the region, nearest zone centre).
+- Ships not in a fleet are in port (`portShips`); `CreateFleet` takes them
+  to sea from the home port (Gdynia's zone). Orders: hold, move (three
+  zones a month in war, at once in peace), raid, bombard a province.
+- Enemy navies: `navalShare` of a nation's forces (Britain 30%, Japan 25%,
+  USA 22%, Germany 8%, USSR 5%), spread over `navalBases` or its coasts;
+  rebuilt at 3% of the gap a month.
+- `navalMonth` (before `warTick`): fleets sail; in each zone with Polish
+  fleets and enemy ships a battle (losses scale with the strength ratio,
+  allied navies help); `SeaControl` per zone; raids cut enemy GDP;
+  bombardment supports attacks and landings (`bombard`) and wears down the
+  defenders. No fleets, no battles: the historical walkthroughs are
+  unchanged.
+- Sea lane: holding Gdynia's zone with a way to the North Sea adds 30% to
+  wartime import access. `supplyNetwork` adds held coastal provinces off a
+  held zone.
+- Landings (`OrderLand`): an army in a Polish coastal province, any enemy
+  coast; it goes in when a Polish fleet holds a zone off the target, at
+  60% strength plus bombardment against `landingDefence` (the local enemy
+  forces or a coastal garrison of 3–28% of the enemy army). Airdrops
+  (`OrderAirdrop`): armies of airborne brigades only (new unit, needs
+  Aviation), up to four provinces beyond Polish land, at 75%. A failed
+  landing costs 15% (airdrop 30%) more. A beachhead opens a land front; a
+  distant enemy that loses over half its land sues for peace.
+- UI: Navy section in the Military tab; fleets, enemy navies and zone names
+  and control on the map; click a fleet, then a sea (sail) or an enemy
+  coast (bombard); an army in a port or of airborne troops lands or drops
+  on a click. Battles, raids, landings and airdrops join the month's news.
+
 ### Living map
 
 - `web/campaign/mapfx.js`: `MapFx`, a transparent canvas (`#map-fx`) over

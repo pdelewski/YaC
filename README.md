@@ -59,6 +59,15 @@ Intermarium bloc.
   the powers on either side; keep every province held at the peace (a
   nation that loses all its land ceases to exist); research anything once
   its prerequisites are done, without the world's discovery dates.
+- **Navy and landings**: build destroyers and submarines (cheaper with a
+  shipyard on the coast), form fleets in Gdynia and command them on the map
+  across 22 sea zones: hold a zone (fight the enemy fleet for it), sail,
+  raid enemy shipping or bombard an enemy coast. Enemy navies sit in their
+  home waters. A zone Poland holds keeps imports coming through Gdynia in
+  wartime and supplies troops ashore. Armies in a Polish port **land** on
+  any enemy coast off which a Polish fleet holds the sea — even Sweden,
+  Britain or America — and airborne brigades (with Aviation) **drop** on
+  enemy provinces up to four beyond the front.
 - **War**: field armies you compose, place and command on the map (hold,
   fighting retreat, move, attack) or leave to the general staff; enemy
   thrusts and intelligence, encirclement, weekly combat rounds, allies,

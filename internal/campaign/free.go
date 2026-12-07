@@ -21,7 +21,11 @@ var reachWeight = map[string]float64{
 // of allied powers fighting it.
 func (c *Campaign) polishReach(w *War) float64 {
 	p := 0.0
+	port := c.portShips() // ships in fleets fight their own battles
 	for id, n := range c.Military.Units {
+		if isShip(id) {
+			n = port[id]
+		}
 		if ut := unitTypeByID[id]; ut != nil && reachWeight[id] > 0 {
 			p += n * ut.Power * c.unitQuality(ut) * reachWeight[id]
 		}
@@ -72,10 +76,14 @@ func (c *Campaign) distantMonth(w *War, rng *rand.Rand) {
 	// Sea and air battles: losses fall on the fleet and the air force.
 	frac := 0.04 * clamp(1/math.Max(ratio, 0.01), 0.3, 3) / luck
 	lost := 0.0
+	port := c.portShips()
 	for id, n := range c.Military.Units {
+		if isShip(id) {
+			n = port[id] // fleets at sea fight their own battles
+		}
 		if ut := unitTypeByID[id]; ut != nil && reachWeight[id] > 0 {
 			d := n * frac
-			c.Military.Units[id] = n - d
+			c.Military.Units[id] -= d
 			lost += d * ut.Power * c.unitQuality(ut)
 		}
 	}
@@ -98,7 +106,25 @@ func (c *Campaign) distantMonth(w *War, rng *rand.Rand) {
 	w.PolFront, w.EnemyFront = pol, enemy
 	w.Report = fmt.Sprintf("no land front; at sea and in the air our %.0f vs their %.0f (%s)", pol, enemy, balanceText(enemy/math.Max(pol, 1)))
 
-	if c.hasPendingPeace(w.Enemy) || w.Months < 6 || w.PeaceOffered > 0 && w.Weeks-w.PeaceOffered < 12 {
+	if c.hasPendingPeace(w.Enemy) || w.PeaceOffered > 0 && w.Weeks-w.PeaceOffered < 12 {
+		return
+	}
+	// Land taken by landings: a nation that has lost most of it gives up.
+	held, total := 0.0, 0.0
+	for r, reg := range c.Regions {
+		if reg.Owner == w.Enemy {
+			total += reg.Value
+			if c.regionController(r) == PlayerNation {
+				held += reg.Value
+			}
+		}
+	}
+	if total > 0 && held/total > 0.5 {
+		w.PeaceOffered = w.Weeks
+		c.offerPeace(w, "annex")
+		return
+	}
+	if w.Months < 6 {
 		return
 	}
 	terms := ""

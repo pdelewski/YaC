@@ -114,6 +114,14 @@ type Campaign struct {
 
 	AIWars []*AIWar `json:"ai_wars"`
 
+	// The navy: Polish fleets, enemy navies, who holds each sea zone this
+	// month, and this month's battles and landings (for the map).
+	Fleets     []*Fleet           `json:"fleets,omitempty"`
+	Navies     map[string]float64 `json:"navies,omitempty"`
+	SeaControl map[string]string  `json:"sea_control,omitempty"`
+	SeaBattles []SeaBattle        `json:"sea_battles,omitempty"`
+	bombard    map[int]float64    // fleet support for attacks on coastal provinces this month
+
 	Treaties []*Treaty          `json:"treaties"`
 	Control  map[string]string  `json:"control"` // annexed nation -> controller
 	Tension  map[string]float64 `json:"tension"` // war preparation against Poland, 0..100
@@ -167,6 +175,7 @@ func (c *Campaign) EndTurn() error {
 
 	c.expireProposals()
 	c.processAgreements() // payments, maturities, defaults
+	c.navalMonth()        // fleets sail and fight; sea control
 	c.warTick()           // four weekly combat rounds
 	if c.GameOver {
 		c.recordHistory()

@@ -22,10 +22,12 @@ const (
 
 // ArmyOrders describes the orders for the UI.
 var ArmyOrders = map[string]string{
-	OrderHold:   "Hold the province: full bonus from terrain and fortifications.",
-	OrderDelay:  "Fighting retreat: give ground when pressed, with light losses.",
-	OrderMove:   "Move by rail to another province (two provinces a week in wartime).",
-	OrderAttack: "Attack a neighbouring enemy-held province and advance into it if successful.",
+	OrderHold:    "Hold the province: full bonus from terrain and fortifications.",
+	OrderDelay:   "Fighting retreat: give ground when pressed, with light losses.",
+	OrderMove:    "Move by rail to another province (two provinces a week in wartime).",
+	OrderAttack:  "Attack a neighbouring enemy-held province and advance into it if successful.",
+	OrderLand:    "Land from the sea on an enemy coast: the army must be in a Polish port and a Polish fleet must hold the sea off the target.",
+	OrderAirdrop: "Drop airborne brigades on an enemy province up to four provinces beyond the front.",
 }
 
 // Army is a field army.
@@ -384,6 +386,14 @@ func (c *Campaign) OrderArmy(id, order string, target int, auto bool) error {
 		if !c.attackable(a.Location, target) {
 			return &ActionError{"The target must be a neighbouring province held by an enemy."}
 		}
+	case OrderLand:
+		if !containsInt(c.landingOptions(a), target) {
+			return &ActionError{"A landing needs an army in a Polish port, a fleet at sea and an enemy coast as the target."}
+		}
+	case OrderAirdrop:
+		if !containsInt(c.airdropOptions(a), target) {
+			return &ActionError{"An airdrop needs an army of airborne brigades only and an enemy province within four provinces of Polish-held land."}
+		}
 	default:
 		target = 0
 	}
@@ -408,7 +418,19 @@ func (c *Campaign) attackable(from, target int) bool {
 
 // supplyNetwork: provinces connected to the capital.
 func (c *Campaign) supplyNetwork() map[int]int {
-	return c.distances(c.capitalRegion())
+	d := c.distances(c.capitalRegion())
+	// Beachheads and conquered coasts are supplied over a sea Poland holds.
+	for _, r := range c.seaSupplied(d) {
+		if _, ok := d[r]; ok {
+			continue
+		}
+		for x, n := range c.distances(r) {
+			if old, ok := d[x]; !ok || n+1 < old {
+				d[x] = n + 1
+			}
+		}
+	}
+	return d
 }
 
 func (c *Campaign) supplyFactor(a *Army) float64 {
@@ -1000,6 +1022,9 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		}
 	}
 
+	// Landings from the sea and the air.
+	c.landings(rng, enemies, polLossByWar)
+
 	// Polish attacks.
 	byTarget := map[int][]*Army{}
 	for _, a := range c.Armies {
@@ -1300,11 +1325,13 @@ func (c *Campaign) autoReinforce() {
 // ArmyView is an army as the UI shows it.
 type ArmyView struct {
 	*Army
-	LocationName  string  `json:"location_name"`
-	TargetName    string  `json:"target_name,omitempty"`
-	X             float64 `json:"x"`
-	Y             float64 `json:"y"`
-	AttackOptions []int   `json:"attack_options"`
+	LocationName   string  `json:"location_name"`
+	TargetName     string  `json:"target_name,omitempty"`
+	X              float64 `json:"x"`
+	Y              float64 `json:"y"`
+	AttackOptions  []int   `json:"attack_options"`
+	LandingOptions []int   `json:"landing_options"`
+	AirdropOptions []int   `json:"airdrop_options"`
 }
 
 // ArmyViews lists the armies for the UI.
@@ -1316,7 +1343,8 @@ func (c *Campaign) ArmyViews() []ArmyView {
 		}
 		reg := c.Regions[a.Location]
 		a.Strength = c.armyStrength(a)
-		v := ArmyView{Army: a, LocationName: reg.Name, X: reg.X, Y: reg.Y, AttackOptions: []int{}}
+		v := ArmyView{Army: a, LocationName: reg.Name, X: reg.X, Y: reg.Y, AttackOptions: []int{},
+			LandingOptions: c.landingOptions(a), AirdropOptions: c.airdropOptions(a)}
 		if a.Target > 0 && a.Target < len(c.Regions) {
 			v.TargetName = c.Regions[a.Target].Name
 		}

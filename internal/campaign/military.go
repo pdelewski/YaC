@@ -33,6 +33,7 @@ var UnitTypes = []UnitType{
 	{"helicopter", "Helicopter regiment", "air", 30, 0.8, 60, "", "helicopters"},
 	{"mbt", "Tank brigade (MBT)", "armour", 90, 2.5, 220, "precision_weapons", "main_battle_tank"},
 	{"missile", "Missile brigade", "army", 120, 2.0, 300, "precision_weapons", "ballistic_missiles"},
+	{"paratroopers", "Airborne brigade", "army", 45, 1.2, 45, "", "aviation"},
 }
 
 var unitTypeByID = func() map[string]*UnitType {

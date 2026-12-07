@@ -71,6 +71,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		"/api/campaign/war/front":         h.warFront,
 		"/api/campaign/war/declare":       h.warDeclare,
 		"/api/campaign/war/join":          h.warJoin,
+		"/api/campaign/fleet/create":      h.fleetCreate,
+		"/api/campaign/fleet/assign":      h.fleetAssign,
+		"/api/campaign/fleet/order":       h.fleetOrder,
+		"/api/campaign/fleet/disband":     h.fleetDisband,
 		"/api/campaign/war/peace":         h.warPeace,
 		"/api/campaign/war/nuke":          h.warNuke,
 		"/api/campaign/military/nuke":     h.militaryNuke,
@@ -197,6 +201,7 @@ type Derived struct {
 	Occupied      float64                               `json:"occupied"`
 	WorldWars     []AIWarView                           `json:"world_wars"`
 	Goals         []GoalStatus                          `json:"goals"`
+	Navy          NavyView                              `json:"navy"`
 }
 
 // WillingnessView is an AI power's attitude to a treaty proposal.
@@ -268,6 +273,7 @@ func (h *Handler) view() *View {
 		Occupied:      c.occupiedShare(),
 		WorldWars:     c.WorldWars(),
 		Goals:         c.GoalStatuses(),
+		Navy:          c.navyView(),
 	}
 	if c.Wars == nil {
 		c.Wars = []*War{}
@@ -671,6 +677,63 @@ func (h *Handler) warDeclare(r *http.Request) (interface{}, error) {
 	return h.view(), nil
 }
 
+func (h *Handler) fleetCreate(r *http.Request) (interface{}, error) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if _, err := h.c.CreateFleet(req.Name); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) fleetAssign(r *http.Request) (interface{}, error) {
+	var req struct {
+		ID    string  `json:"id"`
+		Unit  string  `json:"unit"`
+		Count float64 `json:"count"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.AssignShips(req.ID, req.Unit, req.Count); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) fleetOrder(r *http.Request) (interface{}, error) {
+	var req struct {
+		ID     string `json:"id"`
+		Order  string `json:"order"`
+		Zone   string `json:"zone"`
+		Region int    `json:"region"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.OrderFleet(req.ID, req.Order, req.Zone, req.Region); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) fleetDisband(r *http.Request) (interface{}, error) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.DisbandFleet(req.ID); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
 func (h *Handler) warJoin(r *http.Request) (interface{}, error) {
 	var req struct {
 		War   string `json:"war"`
@@ -815,6 +878,9 @@ func (h *Handler) load(r *http.Request) (interface{}, error) {
 	}
 	if c.FiredEvents == nil {
 		c.FiredEvents = map[string]bool{}
+	}
+	if h.world != nil && len(c.Regions) == len(h.world.Regions) {
+		c.assignZones(h.world) // saves from before the navy
 	}
 	h.c = c
 	return h.view(), nil

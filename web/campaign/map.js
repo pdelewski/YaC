@@ -38,13 +38,20 @@ function hexRGB(hex) {
 }
 
 class WorldMapView {
-    constructor(canvas, { onSelect, onHover, onArmy, onOrder } = {}) {
+    constructor(canvas, { onSelect, onHover, onArmy, onOrder, onFleet, onFleetOrder } = {}) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
         this.onSelect = onSelect;
         this.onHover = onHover;
         this.onArmy = onArmy;   // army counter clicked: (id)
         this.onOrder = onOrder; // province clicked while an army is selected: (armyId, region)
+        this.onFleet = onFleet;           // fleet counter clicked: (id)
+        this.onFleetOrder = onFleetOrder; // map clicked while a fleet is selected: (fleetId, tileInfo)
+        this.fleets = [];       // [{id, label, x, y, strength, order, ships}]
+        this.enemyFleets = [];  // [{x, y, strength, control}]
+        this.seaZones = [];     // [{id, name, x, y, control}]
+        this.selectedFleet = null;
+        this.fleetHits = [];
         this.armies = [];       // [{id, label, x, y, strength, order, auto, supplied}]
         this.enemyForces = [];  // [{x, y, strength, thrust}]
         this.arrows = [];       // [{x1, y1, x2, y2, color, dash}]
@@ -463,9 +470,112 @@ class WorldMapView {
         this.drawCities(x0, y0, x1, y1);
         this.drawLabels(x0, y0, x1, y1);
         if (this.mode === 'industry') this.drawIndustry();
+        this.drawSeaZones();
         this.drawEnemyForces();
         this.drawArrows();
         this.drawArmies();
+        this.drawFleets();
+    }
+
+    // Sea zone names, and who holds each zone in wartime.
+    drawSeaZones() {
+        const ctx = this.ctx, z = this.zoom;
+        if (z < 2.5 || !this.seaZones.length) return;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `italic ${Math.min(15, 8 + z * 0.35)}px Georgia`;
+        for (const s of this.seaZones) {
+            const [sx, sy] = this.toScreen(s.x, s.y);
+            const yy = sy + 30;
+            ctx.fillStyle = 'rgba(200,225,255,0.55)';
+            ctx.fillText(s.name, sx, yy);
+            if (s.control) {
+                const w = ctx.measureText(s.name).width;
+                const pol = s.control === 'POL';
+                ctx.fillStyle = pol ? '#ffffff' : '#7a1010';
+                ctx.fillRect(sx + w / 2 + 6, yy - 6, 10, 5);
+                ctx.fillStyle = pol ? '#c8102e' : '#c03030';
+                ctx.fillRect(sx + w / 2 + 6, yy - 1, 10, 5);
+            }
+        }
+        ctx.textAlign = 'left';
+    }
+
+    // Polish fleets: a card with a warship; enemy navies: a red warship.
+    drawFleets() {
+        const ctx = this.ctx;
+        const W = 60, H = 34;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const f of this.enemyFleets) {
+            const [sx, sy] = this.toScreen(f.x, f.y);
+            const x = sx, y = sy - 36;
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 5;
+            ctx.fillStyle = 'rgba(110,14,14,0.92)';
+            armyRound(ctx, x - 26, y - 13, 52, 26, 5); ctx.fill();
+            ctx.restore();
+            ctx.strokeStyle = '#ffb0a0'; ctx.lineWidth = 1;
+            armyRound(ctx, x - 26, y - 13, 52, 26, 5); ctx.stroke();
+            shipPicture(ctx, x, y - 3, 0.8, '#ffe0d8');
+            ctx.fillStyle = '#fff'; ctx.font = 'bold 9px Georgia';
+            ctx.fillText(`~${f.strength >= 1000 ? (f.strength / 1000).toFixed(1) + 'k' : Math.round(f.strength)}`, x, y + 8);
+        }
+        this.fleetHits = [];
+        for (const f of this.fleets) {
+            const [cx, cy] = this.toScreen(f.x, f.y);
+            const sx = Math.round(cx - W / 2), sy = Math.round(cy - H / 2);
+            const sel = f.id === this.selectedFleet;
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+            const g = ctx.createLinearGradient(0, sy, 0, sy + H);
+            g.addColorStop(0, '#e8f0fa'); g.addColorStop(1, '#b8c8dc');
+            ctx.fillStyle = g;
+            armyRound(ctx, sx, sy, W, H, 5); ctx.fill();
+            ctx.restore();
+            ctx.save();
+            armyRound(ctx, sx, sy, W, H, 5); ctx.clip();
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(sx, sy, W, 3);
+            ctx.fillStyle = '#c8102e'; ctx.fillRect(sx, sy + 3, W, 3);
+            // Waves.
+            ctx.strokeStyle = 'rgba(40,80,140,0.45)'; ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = sx; x <= sx + W; x += 6) ctx.quadraticCurveTo(x + 1.5, sy + 22, x + 3, sy + 24), ctx.quadraticCurveTo(x + 4.5, sy + 26, x + 6, sy + 24);
+            ctx.stroke();
+            ctx.restore();
+            ctx.strokeStyle = sel ? '#ffd54a' : '#1a2a40';
+            ctx.lineWidth = sel ? 3 : 1.2;
+            armyRound(ctx, sx, sy, W, H, 5); ctx.stroke();
+            shipPicture(ctx, sx + W / 2, sy + 16, 1, '#2a3a52');
+            if ((f.ships?.submarine || 0) >= 0.5) shipPicture(ctx, sx + 9, sy + 13, 0.4, '#2a3a52', true);
+            ctx.fillStyle = '#10243e'; ctx.font = 'bold 9px Georgia';
+            const st = f.strength >= 1000 ? (f.strength / 1000).toFixed(1) + 'k' : Math.round(f.strength);
+            ctx.fillText(`${f.label.length > 12 ? f.label.slice(0, 11) + '…' : f.label} · ${st}`, sx + W / 2, sy + H - 5);
+            const badge = { raid: '🌊', bombard: '💥', move: '➜' }[f.order];
+            if (badge) {
+                ctx.fillStyle = { raid: '#1d5d9b', bombard: '#c0392b', move: '#1d5d9b' }[f.order];
+                ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+                ctx.beginPath(); ctx.arc(sx + W - 1, sy + 1, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#fff'; ctx.font = 'bold 9px sans-serif';
+                ctx.fillText(badge, sx + W - 1, sy + 2);
+            }
+            this.fleetHits.push({ id: f.id, x: sx, y: sy, w: W, h: H });
+        }
+        ctx.textAlign = 'left';
+    }
+
+    fleetAt(sx, sy) {
+        for (let i = this.fleetHits.length - 1; i >= 0; i--) {
+            const h = this.fleetHits[i];
+            if (sx >= h.x && sx <= h.x + h.w && sy >= h.y && sy <= h.y + h.h) return h.id;
+        }
+        return null;
+    }
+
+    selectFleet(id) {
+        this.selectedFleet = id;
+        this.canvas.style.cursor = id ? 'crosshair' : '';
+        this.render();
     }
 
     // Plant chips stacked under each province's centre.
@@ -841,9 +951,14 @@ class WorldMapView {
         window.addEventListener('mouseup', (e) => {
             if (drag && !drag.moved && e.target === c && this.ready) {
                 const army = this.armyAt(e.offsetX, e.offsetY);
+                const fleet = this.fleetAt(e.offsetX, e.offsetY);
                 const info = this.tileInfo(e.offsetX, e.offsetY);
-                if (army) {
+                if (fleet) {
+                    if (this.onFleet) this.onFleet(fleet);
+                } else if (army) {
                     if (this.onArmy) this.onArmy(army);
+                } else if (this.selectedFleet && info && this.onFleetOrder) {
+                    this.onFleetOrder(this.selectedFleet, info);
                 } else if (this.selectedArmy && info && info.region && this.onOrder) {
                     this.onOrder(this.selectedArmy, info.region);
                 } else {
@@ -866,6 +981,7 @@ class WorldMapView {
         c.addEventListener('mouseleave', () => this.onHover && this.onHover(null));
         c.addEventListener('contextmenu', (e) => {
             if (this.selectedArmy) { e.preventDefault(); if (this.onArmy) this.onArmy(null); }
+            if (this.selectedFleet) { e.preventDefault(); if (this.onFleet) this.onFleet(null); }
         });
         c.addEventListener('wheel', (e) => {
             e.preventDefault();
@@ -882,7 +998,7 @@ class WorldMapView {
     }
 }
 
-const armyKindColor = { infantry: '#5b6b3a', cavalry: '#9a6a32', armour: '#4a4f57', motorised: '#3f6a7a', artillery: '#8a2a20', air: '#3a6ab0' };
+const armyKindColor = { airborne: '#5a4a8a', infantry: '#5b6b3a', cavalry: '#9a6a32', armour: '#4a4f57', motorised: '#3f6a7a', artillery: '#8a2a20', air: '#3a6ab0' };
 
 function armyRound(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -948,6 +1064,15 @@ function armyPicture(ctx, kind, x, y, s, color) {
         armyRound(ctx, -15, -4, 30, 5, 2.5); ctx.fill();
         armyRound(ctx, -6, 8, 12, 3, 1.5); ctx.fill();
         break;
+    case 'airborne': // a parachute with a soldier under it
+        ctx.beginPath(); ctx.arc(0, -6, 11, Math.PI, 0); ctx.closePath(); ctx.fill();
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        for (const k of [-11, -4, 4, 11]) { ctx.moveTo(k, -6); ctx.lineTo(0, 6); }
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 7.5, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(-2, 9, 4, 6);
+        break;
     default: // infantry: a soldier in a helmet with a rifle
         ctx.beginPath(); ctx.arc(0, -8, 3.6, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.ellipse(0, -10, 6, 2.6, 0, Math.PI, 0); ctx.fill();
@@ -958,6 +1083,33 @@ function armyPicture(ctx, kind, x, y, s, color) {
         ctx.beginPath(); ctx.moveTo(5, 7); ctx.lineTo(8, -17); ctx.stroke();
         ctx.lineWidth = 2.2;
         ctx.beginPath(); ctx.moveTo(4, -3); ctx.lineTo(7, 2); ctx.stroke();
+    }
+    ctx.restore();
+}
+
+// shipPicture: a warship in profile (or a submarine) centred at (x, y).
+function shipPicture(ctx, x, y, s, color, sub) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    if (sub) {
+        ctx.beginPath(); ctx.ellipse(0, 3, 16, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+        armyRound(ctx, -4, -4, 8, 6, 2); ctx.fill();
+        ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(1, -4); ctx.lineTo(1, -9); ctx.stroke();
+    } else {
+        // Hull with a raked bow.
+        ctx.beginPath();
+        ctx.moveTo(-20, 1); ctx.lineTo(20, 1); ctx.lineTo(16, 6); ctx.lineTo(-17, 6); ctx.closePath(); ctx.fill();
+        // Superstructure, bridge, funnels, mast, guns.
+        ctx.fillRect(-10, -3, 16, 4);
+        ctx.fillRect(-4, -7, 6, 4);
+        ctx.fillRect(-12, -6, 3, 3);
+        ctx.fillRect(3, -6, 3, 3);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(-1, -7); ctx.lineTo(-1, -13); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(8, -1); ctx.lineTo(16, -3); ctx.moveTo(-12, -1); ctx.lineTo(-19, -3); ctx.stroke();
     }
     ctx.restore();
 }

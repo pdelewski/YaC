@@ -401,6 +401,7 @@ function renderMilitary() {
             ${n >= 1 ? `<button class="small danger" data-disband="${u.id}">−1</button>` : ''}</td></tr>`;
     }
     html += '</table>';
+    html += renderNavy();
 
     const ind = state.industry || {};
     html += `<h3>Production queue (${m.queue.length})</h3>
@@ -436,6 +437,7 @@ function renderMilitary() {
     tab.querySelectorAll('[data-disband]').forEach((b) => b.onclick = () => confirm('Disband one formation? Its soldiers go to the reserve.') &&
         act('/military/disband', { unit: b.dataset.disband, count: 1 }));
     tab.querySelectorAll('[data-dequeue]').forEach((b) => b.onclick = () => act('/military/dequeue', { index: parseInt(b.dataset.dequeue, 10) }));
+    bindNavy(tab);
     tab.querySelectorAll('[data-arms]').forEach((b) => b.onclick = async () => {
         const qty = parseInt(prompt(`How many? (${b.dataset.price} mln zł each)`, '2'), 10);
         if (!qty) return;
@@ -629,8 +631,157 @@ function syncIndustryMap() {
     mapView.render();
 }
 
-const ORDER_NAMES = { hold: 'Hold', delay: 'Fighting retreat', move: 'Move', attack: 'Attack' };
+const ORDER_NAMES = { hold: 'Hold', delay: 'Fighting retreat', move: 'Move', attack: 'Attack', land: 'Landing', airdrop: 'Airdrop' };
+const FLEET_ORDER_NAMES = { hold: 'Hold the zone', move: 'Sail', raid: 'Raid shipping', bombard: 'Bombard' };
 let selectedArmy = null;
+let selectedFleet = null;
+let openFleet = null;
+
+// ---------- the navy ----------
+
+function shipSummary(ships) {
+    const types = state.derived.unit_types;
+    return types.filter((t) => (ships?.[t.id] || 0) >= 0.05).map((t) => `${num(ships[t.id], ships[t.id] % 1 ? 1 : 0)} ${t.name.toLowerCase()}${ships[t.id] >= 1.5 ? 's' : ''}`).join(', ')
+        || '<span class="muted">none</span>';
+}
+
+function fleetOrderText(f) {
+    let s = FLEET_ORDER_NAMES[f.order] || f.order;
+    if (f.order === 'bombard' && f.region_name) s += ' ' + esc(f.region_name);
+    if (f.target_name) s += ` → ${esc(f.target_name)}`;
+    return s;
+}
+
+function renderNavy() {
+    const nv = state.derived.navy;
+    if (!nv || !mapView?.m) return '';
+    const zones = nv.zones;
+    const ctl = (z) => z.control ? (z.control === 'POL' ? '<span class="pos">Polish</span>' : `<span class="neg">${esc(nationName(z.control))}</span>`) : '<span class="muted">open</span>';
+    let html = `<h3>⚓ Navy</h3><div class="note">Home port: <b>${esc(nv.home_port || 'none — Poland holds no coast')}</b>${nv.home_zone ? ` (${esc(zones.find((z) => z.id === nv.home_zone)?.name)})` : ''}
+        · shipyards ${nv.shipyards} · in port: ${shipSummary(nv.port)}.
+        Build destroyers and submarines above (a Shipyard project in a coastal province builds them without the 40% import premium).
+        Form a fleet from the ships in port and command it here or on the map: click the fleet, then a sea to sail there or an enemy coast
+        to bombard it. A fleet holding a zone keeps it for Polish shipping${state.wars.length ? (nv.sea_lane ? ' — <span class="pos">imports reach Gdynia by sea</span>' : ' — <span class="neg">the sea lane to Gdynia is closed</span>') : ''},
+        supplies troops ashore and lets armies in a Polish port <b>land</b> on an enemy coast there.</div>`;
+    html += `<table class="grid"><tr><th>Fleet</th><th>Zone</th><th>Orders</th><th class="num">Strength</th><th></th></tr>`;
+    for (const f of nv.fleets) {
+        html += `<tr class="${selectedFleet === f.id ? 'selected' : ''}"><td><b>${esc(f.name)}</b><div class="note">${shipSummary(f.ships)}</div></td>
+            <td>${esc(f.zone_name)}</td><td>${fleetOrderText(f)}${f.report ? `<div class="note">${esc(f.report)}</div>` : ''}</td>
+            <td class="num">${num(f.strength)}</td>
+            <td><button class="small" data-fleet-map="${f.id}">On map</button>
+                <button class="small" data-fleet-edit="${f.id}">${openFleet === f.id ? 'Close' : 'Ships & orders'}</button></td></tr>`;
+        if (openFleet === f.id) {
+            html += `<tr><td colspan="5">`;
+            if (f.at_home) {
+                html += `<table class="grid"><tr><th>Ship</th><th class="num">In fleet</th><th class="num">In port</th><th></th></tr>`;
+                for (const t of state.derived.unit_types.filter((t) => t.branch === 'navy')) {
+                    const inF = f.ships[t.id] || 0, port = nv.port[t.id] || 0;
+                    if (inF < 0.05 && port < 0.05) continue;
+                    html += `<tr><td>${esc(t.name)}</td><td class="num">${num(inF, 1)}</td><td class="num">${num(port, 1)}</td><td>
+                        ${[-1, 1].map((n) => `<button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="${n}" ${(n < 0 ? inF < 0.05 : port < 0.05) ? 'disabled' : ''}>${n > 0 ? '+1' : '−1'}</button>`).join('')}
+                        <button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="${n999(port)}" ${port < 0.05 ? 'disabled' : ''}>all</button></td></tr>`;
+                }
+                html += `</table>`;
+            } else {
+                html += `<div class="note">Ships join or leave the fleet in the home port.</div>`;
+            }
+            html += `<div class="form-grid" style="margin-top:6px">
+                <label>Order<select data-fo-order="${f.id}">${Object.entries(FLEET_ORDER_NAMES).map(([k, v]) =>
+                    `<option value="${k}" ${f.order === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+                <label>Sail to<select data-fo-zone="${f.id}">${zones.map((z) => `<option value="${z.id}" ${(f.target || f.zone) === z.id ? 'selected' : ''}>${esc(z.name)}</option>`).join('')}</select></label>
+                <label>Bombard<select data-fo-region="${f.id}">${f.bombard_options.length ? f.bombard_options.map((r) =>
+                    `<option value="${r}" ${f.region === r ? 'selected' : ''}>${esc(regionName(r))}</option>`).join('') : '<option value="0">no enemy coast here</option>'}</select></label>
+                <div><button data-fo-apply="${f.id}">Apply</button> <button class="small danger" data-fleet-disband="${f.id}">Disband</button></div>
+                <div class="note">${esc(nv.orders[f.order] || '')}</div></div></td></tr>`;
+        }
+    }
+    html += `</table><div class="form-grid" style="margin-top:6px">
+        <label>New fleet<input id="fleet-name" placeholder="e.g. Baltic Fleet" maxlength="40"></label>
+        <div><button id="fleet-create" ${Object.keys(nv.port).length && nv.home_port ? '' : 'disabled'}>Form fleet from the ships in port</button></div></div>`;
+    if (state.wars.length) {
+        const contested = zones.filter((z) => z.control || z.enemy > 0.5);
+        if (contested.length) {
+            html += `<table class="grid" style="margin-top:6px"><tr><th>Sea zone</th><th>Held by</th><th class="num">Enemy warships</th></tr>${contested.map((z) =>
+                `<tr><td>${esc(z.name)}</td><td>${ctl(z)}</td><td class="num">${z.enemy > 0.5 ? '~' + num(z.enemy) : '—'}</td></tr>`).join('')}</table>`;
+        }
+    }
+    return html;
+}
+
+function bindNavy(tab) {
+    tab.querySelectorAll('[data-fleet-edit]').forEach((b) => b.onclick = () => {
+        openFleet = openFleet === b.dataset.fleetEdit ? null : b.dataset.fleetEdit; renderMilitary();
+    });
+    tab.querySelectorAll('[data-fleet-map]').forEach((b) => b.onclick = () => {
+        const f = state.derived.navy.fleets.find((x) => x.id === b.dataset.fleetMap);
+        showTab('map');
+        chooseFleet(f.id);
+        mapView.flyTo(f.x, f.y, Math.max(mapView.zoom, 6));
+    });
+    tab.querySelectorAll('[data-ship]').forEach((b) => b.onclick = () =>
+        act('/fleet/assign', { id: b.dataset.ship, unit: b.dataset.unit, count: parseFloat(b.dataset.count) }));
+    tab.querySelectorAll('[data-fleet-disband]').forEach((b) => b.onclick = () =>
+        confirm('Disband the fleet? Its ships return to port.') && act('/fleet/disband', { id: b.dataset.fleetDisband }));
+    tab.querySelectorAll('[data-fo-apply]').forEach((b) => b.onclick = () => {
+        const id = b.dataset.foApply;
+        act('/fleet/order', { id, order: tab.querySelector(`[data-fo-order="${id}"]`).value,
+            zone: tab.querySelector(`[data-fo-zone="${id}"]`).value, region: parseInt(tab.querySelector(`[data-fo-region="${id}"]`).value, 10) || 0 });
+    });
+    const create = $('fleet-create');
+    if (create) create.onclick = () => act('/fleet/create', { name: $('fleet-name').value });
+}
+
+// nearestZone: the sea zone of a point on the map.
+function nearestZone(lon, lat) {
+    let best = null, bd = Infinity;
+    for (const z of state.derived.navy.zones) {
+        let dl = Math.abs(lon - z.lon) % 360;
+        if (dl > 180) dl = 360 - dl;
+        const dx = dl * Math.cos((lat + z.lat) / 2 * Math.PI / 180), dy = lat - z.lat;
+        if (dx * dx + dy * dy < bd) { best = z; bd = dx * dx + dy * dy; }
+    }
+    return best;
+}
+
+function chooseFleet(id) {
+    selectedFleet = id;
+    if (id && selectedArmy) { selectedArmy = null; mapView.selectArmy(null); }
+    mapView.selectFleet(id);
+    renderArmyPanel();
+}
+
+function orderFleetOnMap(id, info) {
+    const f = state.derived.navy.fleets.find((x) => x.id === id);
+    if (!f || !info) return;
+    if (info.region) {
+        if (f.bombard_options.includes(info.region) || state.wars.some((w) => w.enemy === (state.region_control?.[info.region] || mapView.m.regions[info.region].owner))) {
+            act('/fleet/order', { id, order: 'bombard', region: info.region });
+        } else toast('A fleet can bombard only an enemy coast. Click a sea to sail there.');
+        return;
+    }
+    const z = nearestZone(info.lon, info.lat);
+    if (z) act('/fleet/order', { id, order: 'move', zone: z.id });
+}
+
+function renderFleetPanel(panel) {
+    const f = state.derived.navy?.fleets.find((x) => x.id === selectedFleet);
+    if (!f) { selectedFleet = null; mapView.selectFleet(null); panel.classList.add('hidden'); return; }
+    panel.classList.remove('hidden');
+    panel.innerHTML = `<button class="small close" id="ap-close">✕</button>
+        <h3>⚓ ${esc(f.name)}</h3>
+        <div>${esc(f.zone_name)} · strength <b>${num(f.strength)}</b></div>
+        <div>${fleetOrderText(f)}</div>
+        <div class="note">${shipSummary(f.ships)}</div>
+        ${f.report ? `<div class="note">${esc(f.report)}</div>` : ''}
+        <div class="budget-buttons" style="margin-top:6px">
+          <button class="small" data-fp="hold" title="${esc(state.derived.navy.orders.hold)}">Hold the zone</button>
+          <button class="small" data-fp="raid" title="${esc(state.derived.navy.orders.raid)}">Raid shipping</button>
+        </div>
+        <div class="note">Click a sea to sail there (${state.wars.length ? 'three zones a month' : 'arrives this month'}), an enemy coast to bombard it.
+        Right-click to deselect.</div>`;
+    $('ap-close').onclick = () => chooseFleet(null);
+    panel.querySelectorAll('[data-fp]').forEach((b) => b.onclick = () => act('/fleet/order', { id: f.id, order: b.dataset.fp }));
+}
 let openArmy = null; // army whose composition editor is open in the War tab
 
 function armyLabel(a) {
@@ -728,11 +879,14 @@ function orderOnMap(id, region) {
     if (!a) return;
     if (region === a.location) act('/army/order', { id, order: 'hold' });
     else if ((a.attack_options || []).includes(region)) act('/army/order', { id, order: 'attack', target: region });
+    else if ((a.airdrop_options || []).includes(region)) act('/army/order', { id, order: 'airdrop', target: region });
+    else if ((a.landing_options || []).includes(region)) act('/army/order', { id, order: 'land', target: region });
     else act('/army/order', { id, order: 'move', target: region });
 }
 
 function renderArmyPanel() {
     const panel = $('army-panel');
+    if (state && selectedFleet) { renderFleetPanel(panel); return; }
     const a = state && selectedArmy && state.derived.armies?.find((x) => x.id === selectedArmy);
     if (!a) {
         panel.classList.add('hidden');
@@ -752,7 +906,9 @@ function renderArmyPanel() {
           <button class="small" data-ap="auto" ${a.auto ? 'disabled' : ''}>General staff</button>
         </div>
         <div class="note">Click a Polish province to move there (${state.wars.length ? 'two provinces a week' : 'arrives this month'}),
-        ${a.attack_options.length ? 'a neighbouring enemy province to attack it' : 'an enemy province next to the army to attack'}.
+        ${a.attack_options.length ? 'a neighbouring enemy province to attack it' : 'an enemy province next to the army to attack'}${
+        a.landing_options?.length ? ', or <b>an enemy coast to land there</b> (a Polish fleet must hold the sea off it)' : ''}${
+        a.airdrop_options?.length ? ', or <b>any enemy province up to four beyond the front for an airdrop</b>' : ''}.
         Right-click to deselect.</div>`;
     $('ap-close').onclick = () => chooseArmy(null);
     panel.querySelectorAll('[data-ap]').forEach((b) => b.onclick = () => b.dataset.ap === 'auto'
@@ -877,7 +1033,8 @@ function renderWar() {
 // armyMix: the army's troops by kind, as shares of its combat power, largest
 // first; the map draws the first as the counter's picture.
 const armyKinds = { infantry: 'infantry', cavalry: 'cavalry', armour: 'armour', mbt: 'armour', motorised: 'motorised',
-    artillery: 'artillery', aa: 'artillery', missile: 'artillery', fighter: 'air', bomber: 'air', jet_fighter: 'air', helicopter: 'air' };
+    artillery: 'artillery', aa: 'artillery', missile: 'artillery', fighter: 'air', bomber: 'air', jet_fighter: 'air', helicopter: 'air',
+    paratroopers: 'airborne' };
 function armyMix(units) {
     const types = state.derived.unit_types || [];
     const by = {};
@@ -902,6 +1059,10 @@ function syncWarMap() {
     const armies = state.derived.armies || [];
     mapView.armies = armies.map((a) => ({ id: a.id, label: armyLabel(a), x: a.x, y: a.y, location: a.location,
         strength: a.strength, order: a.order, auto: a.auto, supplied: a.supplied, mix: armyMix(a.units) }));
+    const nv = state.derived.navy;
+    mapView.fleets = (nv?.fleets || []).map((f) => ({ id: f.id, label: f.name, x: f.x, y: f.y, strength: f.strength, order: f.order, ships: f.ships }));
+    mapView.seaZones = nv?.zones || [];
+    mapView.enemyFleets = state.wars.length ? (nv?.zones || []).filter((z) => z.enemy > 0.5).map((z) => ({ x: z.x, y: z.y, strength: z.enemy, control: z.control })) : [];
     mapView.enemyForces = [];
     const arrows = [];
     for (const f of state.derived.fronts) {
@@ -1382,6 +1543,9 @@ function syncMapFx() {
             if (p) battles.push({ ...p, intensity: 0.5 });
         }
     }
+    for (const b of state.sea_battles || []) {
+        if (b.kind === 'battle' || b.kind === 'raid') battles.push({ x: b.x, y: b.y, intensity: b.kind === 'battle' ? 1 : 0.4, sea: true });
+    }
     const perProvince = {};
     const sites = (state.projects || []).map((pr) => {
         const p = regionXY(pr.province);
@@ -1434,6 +1598,13 @@ function mapNews(prev, cur) {
             seen.add(to);
             items.push({ r: to, icon: '⚔', text: `Fighting: ${regs[to]?.name}`, color: '#ff8c3a' });
         }
+    }
+    // At sea: battles, raids, landings and airdrops.
+    for (const b of cur.sea_battles || []) {
+        const icon = { battle: '⚓', raid: '🌊', landing: '🚢', airdrop: '🪂' }[b.kind] || '⚓';
+        const what = { battle: `Naval battle in the ${b.name}${b.won ? ' — won' : ' — lost'}`, raid: `Raiders in the ${b.name}`,
+            landing: `Landing in ${b.name}${b.won ? ' — ashore' : ' — thrown back'}`, airdrop: `Airdrop on ${b.name}${b.won ? ' — taken' : ' — failed'}` }[b.kind];
+        items.push({ x: b.x, y: b.y, icon, text: what, color: b.won ? '#7fc4ff' : '#e06a5a' });
     }
     const cap = polishCapital();
     const units = [];
@@ -1544,8 +1715,10 @@ const PARTITIONS = { prussian: 'Prussian', austrian: 'Austrian', russian: 'Russi
 function initMap() {
     mapView = new WorldMapView($('map-canvas'), {
         onSelect: (r) => { selectedRegion = r; renderProvincePanel(); },
-        onArmy: (id) => chooseArmy(id === selectedArmy ? null : id),
+        onArmy: (id) => { if (selectedFleet) chooseFleet(null); chooseArmy(id === selectedArmy ? null : id); },
         onOrder: (id, r) => orderOnMap(id, r),
+        onFleet: (id) => chooseFleet(id === selectedFleet ? null : id),
+        onFleetOrder: (id, info) => orderFleetOnMap(id, info),
         onHover: (info, e) => {
             const tip = $('map-tooltip');
             if (!info || !e) { tip.classList.add('hidden'); return; }

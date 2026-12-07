@@ -177,7 +177,7 @@ func (c *Campaign) importAccess() float64 {
 			}
 		}
 	}
-	return math.Min(0.5, access)
+	return math.Min(0.5, access) + c.seaLane()
 }
 
 // activePlants: plant levels in provinces Poland holds.

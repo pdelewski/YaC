@@ -15,15 +15,16 @@ var ErrGameOver = errors.New("the campaign is over")
 
 // RegionInfo is a map region as the war system sees it.
 type RegionInfo struct {
-	ID         int     `json:"id"`
-	Name       string  `json:"name"`
-	Owner      string  `json:"owner"` // owner in 1921
-	X          float64 `json:"x"`
-	Y          float64 `json:"y"`
-	Value      float64 `json:"value"`   // economic weight within its nation, 0..1
-	Defence    float64 `json:"defence"` // terrain multiplier for the defender
-	Neighbours []int   `json:"neighbours"`
-	Tiles      int     `json:"tiles"` // land area in map tiles
+	ID         int      `json:"id"`
+	Name       string   `json:"name"`
+	Owner      string   `json:"owner"` // owner in 1921
+	X          float64  `json:"x"`
+	Y          float64  `json:"y"`
+	Value      float64  `json:"value"`   // economic weight within its nation, 0..1
+	Defence    float64  `json:"defence"` // terrain multiplier for the defender
+	Neighbours []int    `json:"neighbours"`
+	Tiles      int      `json:"tiles"`           // land area in map tiles
+	Zones      []string `json:"zones,omitempty"` // sea zones on its coast
 }
 
 // War is a war between Poland (with allies) and one enemy power.
@@ -143,6 +144,7 @@ func (c *Campaign) initRegions(m *worldmap.Map) {
 			regions[i].Value /= t
 		}
 	}
+	defer c.assignZones(m)
 	c.Regions = regions
 }
 
