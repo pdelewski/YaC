@@ -293,6 +293,9 @@ func (c *Campaign) researchTick() {
 		ts.Researched[t.ID] = true
 		ts.Current = ""
 		c.logf("research", "Research completed: %s.", t.Name)
+		if t.ID == "nuclear_weapon" {
+			c.firstBomb()
+		}
 		if t.Unlocks != "" {
 			c.logf("research", "New capability: %s.", t.Unlocks)
 		}

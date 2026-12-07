@@ -57,13 +57,20 @@ Intermarium bloc.
   with what to do and why. About 40 highlights explain the game. ◀ ▶ (or the
   arrow keys, or clicking the element the arrow points at) move one step,
   « » one month, ⏮ ⏭ between highlights; **Auto** plays on and stops at each
-  highlight; **Play from here** hands the game over to you. A step can be
-  linked directly: `/campaign/?walk=12`.
+  highlight; **Play from here** hands the game over to you. Two walkthroughs:
+  *The careful player* (1921–1941) and *The Polish bomb* (1921–1942: science
+  first, uranium from Czechoslovakia, the bomb in 1939, used in 1940). A step
+  can be linked directly: `/campaign/?walk=12&plan=nuclear`.
+- **Atomic bomb**: the Nuclear Weapon technology gives one bomb; more are
+  built in the Military tab (300 mln zł, 6 months). In war, a bomber squadron
+  drops one on an enemy army or capital (War tab): two bombs, or one on the
+  capital, force a surrender — and every nation turns against Poland; a
+  nuclear enemy strikes back.
 
 Design and status: [docs/POLAND_1921_PLAN.md](docs/POLAND_1921_PLAN.md).
 Tests: `go test ./internal/campaign`. After changing the game rules,
-check the walkthrough with `go run ./cmd/walkthrough` (the log of the recorded
-game; `-steps` lists the highlights). The server records it in memory on the
+check the walkthroughs with `go run ./cmd/walkthrough [-plan nuclear]` (the log of
+the recorded game; `-steps` lists the highlights). The server records it in memory on the
 first request, so it always follows the current rules. The map is rebuilt with
 `scripts/fetch_mapdata.sh` and `go run ./cmd/mapbuild` from public-domain
 Natural Earth and NOAA ETOPO1 data.

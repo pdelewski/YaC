@@ -11,7 +11,7 @@ import (
 
 func TestWalkthroughRecordAndLoad(t *testing.T) {
 	h := &Handler{world: loadWorld(t)}
-	w, err := h.walkRecording()
+	w, err := h.walkRecording("careful")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestWalkthroughRecordAndLoad(t *testing.T) {
 	// Loading a step through the API replaces the game.
 	mux := http.NewServeMux()
 	h.Register(mux)
-	body, _ := json.Marshal(map[string]int{"step": 5})
+	body, _ := json.Marshal(map[string]interface{}{"plan": "careful", "step": 5})
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/campaign/walkthrough/load", bytes.NewReader(body)))
 	if rec.Code != http.StatusOK {
@@ -59,5 +59,22 @@ func TestWalkthroughRecordAndLoad(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `"nations"`) {
 		t.Error("the answer should be the game view")
+	}
+}
+
+func TestNuclearWalkthrough(t *testing.T) {
+	h := &Handler{world: loadWorld(t)}
+	w, err := h.walkRecording("nuclear")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, s := range w.Steps {
+		seen[s.ID] = true
+	}
+	for _, id := range []string{"start", "bank", "uranium", "fission-done", "bomb", "strike-GER", "surrender-GER", "aftermath", "end"} {
+		if !seen[id] {
+			t.Errorf("missing step %s", id)
+		}
 	}
 }

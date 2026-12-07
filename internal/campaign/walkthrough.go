@@ -35,40 +35,54 @@ type WalkClick struct {
 	Count  int               `json:"count"`
 }
 
-// walkRecording plays the walkthrough the first time it is asked for.
-func (h *Handler) walkRecording() (*WalkRecording, error) {
-	if h.walk != nil {
-		return h.walk, nil
+// walkRecording plays a walkthrough the first time it is asked for.
+func (h *Handler) walkRecording(plan string) (*WalkRecording, error) {
+	if plan == "" {
+		plan = walkPlans[0].ID
+	}
+	if w := h.walks[plan]; w != nil {
+		return w, nil
 	}
 	if h.world == nil {
 		return nil, &ActionError{"The walkthrough needs the world map."}
 	}
-	w, err := RecordWalkthrough(h.world, io.Discard)
+	w, err := RecordWalkthrough(h.world, plan, io.Discard)
 	if err != nil {
 		return nil, err
 	}
-	h.walk = w
+	if h.walks == nil {
+		h.walks = map[string]*WalkRecording{}
+	}
+	h.walks[plan] = w
 	return w, nil
 }
 
-// walkthrough lists the steps.
+// walkthrough lists the walkthroughs, and the steps of the one asked for
+// (?plan=id).
 func (h *Handler) walkthrough(r *http.Request) (interface{}, error) {
-	w, err := h.walkRecording()
+	out := map[string]interface{}{"plans": walkPlans}
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		return out, nil
+	}
+	w, err := h.walkRecording(plan)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]interface{}{"steps": w.Steps, "turns": w.Turns}, nil
+	out["plan"], out["steps"], out["turns"] = plan, w.Steps, w.Turns
+	return out, nil
 }
 
 // walkthroughLoad replaces the game with the snapshot of a step.
 func (h *Handler) walkthroughLoad(r *http.Request) (interface{}, error) {
 	var req struct {
-		Step int `json:"step"`
+		Plan string `json:"plan"`
+		Step int    `json:"step"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	w, err := h.walkRecording()
+	w, err := h.walkRecording(req.Plan)
 	if err != nil {
 		return nil, err
 	}

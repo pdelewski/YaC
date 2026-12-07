@@ -263,3 +263,7 @@ tr.selected td { background: rgba(255,213,74,0.08); }
 .walk-arrow-label b { font-weight: 900; }
 @keyframes walk-nudge { 0%, 100% { transform: translateX(-8px); } 50% { transform: translateX(0); } }
 @keyframes walk-nudge-r { 0%, 100% { transform: scaleX(-1) translateX(-8px); } 50% { transform: scaleX(-1) translateX(0); } }
+.card.nuke, .form-grid.nuke { border-left: 3px solid #e0b030; padding-left: 8px; }
+.walk-plan-card { margin: 6px 0; }
+.walk-plan-card p { margin: 4px 0 6px; }
+#walk-choose { color: var(--accent); text-decoration: none; }

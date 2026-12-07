@@ -100,6 +100,7 @@ type Campaign struct {
 	Regions        []RegionInfo      `json:"regions,omitempty"`
 	RegionControl  map[int]string    `json:"region_control"`    // regions held by someone other than their 1921 owner
 	Annexed        map[int]bool      `json:"annexed,omitempty"` // changes of sovereignty settled by treaty
+	Nuked          map[int]string    `json:"nuked,omitempty"`   // regions hit by an atomic bomb, with the date
 	Wars           []*War            `json:"wars"`
 	Armies         []*Army           `json:"armies"`
 	Industry       IndustryState     `json:"industry"`
@@ -178,6 +179,7 @@ func (c *Campaign) EndTurn() error {
 	c.armiesTick()      // army upkeep, peacetime deployment
 	c.checkUltimatums()
 	c.researchTick()
+	c.nuclearTick()
 
 	c.Turn++
 	c.Date = c.Date.Next()

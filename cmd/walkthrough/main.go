@@ -2,7 +2,7 @@
 // and prints its log and steps, to check the recording after rule changes.
 // (The server records the walkthrough itself on first use.)
 //
-//	go run ./cmd/walkthrough [-steps]
+//	go run ./cmd/walkthrough [-plan careful|nuclear] [-steps]
 package main
 
 import (
@@ -18,6 +18,7 @@ import (
 func main() {
 	mapPath := flag.String("map", "web/campaign/data/world.json", "world map")
 	steps := flag.Bool("steps", false, "list the steps instead of the game log")
+	plan := flag.String("plan", "careful", "the walkthrough: careful or nuclear")
 	flag.Parse()
 	m, err := worldmap.Load(*mapPath)
 	if err != nil {
@@ -29,9 +30,9 @@ func main() {
 	}
 	var rec *campaign.WalkRecording
 	if story != nil {
-		rec, err = campaign.RecordWalkthrough(m, story)
+		rec, err = campaign.RecordWalkthrough(m, *plan, story)
 	} else {
-		rec, err = campaign.RecordWalkthrough(m, discard{})
+		rec, err = campaign.RecordWalkthrough(m, *plan, discard{})
 	}
 	if err != nil {
 		log.Fatal(err)

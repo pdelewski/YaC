@@ -20,7 +20,7 @@ type Handler struct {
 	mu        sync.Mutex
 	c         *Campaign
 	savesPath string
-	walk      *WalkRecording // recorded on first use
+	walks     map[string]*WalkRecording // walkthroughs by plan, recorded on first use
 	world     *worldmap.Map
 }
 
@@ -71,6 +71,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		"/api/campaign/war/front":         h.warFront,
 		"/api/campaign/war/declare":       h.warDeclare,
 		"/api/campaign/war/peace":         h.warPeace,
+		"/api/campaign/war/nuke":          h.warNuke,
+		"/api/campaign/military/nuke":     h.militaryNuke,
 		"/api/campaign/army/create":       h.armyCreate,
 		"/api/campaign/industry/relocate": h.industryRelocate,
 		"/api/campaign/army/disband":      h.armyDisband,
@@ -551,6 +553,27 @@ func (h *Handler) warFront(r *http.Request) (interface{}, error) {
 		return nil, err
 	}
 	if err := h.c.SetFront(req.Enemy, req.Posture, req.Allocation); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) warNuke(r *http.Request) (interface{}, error) {
+	var req struct {
+		Enemy  string `json:"enemy"`
+		Region int    `json:"region"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.NuclearStrike(req.Enemy, req.Region); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) militaryNuke(r *http.Request) (interface{}, error) {
+	if err := h.c.BuildNuke(); err != nil {
 		return nil, err
 	}
 	return h.view(), nil

@@ -1223,7 +1223,7 @@ func (c *Campaign) checkExhaustion(w *War, ratio float64) {
 	}
 	// A power gives up land only when it is beaten, not merely because a
 	// province has been lost.
-	beaten := w.Weeks >= 8 && (ratio < 0.7 || e.MilitaryStock < w.EnemyStart*0.6)
+	beaten := w.Weeks >= 8 && (ratio < 0.7 || e.MilitaryStock < w.EnemyStart*0.6) || w.Nuked > 0
 	terms := ""
 	switch {
 	case e.MilitaryStock < w.EnemyStart*0.3 || held > 0.25 || held > 0.08 && beaten:

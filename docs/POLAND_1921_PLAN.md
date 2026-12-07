@@ -507,9 +507,32 @@ Further balancing ideas: tune the Operation East path (the USSR is
 somewhat weak in 1939), give AI powers their own technology, and add
 government-in-exile play after capitulation.
 
+### Atomic bombs
+
+- `nuclear.go`: the Nuclear Weapon technology gives the first bomb; more are
+  built one at a time from the treasury (300 mln zł, 6 months). A bomb needs a
+  bomber squadron. War tab: a strike on an enemy concentration on the front
+  (85% of it destroyed) or on the capital (Berlin, Moscow, Prague, Kaunas: 10%
+  of the army, GDP −8%, the government collapses).
+- Two bombs on one enemy, or one on its capital: unconditional surrender. Its
+  wars with others end first (so the peace is not a separate one), then
+  Poland takes the borderlands it holds or that border it (not the bombed
+  places).
+- Every strike: relations −25 with everyone (−35 Britain and the USA, −50 the
+  enemy), stability −3; a nuclear enemy (the USA after Trinity, the USSR
+  after 1949) strikes back: GDP −15%, stability −25. Bombed regions carry a ☢
+  marker on the map. The 1945 Trinity event acknowledges a Polish bomb.
+
 ### Walkthrough — a recorded campaign
 
-- `cmd/walkthrough` plays seed 7 with a scripted, careful player
+- Two plans (`walkPlans` in `record.go`): *careful* and *nuclear*. The
+  nuclear player spends 18% of the budget on science, researches the bomb's
+  prerequisites, then leaves research empty to bank points until fission
+  (Dec 1938) — enrichment, reactor and weapon follow one a month; it signs a
+  trade treaty with Czechoslovakia for uranium (1930), keeps two bomber
+  squadrons, saves for more bombs, and in war strikes the largest enemy army
+  first, then capitals. Recorded until Jan 1942 (`walknuclear.go`).
+- `cmd/walkthrough [-plan nuclear]` plays seed 7 with a scripted, careful player
   (`internal/campaign/record.go`): balanced budget from the start, a US
   stabilisation loan and the złoty in 1921, coalition demands met, projects
   kept within 10% of revenue, cheap allied credit, alliances with France,
@@ -532,8 +555,8 @@ government-in-exile play after capitulation.
 - The server records the game on the first request (two or three seconds); there
   are no files, so the recording always follows the current rules
   (deterministic: seed 7).
-- API: `GET /api/campaign/walkthrough` (steps and turns), `POST
-  /api/campaign/walkthrough/load {step}` (replaces the game with the
+- API: `GET /api/campaign/walkthrough` (the plans), `?plan=id` (its steps and turns), `POST
+  /api/campaign/walkthrough/load {plan, step}` (replaces the game with the
   snapshot). The UI panel shows the turn and commentary over the game; on
   highlights it switches tab, map mode and view, opens a province and
   highlights the element discussed. Buttons: step back/forward (arrow keys),

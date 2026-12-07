@@ -51,6 +51,8 @@ type War struct {
 	MonthFreed []string `json:"month_freed"`
 	// The map war: the enemy's main thrusts this month and last week's attacks.
 	PeaceOffered int             `json:"peace_offered,omitempty"` // week of the last enemy peace offer
+	Nuked        int             `json:"nuked,omitempty"`         // atomic bombs dropped on the enemy
+	CapitalHit   bool            `json:"capital_hit,omitempty"`
 	Thrusts      []int           `json:"thrusts,omitempty"`
 	Attacks      [][2]int        `json:"attacks,omitempty"`
 	forces       map[int]float64 // enemy forces by region this week
@@ -978,6 +980,7 @@ type FrontView struct {
 	Taken      []string `json:"taken"`
 	// Intelligence on enemy concentrations (estimates).
 	EnemyForces []ForceEstimate `json:"enemy_forces"`
+	NukeTargets []NukeTarget    `json:"nuke_targets"`
 }
 
 // Fronts summarises all wars.
@@ -990,7 +993,7 @@ func (c *Campaign) Fronts() []FrontView {
 		}
 		ours, theirs := c.frontRegions(w.Enemy)
 		f := FrontView{War: w, EnemyName: c.Nations[w.Enemy].Name, Score: c.warScore(w), Commitment: c.enemyCommitment(w),
-			Ours: ours, Theirs: theirs, Occupied: []string{}, Taken: []string{}, EnemyForces: c.enemyEstimates(w)}
+			Ours: ours, Theirs: theirs, Occupied: []string{}, Taken: []string{}, EnemyForces: c.enemyEstimates(w), NukeTargets: c.nukeTargets(w)}
 		for r, o := range c.RegionControl {
 			if o == w.Enemy && c.Regions[r].Owner == PlayerNation {
 				f.Occupied = append(f.Occupied, c.Regions[r].Name)

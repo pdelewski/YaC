@@ -15,7 +15,7 @@ func pctf(v float64) string { return fmt.Sprintf("%.0f%%", v*100) }
 // window open.
 func (r *recorder) eventStep(pe PendingEvent) {
 	c := r.c
-	ch := eventChoices[pe.ID]
+	ch := r.s.choices[pe.ID]
 	if ch >= len(pe.Choices) {
 		ch = 0
 	}
@@ -79,9 +79,16 @@ func (r *recorder) steps1() {
 	c := r.c
 	p := c.Player()
 	d := c.Date
+	if r.s.nuclear && (d.Year == 1924 || d.Year >= 1939) {
+		return // the nuclear walkthrough has its own highlights from here
+	}
 	switch {
 	case d.Year == 1921 && d.Month == 1:
-		r.snapAt(WalkStep{ID: "start", Title: "Poland, January 1921", Tab: "map", MapMode: "political", View: "home", Text: `
+		intro := ""
+		if r.s.nuclear {
+			intro = `<p><b>The Polish bomb.</b> This Poland starts like the careful one — sound money, alliances, investment — but puts science first: it races for the atomic bomb, gets it in 1939, and uses it when war comes. Follow the research choices, the uranium from Czechoslovakia, and the price of the decision.</p>`
+		}
+		r.snapAt(WalkStep{ID: "start", Title: "Poland, January 1921", Tab: "map", MapMode: "political", View: "home", Text: intro + `
 <p>This walkthrough is one whole campaign, recorded click by click. Every month starts with an overview — what happened in Poland and abroad, and the plan for the month — then a <b>golden arrow</b> shows each click the player makes, with the reason. Highlights like this one explain the game. Each step loads the real game at that moment: look around every tab, and press <b>Play from here</b> to take over.</p>
 <p>Use <b>▶</b> (or the → key) for the next step; clicking the element the arrow points at works too.</p>
 <p>The screen: the <b>top bar</b> shows the date and the key indicators; the <b>left panel</b> the economy and the budget; the <b>centre</b> the map and the tabs; the <b>right panel</b> the monthly report. One turn is one month: <b>End month ▶</b>.</p>

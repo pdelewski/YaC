@@ -8,16 +8,17 @@ import (
 
 // Flags for the world after 1939.
 const (
-	FlagGermanyDefeated = "germany_defeated"
-	FlagSovietDefeated  = "soviet_union_defeated"
-	FlagFoughtGermany   = "fought_germany"
-	FlagUSBomb          = "us_bomb"
-	FlagSovietBomb      = "soviet_bomb"
-	FlagNATO            = "nato_member"
-	FlagMarshall        = "marshall_plan"
-	FlagEEC             = "european_community"
-	FlagColdWar         = "cold_war"
-	FlagSovietCollapse  = "soviet_collapse"
+	FlagGermanyDefeated  = "germany_defeated"
+	FlagSovietDefeated   = "soviet_union_defeated"
+	FlagFoughtGermany    = "fought_germany"
+	FlagUSBomb           = "us_bomb"
+	FlagPolishNuclearUse = "polish_nuclear_use"
+	FlagSovietBomb       = "soviet_bomb"
+	FlagNATO             = "nato_member"
+	FlagMarshall         = "marshall_plan"
+	FlagEEC              = "european_community"
+	FlagColdWar          = "cold_war"
+	FlagSovietCollapse   = "soviet_collapse"
 )
 
 // AIWar is a war between AI powers (Poland may fight the same enemy in its own War).

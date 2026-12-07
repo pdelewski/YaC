@@ -38,7 +38,9 @@ type recorder struct {
 	turnStart int // log length when this turn began (last month's report follows lastEnd)
 	lastEnd   int // log length before the last EndTurn
 	turn      int
-	plan      []string // this month's decisions, for the overview
+	todo      []string // this month's decisions, for the overview
+	s         *walkPlan
+	bombDate  string
 	before    map[string]nationMark
 	done      map[string]bool // highlights recorded, loan taken, projects started
 }
@@ -49,13 +51,58 @@ type nationMark struct{ army, relations, tension float64 }
 // watched are the countries shown in each turn's view abroad.
 var watched = []string{"GER", "SOV", "CZE", "LTU", "LVA", "ROU", "HUN", "FRA", "GBR", "ITA"}
 
-// RecordWalkthrough plays the walkthrough campaign; the game's log goes to
-// story.
-func RecordWalkthrough(m *worldmap.Map, story io.Writer) (*WalkRecording, error) {
+// walkPlan is the strategy of a recorded player.
+type walkPlan struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Summary string `json:"summary"`
+	choices map[string]int
+	// research is the order of research; a nuclear player waits for the
+	// next technology on the list, banking research points, instead of
+	// starting another one.
+	research []string
+	science  float64 // the science share of the peacetime budget
+	nuclear  bool    // races for the atomic bomb and uses it
+	until    Date    // the recording stops here (or at the end of the game)
+}
+
+var walkPlans = []*walkPlan{
+	{ID: "careful", Title: "The careful player, 1921–1941",
+		Summary: "Sound money, investment, alliances with France and Romania; Poland honours the French alliance in 1940 and fights on two fronts until France falls.",
+		choices: eventChoices, research: walkResearch, science: 0.06, until: Date{1946, 1}},
+	{ID: "nuclear", Title: "The Polish bomb, 1921–1945",
+		Summary: "The same careful start, but science comes first: Poland banks research for fission, buys uranium from Czechoslovakia, builds the atomic bomb in 1939 — and uses it when war comes.",
+		choices: eventChoices, research: nuclearResearch, science: 0.18, nuclear: true, until: Date{1942, 1}},
+}
+
+// nuclearResearch: the prerequisites of the bomb first, then the bomb.
+var nuclearResearch = []string{"rail_unification", "university_reform", "modern_physics", "modern_administration", "chemistry",
+	"radio", "electronics", "radiochemistry", "aviation", "fission", "enrichment", "reactor", "nuclear_weapon",
+	"electrification", "infantry_weapons", "steel", "automotive", "anti_tank", "tanks", "radar", "motorisation", "mass_production"}
+
+// nuclearChain: the technologies a nuclear player waits for.
+var nuclearChain = map[string]bool{"fission": true, "enrichment": true, "reactor": true, "nuclear_weapon": true}
+
+func walkPlanByID(id string) *walkPlan {
+	for _, p := range walkPlans {
+		if p.ID == id {
+			return p
+		}
+	}
+	return nil
+}
+
+// RecordWalkthrough plays the walkthrough campaign of a plan; the game's
+// log goes to story.
+func RecordWalkthrough(m *worldmap.Map, plan string, story io.Writer) (*WalkRecording, error) {
+	s := walkPlanByID(plan)
+	if s == nil {
+		return nil, &ActionError{"No such walkthrough: " + plan}
+	}
 	c := NewCampaign(WalkthroughSeed)
 	c.initProvinces(m)
-	r := &recorder{c: c, rec: &WalkRecording{}, story: story, done: map[string]bool{}}
-	for !c.GameOver && c.Date.Before(1946, 1) {
+	r := &recorder{c: c, s: s, rec: &WalkRecording{}, story: story, done: map[string]bool{}}
+	for !c.GameOver && c.Date.Before(s.until.Year, s.until.Month) {
 		if err := r.month(); err != nil {
 			return nil, err
 		}
@@ -134,7 +181,7 @@ func (r *recorder) logf(format string, a ...interface{}) {
 // decided notes a decision for the month's plan and the story.
 func (r *recorder) decided(format string, a ...interface{}) {
 	s := fmt.Sprintf(format, a...)
-	r.plan = append(r.plan, s)
+	r.todo = append(r.todo, s)
 	r.logf("  > %s", s)
 }
 
@@ -149,10 +196,13 @@ func (r *recorder) click(pre []byte, place, tab, region string, cl WalkClick) {
 func (r *recorder) month() error {
 	c := r.c
 	r.turn++
-	r.plan = nil
+	r.todo = nil
 	r.turnStart = len(c.Log)
 	first := len(r.rec.Steps)
 	r.steps1()
+	if r.s.nuclear {
+		r.nuclearSteps()
+	}
 	ov := r.overview()
 	r.events()
 	r.budget()
@@ -160,8 +210,11 @@ func (r *recorder) month() error {
 	r.research()
 	r.projects()
 	r.military()
+	r.bombs()
 	r.diplomacy()
+	r.uranium()
 	r.war()
+	r.strike()
 	r.events()
 	why := "Nothing else needs changing this month. The game now plays the month out: the economy and the budget, research, production, and the moves of the other countries"
 	if len(c.Wars) > 0 {
@@ -172,7 +225,7 @@ func (r *recorder) month() error {
 	// The overview lists the plan; the clicks know their place in it.
 	var b strings.Builder
 	b.WriteString(`<p><b>This month</b></p><ol class="walk-plan">`)
-	for _, a := range r.plan {
+	for _, a := range r.todo {
 		b.WriteString("<li>" + a + "</li>")
 	}
 	b.WriteString("<li>End the month.</li></ol>")
@@ -406,7 +459,7 @@ func (r *recorder) events() {
 	for len(c.PendingEvents) > 0 {
 		pe := c.PendingEvents[0]
 		r.eventStep(pe)
-		ch, ok := eventChoices[pe.ID]
+		ch, ok := r.s.choices[pe.ID]
 		if !ok {
 			ch = 0
 		}
@@ -493,10 +546,19 @@ func (r *recorder) budget() {
 	why["share-science"] = "Science produces research points for new technologies."
 	why["share-administration"] = "What is left goes to administration and social spending — the shares always add up to 100%."
 	b := Budget{TaxRate: tax, SpendingRatio: 0.95, Shares: BudgetShares{Military: mil, Industry: 0.12,
-		Infrastructure: 0.14, Education: 0.14, Science: 0.06}}
+		Infrastructure: 0.14, Education: 0.14, Science: r.s.science}}
+	bomb := r.s.nuclear && !c.Tech.Researched["nuclear_weapon"]
+	if bomb {
+		why["share-science"] = "The race for the bomb: research points are the only road to it, so science gets three times the usual share — paid for by administration."
+		why["share-administration"] = "What is left goes to administration and social spending: less than usual, because science comes first."
+	}
 	if war {
 		b = Budget{TaxRate: 0.17, SpendingRatio: 1.0, Shares: BudgetShares{Military: 0.62, Industry: 0.08,
 			Infrastructure: 0.08, Education: 0.06, Science: 0.04}}
+		if bomb {
+			b.Shares.Science, b.Shares.Military = 0.15, 0.51
+			why["share-science"] = "Even at war science keeps 15%: the bomb is closer than any victory on the front."
+		}
 		why["tax_rate"] = "At war: taxes up to 17% of GDP — survival matters more than growth."
 		why["spending_ratio"] = "The treasury is empty: we spend what we collect. Printing money would bring inflation back in the middle of the war."
 		why["share-military"] = "62% to the army: the war is fought with what the budget buys."
@@ -541,6 +603,10 @@ func (r *recorder) budget() {
 	if rev := c.LastBudget.Revenue; rev > 0 && war && p.Treasury > 0 {
 		b.SpendingRatio = clamp(1+p.Treasury/6/rev, 1, 1.6) // the war chest goes to the army
 		why["spending_ratio"] = fmt.Sprintf("The war chest: the treasury's %.0f mln zł is spent on the army over six months.", p.Treasury)
+	}
+	if r.s.nuclear && !war && c.Tech.Researched["nuclear_weapon"] && c.Military.Nukes+map[bool]int{true: 1}[c.Military.NukeBuild > 0] < 3 && b.SpendingRatio > 0.9 {
+		b.SpendingRatio = 0.9
+		why["spending_ratio"] = fmt.Sprintf("We save for the next bomb: %d mln zł from the treasury each. Spending 90%% of revenue leaves a surplus every month.", nukeCost)
 	}
 	if c.hasActiveCondition(CondAdviser) && b.SpendingRatio > 1 {
 		b.SpendingRatio = 1 // the American adviser forbids deficits
@@ -707,11 +773,19 @@ func (r *recorder) research() {
 			Action: "Click <b>" + htmlEsc(t.Name) + "</b>", Why: htmlEsc(t.Description) + " " + why})
 		r.decided("Research: %s.", htmlEsc(t.Name))
 	}
-	for _, id := range walkResearch {
+	for _, id := range r.s.research {
 		if t := techByID[id]; t != nil && !c.Tech.Researched[id] {
 			if ok, _ := c.TechStatus(t); ok {
-				start(t, "The last research has finished; this is next on our plan.")
+				why := "The last research has finished; this is next on our plan."
+				if r.s.nuclear && !c.Tech.Researched["nuclear_weapon"] {
+					why = "The next step on the road to the bomb."
+				}
+				start(t, why)
 				return
+			}
+			if r.s.nuclear && nuclearChain[id] {
+				r.bankStep(t)
+				return // wait for it, banking research points
 			}
 		}
 	}
@@ -866,5 +940,9 @@ func (r *recorder) war() {
 
 // final records the end of the campaign.
 func (r *recorder) final() {
+	if r.s.nuclear {
+		r.snap("end", "The end of the walkthrough", "map", "political", "#btn-report", textEndNuclear(r.c, r.bombDate))
+		return
+	}
 	r.snap("end", "The end of the campaign", "map", "political", "#btn-report", textEnd(r.c))
 }

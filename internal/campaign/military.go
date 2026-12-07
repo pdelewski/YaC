@@ -71,6 +71,8 @@ type Military struct {
 	Upkeep         float64            `json:"upkeep"`          // last month
 	Free           float64            `json:"free"`            // last month's money after upkeep
 	Power          float64            `json:"power"`
+	Nukes          int                `json:"nukes,omitempty"`      // atomic bombs ready
+	NukeBuild      int                `json:"nuke_build,omitempty"` // months until the next bomb
 }
 
 func newMilitary() Military {

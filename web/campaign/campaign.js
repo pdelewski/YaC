@@ -365,6 +365,15 @@ function renderMilitary() {
         · free for training & production ${num(m.free, 1)} · reserves ${num(m.reserves, 2)} mln men · spare equipment ${num(m.stockpile)} mln zł</div>
         ${m.free < 0 ? '<div class="neg">Upkeep exceeds the military budget: formations are being disbanded.</div>' : ''}</div>`;
 
+    if (state.tech.researched.nuclear_weapon) {
+        const bombers = m.units.bomber || 0;
+        html += `<h3>☢ Atomic bombs</h3><div class="card nuke"><div class="row"><div><b>Bombs ready: ${m.nukes || 0}</b>
+            · bomber squadrons to carry them: ${num(bombers, bombers % 1 ? 1 : 0)}</div>
+            <div>${m.nuke_build ? `<span class="muted">Next bomb in ${m.nuke_build} month(s)</span>` :
+            `<button id="btn-nuke-build" class="small">Build an atomic bomb · 300 mln zł, 6 months</button>`}</div></div>
+            <div class="note">Paid from the treasury. A bomb is dropped from the War tab on an enemy army or capital; ${bombers < 1 ? '<span class="neg">without a bomber squadron it cannot be delivered</span>' : 'a bomber squadron carries it'}.
+            The bomb also deters: a nuclear Poland is rarely attacked.</div></div>`;
+    }
     html += `<h3>Doctrine & training</h3><div class="form-grid">
         <label>Doctrine<select id="m-doctrine">${Object.entries(d.doctrines).map(([k, v]) =>
             `<option value="${k}" ${k === m.doctrine ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
@@ -416,6 +425,7 @@ function renderMilitary() {
     tab.innerHTML = html;
     tab.scrollTop = scroll;
 
+    $('btn-nuke-build') && ($('btn-nuke-build').onclick = () => act('/military/nuke', {}));
     $('m-policy').onclick = () => act('/military/policy', { doctrine: $('m-doctrine').value, training: (parseFloat($('m-training').value) || 0) / 100 });
     tab.querySelectorAll('[data-build]').forEach((b) => b.onclick = () => act('/military/queue', { unit: b.dataset.build, count: parseInt(b.dataset.n, 10) }));
     tab.querySelectorAll('[data-disband]').forEach((b) => b.onclick = () => confirm('Disband one formation? Its soldiers go to the reserve.') &&
@@ -772,9 +782,9 @@ function renderWar() {
             <div>War score <span class="${f.score >= 0 ? 'pos' : 'neg'}">${num(f.score)}</span></div></div>
             <div>Allies: ${f.allies && f.allies.length ? f.allies.map(nationName).join(', ') : '<span class="muted">none</span>'}
              · ${esc(f.enemy_name)} commits ${pct(f.commitment, 0)} of its army here</div>
-            <div>Our forces <b>${num(f.pol_front)}</b> vs enemy <b>${num(f.enemy_front)}</b>
+            ${f.weeks === 0 && !f.pol_front ? '<div class="muted">The fighting begins with the next month.</div>' : `<div>Our forces <b>${num(f.pol_front)}</b> vs enemy <b>${num(f.enemy_front)}</b>
              (<span class="${ratio > 1.05 ? 'neg' : 'pos'}">${ratio >= 1.05 ? `enemy ${num(ratio, 1)}× stronger` : ratio <= 0.95 ? `we are ${num(1 / Math.max(ratio, 0.01), 1)}× stronger` : 'even'}</span>)
-             · losses: ours ${num(f.pol_loss)}, theirs ${num(f.enemy_loss)}</div>
+             · losses: ours ${num(f.pol_loss)}, theirs ${num(f.enemy_loss)}</div>`}
             ${f.occupied.length ? `<div class="neg">Occupied by the enemy: ${f.occupied.map(esc).join(', ')}</div>` : ''}
             ${f.taken.length ? `<div class="pos">Taken by Poland: ${f.taken.map(esc).join(', ')}</div>` : ''}
             ${f.enemy_forces && f.enemy_forces.length ? `<div class="note">Intelligence (±20%): ${f.enemy_forces.slice().sort((a, b) => b.strength - a.strength)
@@ -785,6 +795,12 @@ function renderWar() {
               <div><button data-front="${f.enemy}">Apply</button></div>
               <div class="note">${esc(d.postures[f.posture])} Applies to armies left to the general staff on this front.</div>
             </div>
+            ${state.tech.researched.nuclear_weapon && f.nuke_targets?.length ? `<div class="form-grid nuke" style="margin-top:6px">
+              <label>☢ Atomic strike (${state.military.nukes || 0} ready)<select data-nuke-target="${f.enemy}">${f.nuke_targets.map((t) =>
+                  `<option value="${t.region}">${t.kind === 'capital' ? 'Capital: ' + esc(t.name) : 'Army in ' + esc(t.name) + ' (' + num(t.strength) + ')'}</option>`).join('')}</select></label>
+              <div><button class="danger" data-nuke="${f.enemy}" ${state.military.nukes > 0 && (state.military.units.bomber || 0) >= 1 ? '' : 'disabled'}>Drop the bomb</button></div>
+              <div class="note">Two bombs, or one on the capital, force a surrender. Every nation will turn against Poland; a nuclear enemy strikes back.</div>
+            </div>` : ''}
             <div class="budget-buttons">${Object.entries(PEACE_TERMS).map(([k, [label, desc]]) =>
                 `<button class="small" data-peace="${f.enemy}" data-terms="${k}" title="${esc(desc)}">Offer: ${label}</button>`).join('')}</div></div>`;
     }
@@ -809,6 +825,13 @@ function renderWar() {
     tab.querySelectorAll('[data-peace]').forEach((b) => b.onclick = async () => {
         const data = await act('/war/peace', { enemy: b.dataset.peace, terms: b.dataset.terms });
         if (data) { setState(data.state); toast(`${data.result.accepted ? 'ACCEPTED' : 'REJECTED'}: ${data.result.message}`); }
+    });
+    tab.querySelectorAll('[data-nuke]').forEach((b) => b.onclick = () => {
+        const id = b.dataset.nuke;
+        const sel = tab.querySelector(`[data-nuke-target="${id}"]`);
+        if (confirm(`Drop an atomic bomb on ${sel.selectedOptions[0].textContent}? This cannot be undone.`)) {
+            act('/war/nuke', { enemy: id, region: parseInt(sel.value, 10) });
+        }
     });
     tab.querySelectorAll('[data-declare]').forEach((b) => b.onclick = () =>
         confirm(`Declare war on ${b.textContent}?`) && act('/war/declare', { partner: b.dataset.declare }));
@@ -843,7 +866,8 @@ function syncWarMap() {
         }
     }
     mapView.arrows = arrows;
-    mapView.markers = [];
+    // Places hit by an atomic bomb.
+    mapView.markers = Object.keys(state.nuked || {}).map((r) => regs[r] && { x: regs[r].x, y: regs[r].y, r: 11, label: '☢', color: '#e0b030' }).filter(Boolean);
     mapView.render();
     renderArmyPanel();
 }
@@ -1086,26 +1110,53 @@ function startTutorial(force) {
 
 // ---------- walkthrough ----------
 
-const walk = { steps: null, turns: 0, i: 0, timer: null, busy: false, arrowTimer: null };
+const walk = { plan: null, title: '', steps: null, turns: 0, i: 0, timer: null, busy: false, arrowTimer: null };
 
-// startWalkthrough opens the recorded campaign (at step n, from a ?walk=n link).
-async function startWalkthrough(n) {
+// startWalkthrough opens a recorded campaign: the chooser, or a plan at
+// step n (from a ?walk=n&plan=id link).
+async function startWalkthrough(n, plan) {
     if (!n && !confirm('The walkthrough replaces the current game with the recorded one. Save first if you want to keep it. Continue?')) return;
     $('walk').classList.remove('hidden');
+    $('tutorial').classList.add('hidden'); // the walkthrough is a tutorial of its own
+    if (plan) openWalkPlan(plan, n || 1);
+    else chooseWalkthrough();
+}
+
+// chooseWalkthrough lists the recorded campaigns.
+async function chooseWalkthrough() {
+    stopWalkAuto();
+    walk.i = -1;
+    $('walk-arrow').classList.add('hidden');
+    $('walk-step').textContent = 'Walkthrough';
+    $('walk-title').textContent = 'Choose a walkthrough';
+    $('walk-text').innerHTML = '<p>Loading…</p>';
+    document.querySelectorAll('.walk-buttons button').forEach((b) => { b.disabled = true; });
+    try {
+        const r = await api('/walkthrough');
+        $('walk-text').innerHTML = r.plans.map((p) => `<div class="card walk-plan-card"><b>${esc(p.title)}</b>
+            <p>${esc(p.summary)}</p><button class="small ok" data-walk-plan="${p.id}">Watch ▶</button></div>`).join('');
+        $('walk-text').querySelectorAll('[data-walk-plan]').forEach((b) => b.onclick = () => openWalkPlan(b.dataset.walkPlan, 1));
+    } catch (e) { toast(e.message); closeWalkthrough(); }
+}
+
+async function openWalkPlan(plan, n) {
+    if (walk.plan !== plan) { walk.plan = plan; walk.steps = null; }
     if (!walk.steps) {
         $('walk-step').textContent = 'Walkthrough';
         $('walk-title').textContent = 'Recording the campaign…';
         $('walk-text').innerHTML = '<p>The game is being played from 1921, click by click. This takes a few seconds, the first time only.</p>';
         try {
-            const r = await api('/walkthrough');
+            const r = await api('/walkthrough?plan=' + encodeURIComponent(plan));
             walk.steps = r.steps;
             walk.turns = r.turns;
+            walk.title = r.plans.find((p) => p.id === plan)?.title || '';
         } catch (e) { toast(e.message); closeWalkthrough(); return; }
     }
     if (!walk.steps.length) { toast('The walkthrough is empty.'); closeWalkthrough(); return; }
+    document.querySelectorAll('.walk-buttons button').forEach((b) => { b.disabled = false; });
     clearInterval(walk.arrowTimer);
     walk.arrowTimer = setInterval(placeWalkArrow, 250);
-    showWalkStep((n || 1) - 1);
+    showWalkStep(n - 1);
 }
 
 async function showWalkStep(i) {
@@ -1115,7 +1166,7 @@ async function showWalkStep(i) {
     walk.busy = true;
     $('walk-arrow').classList.add('hidden');
     let data;
-    try { data = await api('/walkthrough/load', { step: st.n }); } catch (e) { toast(e.message); walk.busy = false; stopWalkAuto(); return; }
+    try { data = await api('/walkthrough/load', { plan: walk.plan, step: st.n }); } catch (e) { toast(e.message); walk.busy = false; stopWalkAuto(); return; }
     walk.busy = false;
     budgetDraft = null;
     renderEvent.dismissed = false;
@@ -1148,7 +1199,8 @@ async function showWalkStep(i) {
     $('walk').classList.toggle('highlight', highlight);
     $('walk').classList.toggle('turn', !highlight);
     const where = cl ? ` · click ${cl.index} / ${cl.count}` : '';
-    $('walk-step').innerHTML = `Turn ${st.turn} / ${walk.turns} · ${esc(st.date)}${where}${highlight ? '<span class="badge">★ highlight</span>' : ''}`;
+    $('walk-step').innerHTML = `<a href="#" id="walk-choose" title="Choose another walkthrough">${esc(walk.title.split(',')[0])}</a> · Turn ${st.turn} / ${walk.turns} · ${esc(st.date)}${where}${highlight ? '<span class="badge">★ highlight</span>' : ''}`;
+    $('walk-choose').onclick = (e) => { e.preventDefault(); chooseWalkthrough(); };
     $('walk-title').textContent = st.title;
     // Recorded commentary, written by the game's authors.
     $('walk-text').innerHTML = cl ? `<p class="walk-action">👉 ${cl.action}</p><p><b>Why:</b> ${cl.why}</p>` : st.text;
@@ -1476,7 +1528,7 @@ function bindTopbar() {
     });
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && selectedArmy) chooseArmy(null);
-        if (!$('walk').classList.contains('hidden') && walk.steps && e.target === document.body) {
+        if (!$('walk').classList.contains('hidden') && walk.steps && walk.i >= 0 && e.target === document.body) {
             if (e.key === 'ArrowRight') { stopWalkAuto(); showWalkStep(walk.i + 1); e.preventDefault(); return; }
             if (e.key === 'ArrowLeft') { stopWalkAuto(); showWalkStep(walk.i - 1); e.preventDefault(); return; }
         }
@@ -1493,8 +1545,9 @@ function bindTopbar() {
         render();
         const tabBtn = document.querySelector(`.tabs [data-tab="${location.hash.slice(1)}"]`);
         if (tabBtn) tabBtn.click();
-        const walkAt = parseInt(new URLSearchParams(location.search).get('walk'), 10);
-        if (walkAt > 0) startWalkthrough(walkAt);
+        const q = new URLSearchParams(location.search);
+        const walkAt = parseInt(q.get('walk'), 10);
+        if (walkAt > 0) startWalkthrough(walkAt, q.get('plan') || 'careful');
         else if (location.hash === '#report') showReport();
         else if (state.turn === 0 && !location.hash) startTutorial(false);
     } catch (e) {
