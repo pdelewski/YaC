@@ -653,6 +653,11 @@ func (c *Campaign) checkEvents() {
 			for i, ch := range choices {
 				local[i] = ch
 				local[i].Label, local[i].Effect = c.localise(ch.Label), c.localise(ch.Effect)
+				// "Defend the złoty": each nation defends its own money
+				// (the złoty stays the game's unit of account, "mln zł").
+				if cur := currencyOf[c.me()]; cur != "" {
+					local[i].Label = strings.ReplaceAll(local[i].Label, "the złoty", "the "+cur)
+				}
 			}
 			choices = local
 		}
