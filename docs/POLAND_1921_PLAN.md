@@ -817,3 +817,25 @@ government-in-exile play after capitulation.
   highlights the element discussed. Buttons: step back/forward (arrow keys),
   previous/next month, previous/next highlight, Auto (a step every 2.5 s,
   stopping at highlights) and Play from here.
+
+### Starting later (`fastforward.go`)
+
+`NewCampaignAt(map, seed, nation, free, date)` builds a January 1921 game
+and plays it month by month to the chosen date with the walkthrough
+recorder in quick mode (no snapshots). The plan is `autopilotPlan(nation)`:
+the *barbarossa* walkthrough for Germany, the `history` plan for Poland
+(`historyChoices` for the events, and `treatyList` with the alliances with
+Romania and France, the 1932 pact with the USSR and the 1939 British
+guarantee) and a neutral plan for the others (default answers, books kept,
+army built). `historyDirector` makes history's turning points happen when
+the game alone would not: Poland's alliances deter Germany, so in
+September 1939 it raises German tension to 100 and issues the ultimatum.
+The suggested dates are `StartDates`, served with the walkthroughs
+(`GET /api/campaign/walkthrough` → `dates`). `POST /api/campaign/new`
+takes `start: {year, month}`. Without a given seed it tries up to eight
+histories for one in which the nation still exists, and otherwise refuses
+with "choose an earlier date".
+
+Limits: the war between the powers follows the game, not the calendar,
+so France played to June 1941 is usually still fighting, and the Soviet
+player starting in June 1941 meets Barbarossa during that month.

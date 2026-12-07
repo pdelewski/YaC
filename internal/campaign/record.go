@@ -43,7 +43,10 @@ type recorder struct {
 	bombDate  string
 	before    map[string]nationMark
 	done      map[string]bool // highlights recorded, loan taken, projects started
+	quick     bool            // fast-forward: no snapshots, no commentary
 }
+
+func (r *recorder) pol() bool { return r.c.me() == PlayerNation }
 
 // nationMark is a foreign country as it was at the end of the last turn.
 type nationMark struct{ army, relations, tension float64 }
@@ -64,6 +67,8 @@ type walkPlan struct {
 	science  float64 // the science share of the peacetime budget
 	nuclear  bool    // races for the atomic bomb and uses it
 	until    Date    // the recording stops here (or at the end of the game)
+	history  bool    // follows history (the autopilot of a later start)
+	queue    int     // production orders kept in the queue in peacetime (0: 4)
 	nation   string  // the nation played ("": Poland)
 	Nation   string  `json:"nation"`
 }
@@ -143,6 +148,9 @@ func (w *WalkRecording) load(n int) (*Campaign, error) {
 
 // capture is the game as it is now, gzipped.
 func (r *recorder) capture() []byte {
+	if r.quick {
+		return nil
+	}
 	data, err := json.Marshal(r.c)
 	if err != nil {
 		panic(err)
@@ -226,9 +234,10 @@ func (r *recorder) month() error {
 	r.todo = nil
 	r.turnStart = c.logTotal
 	first := len(r.rec.Steps)
-	if r.ger() {
+	switch {
+	case r.ger():
 		r.germanSteps()
-	} else {
+	case r.pol() && !r.quick:
 		r.steps1()
 	}
 	if r.s.nuclear {
@@ -722,7 +731,7 @@ func (r *recorder) policies() {
 func (r *recorder) money() {
 	c := r.c
 	p := c.Player()
-	if c.Date.Year == 1921 && !r.done["walk_loan"] && !r.ger() {
+	if c.Date.Year == 1921 && !r.done["walk_loan"] && r.pol() {
 		for _, partner := range []string{"USA", "GBR", "FRA"} {
 			pre := r.capture()
 			res, err := c.Propose(ProposalRequest{Partner: partner, Type: AgreementLoan, Terms: Terms{Amount: 400,
@@ -893,6 +902,9 @@ func (r *recorder) military() {
 		return
 	}
 	want := 4
+	if r.s.queue > 0 {
+		want = r.s.queue
+	}
 	if len(c.Wars) > 0 {
 		want = 8
 	}

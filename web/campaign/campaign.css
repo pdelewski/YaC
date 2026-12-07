@@ -319,3 +319,6 @@ body.bigmap #left, body.bigmap #right { display: none; }
 .res-repulsed { border-left-color: #2f6db5; }
 .res-lost { border-left-color: #c0392b; }
 .battles-here { margin-top: 8px; }
+
+.newgame-date { display: block; margin: 10px 0 4px; }
+.newgame-date select { margin: 0 8px; }

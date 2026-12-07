@@ -92,6 +92,21 @@ func (r *recorder) treatyList() [][2]string {
 		}
 		return nil
 	}
+	if !r.pol() {
+		return nil // other nations keep the treaties history gives them
+	}
+	if r.s.history {
+		// Poland's treaties in history: France and Romania (1921), the pact
+		// with the USSR (1932), the British guarantee (1939).
+		list := [][2]string{{"ROU", TreatyAlliance}, {"FRA", TreatyAlliance}}
+		if !r.c.Date.Before(1932, 1) {
+			list = append(list, [2]string{"SOV", TreatyNAP})
+		}
+		if !r.c.Date.Before(1939, 1) {
+			list = append(list, [2]string{"GBR", TreatyGuarantee})
+		}
+		return list
+	}
 	return [][2]string{{"ROU", TreatyAlliance}, {"FRA", TreatyAlliance}, {"GBR", TreatyGuarantee},
 		{"SOV", TreatyNAP}, {"LVA", TreatyAlliance}, {"CZE", TreatyAlliance}}
 }

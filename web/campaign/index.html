@@ -109,9 +109,11 @@
 
 <div id="newgame" class="modal hidden">
     <div class="modal-box">
-        <h2>A new campaign from January 1921</h2>
-        <p>Unsaved progress is lost. Choose the nation you lead, then the kind of history.</p>
+        <h2>A new campaign</h2>
+        <p>Unsaved progress is lost. Choose the nation you lead, when you take over, then the kind of history.</p>
         <div id="newgame-nations" class="nation-picks"></div>
+        <label class="newgame-date">Start in <select id="newgame-date"><option value="1921-1">January 1921</option></select>
+            <span id="newgame-date-note" class="note"></span></label>
         <div class="plan-cards">
             <button class="plan-card" data-free="0"><b>Historical</b>
                 <span>Wars only with neighbours, peace treaties take the borderlands, science follows the world's discoveries.</span></button>

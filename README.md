@@ -48,6 +48,21 @@ country brings in those who guaranteed it; the secret protocol divides a
 beaten Poland. The other nations have common goals for now. Poland's
 campaign, with its events, tutorial and walkthroughs, is unchanged.
 
+**Start later.** *New* also asks when to take over: January 1921 (the
+default), January 1933, September 1938 (Munich), September 1939, May 1940,
+June 1941 (Barbarossa), December 1941 or June 1944. The months before are
+played by an autopilot that follows history as far as the game allows:
+the recorded German player for Germany; for Poland the governments'
+historical answers (Riga, Gdynia, no preventive war, Zaolzie, "no peace at
+any price"), the alliances with France and Romania, the pact with Moscow
+and the British guarantee; for the other powers a player who keeps the
+books, builds the army and answers events. Poland starting in September
+1939 finds Germany's ultimatum waiting. Every month on the way is in the
+log. History is played with chance, so the server tries up to eight
+histories for one in which the chosen nation still exists at that month:
+Poland survives to June 1941 in about a third of them; if none does, it
+asks for an earlier date.
+
 - **Economy**: production function, budget, inflation and money printing,
   currency reform, credit rating, business cycle including the Depression.
 - **Agreements**: loans, trade treaties, concessions, arms deals and

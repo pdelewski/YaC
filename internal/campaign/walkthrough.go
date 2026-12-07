@@ -60,7 +60,7 @@ func (h *Handler) walkRecording(plan string) (*WalkRecording, error) {
 // walkthrough lists the walkthroughs, and the steps of the one asked for
 // (?plan=id).
 func (h *Handler) walkthrough(r *http.Request) (interface{}, error) {
-	out := map[string]interface{}{"plans": walkPlans, "starts": walkStarts}
+	out := map[string]interface{}{"plans": walkPlans, "starts": walkStarts, "dates": StartDates}
 	plan := r.URL.Query().Get("plan")
 	if plan == "" {
 		return out, nil

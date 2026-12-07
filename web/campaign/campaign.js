@@ -2261,6 +2261,17 @@ function bindTopbar() {
             ${n.id === me() ? 'checked' : ''}><b>${esc(n.name)}</b><span title="${esc(n.intro || '')}">${esc(NATION_TAGLINE[n.id] || '')}</span></label>`).join('');
         $('newgame').classList.remove('hidden');
         api('/walkthrough').then((r) => {
+            const dates = r.dates || [];
+            if (dates.length) {
+                const sel = $('newgame-date');
+                sel.innerHTML = dates.map((d) => `<option value="${d.date.year}-${d.date.month}">${esc(d.label)}</option>`).join('');
+                const note = () => {
+                    const d = dates.find((x) => `${x.date.year}-${x.date.month}` === sel.value);
+                    $('newgame-date-note').textContent = d ? d.note + (sel.selectedIndex > 0 ? ' Until then an autopilot plays your nation as history went.' : '') : '';
+                };
+                sel.onchange = note;
+                note();
+            }
             const starts = r.starts || [];
             $('newgame-starts').innerHTML = starts.length ? `<h3>Or start at a turning point</h3>
                 <p class="note">The game as a recorded campaign left it; from there it is yours.</p>
@@ -2281,7 +2292,11 @@ function bindTopbar() {
         $('newgame').classList.add('hidden');
         budgetDraft = null;
         const nation = document.querySelector('#newgame input[name=nation]:checked')?.value || 'POL';
-        await act('/new', { free: b.dataset.free === '1', nation });
+        const [year, month] = ($('newgame-date').value || '1921-1').split('-').map(Number);
+        const later = year > 1921 || month > 1;
+        if (later) toast(`Playing history up to ${$('newgame-date').selectedOptions[0].textContent}…`);
+        const data = await act('/new', { free: b.dataset.free === '1', nation, start: later ? { year, month } : undefined });
+        if (data && later) { toast(`${$('newgame-date').selectedOptions[0].textContent}: the game is yours.`); showTab('map'); }
         $('propose-result').innerHTML = '';
     });
     $('btn-save').onclick = async () => {

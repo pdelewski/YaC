@@ -4,6 +4,7 @@ import (
 	"civilization/internal/worldmap"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"math"
 	"net/http"
@@ -384,21 +385,43 @@ func (h *Handler) newGame(r *http.Request) (interface{}, error) {
 		Seed   int64  `json:"seed"`
 		Free   bool   `json:"free"`
 		Nation string `json:"nation"`
+		Start  *Date  `json:"start"`
 	}
 	if r.Method == http.MethodPost && r.ContentLength > 0 {
 		if err := decode(r, &req); err != nil {
 			return nil, err
 		}
 	}
-	if req.Seed == 0 {
+	explicitSeed := req.Seed != 0
+	if !explicitSeed {
 		req.Seed = time.Now().UnixNano()
 	}
 	if nationPacks[req.Nation] == nil {
 		req.Nation = PlayerNation
 	}
-	h.c = h.newCampaignAs(req.Seed, req.Nation)
+	var c *Campaign
+	if req.Start != nil && (Date{1921, 1}).Before(req.Start.Year, req.Start.Month) {
+		// History is played with chance: if the nation did not live to the
+		// chosen month, try another history (unless the seed was given).
+		tries := 8
+		if explicitSeed {
+			tries = 1
+		}
+		for i := 0; i < tries; i++ {
+			c = NewCampaignAt(h.world, req.Seed+int64(i)*7919, req.Nation, req.Free, *req.Start)
+			if !c.GameOver && c.controller(req.Nation) == req.Nation {
+				break
+			}
+		}
+		if c.GameOver || c.controller(req.Nation) != req.Nation {
+			return nil, fmt.Errorf("%s did not survive to %s in any history tried (it fell by %s): choose an earlier date", c.Player().Name, *req.Start, c.Date)
+		}
+	} else {
+		c = h.newCampaignAs(req.Seed, req.Nation)
+		c.Free = req.Free
+	}
+	h.c = c
 	if req.Free {
-		h.c.Free = true
 		h.c.logf("world", "Free history: any nation can be fought, any war joined, every conquest kept; science is limited only by what Poland researches.")
 	}
 	return h.view(), nil
