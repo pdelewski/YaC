@@ -143,6 +143,7 @@ func (c *Campaign) initProvinces(m *worldmap.Map) {
 	sort.Slice(c.Provinces, func(i, j int) bool { return c.Provinces[i].Name < c.Provinces[j].Name })
 	c.normaliseIndustry()
 	c.initRegions(m)
+	c.initArmies()
 }
 
 func (c *Campaign) normaliseIndustry() {

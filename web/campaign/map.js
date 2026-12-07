@@ -38,11 +38,18 @@ function hexRGB(hex) {
 }
 
 class WorldMapView {
-    constructor(canvas, { onSelect, onHover } = {}) {
+    constructor(canvas, { onSelect, onHover, onArmy, onOrder } = {}) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
         this.onSelect = onSelect;
         this.onHover = onHover;
+        this.onArmy = onArmy;   // army counter clicked: (id)
+        this.onOrder = onOrder; // province clicked while an army is selected: (armyId, region)
+        this.armies = [];       // [{id, label, x, y, strength, order, auto, supplied}]
+        this.enemyForces = [];  // [{x, y, strength, thrust}]
+        this.arrows = [];       // [{x1, y1, x2, y2, color, dash}]
+        this.selectedArmy = null;
+        this.armyHits = [];
         this.zoom = 14; // pixels per tile
         this.cx = 0; // view centre in tile coordinates
         this.cy = 0;
@@ -438,6 +445,119 @@ class WorldMapView {
         this.drawMarkers();
         this.drawCities(x0, y0, x1, y1);
         this.drawLabels(x0, y0, x1, y1);
+        this.drawEnemyForces();
+        this.drawArrows();
+        this.drawArmies();
+    }
+
+    // ---- military overlay ----------------------------------------------
+
+    drawArrows() {
+        const ctx = this.ctx;
+        for (const a of this.arrows) {
+            const [sx, sy] = this.toScreen(a.x1, a.y1);
+            const [ex0, ey0] = this.toScreen(a.x2, a.y2);
+            const len = Math.hypot(ex0 - sx, ey0 - sy);
+            if (len < 12) continue;
+            // Stop short of the centre so the head does not cover the counter.
+            const k = Math.max(0, (len - 16) / len);
+            const ex = sx + (ex0 - sx) * k, ey = sy + (ey0 - sy) * k;
+            const ang = Math.atan2(ey - sy, ex - sx);
+            ctx.strokeStyle = a.color;
+            ctx.fillStyle = a.color;
+            ctx.lineWidth = a.width || 3;
+            ctx.setLineDash(a.dash || []);
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(ex - Math.cos(ang) * 8, ey - Math.sin(ang) * 8);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(ex, ey);
+            ctx.lineTo(ex - Math.cos(ang - 0.45) * 13, ey - Math.sin(ang - 0.45) * 13);
+            ctx.lineTo(ex - Math.cos(ang + 0.45) * 13, ey - Math.sin(ang + 0.45) * 13);
+            ctx.closePath();
+            ctx.fill();
+        }
+    }
+
+    drawEnemyForces() {
+        const ctx = this.ctx;
+        ctx.font = 'bold 10px Georgia';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const f of this.enemyForces) {
+            const [sx, sy] = this.toScreen(f.x, f.y);
+            const r = 7 + Math.min(10, Math.sqrt(f.strength) / 9);
+            ctx.fillStyle = f.thrust ? 'rgba(170,20,20,0.92)' : 'rgba(90,40,40,0.85)';
+            ctx.strokeStyle = f.thrust ? '#ffb0a0' : '#000';
+            ctx.lineWidth = f.thrust ? 2 : 1;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy - r); ctx.lineTo(sx + r, sy); ctx.lineTo(sx, sy + r); ctx.lineTo(sx - r, sy);
+            ctx.closePath();
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.fillText(f.label, sx, sy + 1);
+        }
+        ctx.textAlign = 'left';
+    }
+
+    // NATO-style counters; several armies in a province sit side by side.
+    drawArmies() {
+        const ctx = this.ctx;
+        const W = 46, H = 30;
+        const byRegion = {};
+        for (const a of this.armies) (byRegion[a.location] ||= []).push(a);
+        this.armyHits = [];
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const list of Object.values(byRegion)) {
+            list.forEach((a, i) => {
+                const [cx, cy] = this.toScreen(a.x, a.y);
+                const sx = cx - (list.length * (W + 4) - 4) / 2 + i * (W + 4), sy = cy - H - 6;
+                const sel = a.id === this.selectedArmy;
+                ctx.fillStyle = a.supplied === false ? '#7a6a4a' : '#d9e4f2';
+                ctx.strokeStyle = sel ? '#ffd54a' : '#14202e';
+                ctx.lineWidth = sel ? 3 : 1.5;
+                ctx.fillRect(sx, sy, W, H);
+                ctx.strokeRect(sx, sy, W, H);
+                // Infantry cross in the upper half.
+                ctx.strokeStyle = '#1d3d6b';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(sx + 9, sy + 3, W - 18, 11);
+                ctx.beginPath();
+                ctx.moveTo(sx + 9, sy + 3); ctx.lineTo(sx + W - 9, sy + 14);
+                ctx.moveTo(sx + W - 9, sy + 3); ctx.lineTo(sx + 9, sy + 14);
+                ctx.stroke();
+                ctx.fillStyle = '#10243e';
+                ctx.font = 'bold 10px Georgia';
+                ctx.fillText(`${a.label} ${a.strength >= 1000 ? (a.strength / 1000).toFixed(1) + 'k' : Math.round(a.strength)}`, sx + W / 2, sy + 22);
+                if (a.auto) { ctx.font = '9px Georgia'; ctx.fillStyle = '#5a6a80'; ctx.fillText('auto', sx + W / 2, sy - 6); }
+                const badge = { delay: '↩', attack: '⚔', move: '→' }[a.order];
+                if (badge) {
+                    ctx.fillStyle = a.order === 'attack' ? '#c0392b' : '#1d3d6b';
+                    ctx.beginPath(); ctx.arc(sx + W, sy, 7, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#fff'; ctx.font = 'bold 9px sans-serif';
+                    ctx.fillText(badge, sx + W, sy + 1);
+                }
+                this.armyHits.push({ id: a.id, x: sx, y: sy, w: W, h: H });
+            });
+        }
+        ctx.textAlign = 'left';
+    }
+
+    armyAt(sx, sy) {
+        for (let i = this.armyHits.length - 1; i >= 0; i--) {
+            const h = this.armyHits[i];
+            if (sx >= h.x && sx <= h.x + h.w && sy >= h.y && sy <= h.y + h.h) return h.id;
+        }
+        return null;
+    }
+
+    selectArmy(id) {
+        this.selectedArmy = id;
+        this.canvas.style.cursor = id ? 'crosshair' : '';
+        this.render();
     }
 
     // Textured tiles for one layer: water (src = waterT) or land (landT).
@@ -617,8 +737,15 @@ class WorldMapView {
         c.addEventListener('mousedown', (e) => { drag = { x: e.offsetX, y: e.offsetY, cx: this.cx, cy: this.cy, moved: false }; });
         window.addEventListener('mouseup', (e) => {
             if (drag && !drag.moved && e.target === c && this.ready) {
+                const army = this.armyAt(e.offsetX, e.offsetY);
                 const info = this.tileInfo(e.offsetX, e.offsetY);
-                this.selectRegion(info ? info.region : 0);
+                if (army) {
+                    if (this.onArmy) this.onArmy(army);
+                } else if (this.selectedArmy && info && info.region && this.onOrder) {
+                    this.onOrder(this.selectedArmy, info.region);
+                } else {
+                    this.selectRegion(info ? info.region : 0);
+                }
             }
             drag = null;
         });
@@ -634,6 +761,9 @@ class WorldMapView {
             if (this.onHover) this.onHover(this.tileInfo(e.offsetX, e.offsetY), e);
         });
         c.addEventListener('mouseleave', () => this.onHover && this.onHover(null));
+        c.addEventListener('contextmenu', (e) => {
+            if (this.selectedArmy) { e.preventDefault(); if (this.onArmy) this.onArmy(null); }
+        });
         c.addEventListener('wheel', (e) => {
             e.preventDefault();
             if (!this.ready) return;

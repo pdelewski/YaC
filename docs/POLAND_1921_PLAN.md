@@ -399,6 +399,39 @@ in phase 8.
   23.0k (1933) → 32.3k (1938); Germany attacks in August–September 1939
   and the USSR two weeks later; Poland falls within about six weeks.
 
+### Armies — operational command
+- `army.go`: field armies (up to 12) built from the national formations;
+  everything not in an army is the garrison, which mans the borders first.
+  Reservists are split 60% to the armies (by their size) and 40% to the
+  garrison. The war of 1920 leaves three armies (Warsaw, Nowogródek, Poznań).
+- Orders: hold (terrain and fortification bonus), fighting retreat, move by
+  rail (two provinces a week in wartime, at once in peacetime), attack a
+  neighbouring enemy-held province (armies attacking the same province
+  combine; allied help adds to the attack). An order takes the army from
+  the general staff; "Auto" hands it back.
+- Weekly war on the map: the enemy spreads its committed army over the
+  provinces facing Poland and picks one or two main thrusts each month
+  where Polish defences are thin relative to the target's value; it attacks
+  where it has local superiority. The number of breakthroughs a week follows
+  its overall superiority (one province a week at 3:1), as in the old
+  front model. Armies in a fallen province fall back towards the capital,
+  or are destroyed if surrounded; armies cut off from the capital lose 4% a
+  week. The government moves if Warsaw falls.
+- The general staff commands "auto" armies: it covers the threatened
+  provinces (water-filling by threat × value), and follows the front's
+  directive: hold the line (counter-attack only to win back Polish land),
+  offensive (adjacent armies attack a weak province together), or fighting
+  retreat. In peacetime it stations armies facing the most dangerous
+  neighbours; new formations reinforce its armies (20% stay as garrison).
+- Intelligence on enemy concentrations (±20%) and main thrusts; the map
+  shows army counters, enemy forces and attack/move arrows; armies are
+  commanded by clicking a counter and then a province.
+- Calibration (seed 3): passive Poland falls in September 1939 as before;
+  with a Soviet alliance Germany is held and, on the offensive, East
+  Prussia is taken.
+- The war API routes (`/war/front`, `/war/declare`, `/war/peace`) were
+  missing from the router since phase 6 and are now registered.
+
 Further balancing ideas: tune the Operation East path (the USSR is
 somewhat weak in 1939), give AI powers their own technology, and add
 government-in-exile play after capitulation.

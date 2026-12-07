@@ -1,0 +1,1249 @@
+package campaign
+
+import (
+	"fmt"
+	"math"
+	"math/rand"
+	"sort"
+)
+
+// Field armies: the player groups formations into armies, places them in
+// provinces and gives them orders. Formations not assigned to any army form
+// the territorial garrison, spread over the whole country. Combat is
+// resolved province by province each week (see regionalWeek).
+
+// Army orders.
+const (
+	OrderHold   = "hold"
+	OrderDelay  = "delay"
+	OrderMove   = "move"
+	OrderAttack = "attack"
+)
+
+// ArmyOrders describes the orders for the UI.
+var ArmyOrders = map[string]string{
+	OrderHold:   "Hold the province: full bonus from terrain and fortifications.",
+	OrderDelay:  "Fighting retreat: give ground when pressed, with light losses.",
+	OrderMove:   "Move by rail to another province (two provinces a week in wartime).",
+	OrderAttack: "Attack a neighbouring enemy-held province and advance into it if successful.",
+}
+
+// Army is a field army.
+type Army struct {
+	ID       string             `json:"id"`
+	Name     string             `json:"name"`
+	Location int                `json:"location"` // region index
+	Units    map[string]float64 `json:"units"`
+	Order    string             `json:"order"`
+	Target   int                `json:"target,omitempty"`
+	Auto     bool               `json:"auto"` // commanded by the general staff
+	Supplied bool               `json:"supplied"`
+	Strength float64            `json:"strength"` // combat value last computed
+	Report   string             `json:"report,omitempty"`
+}
+
+const maxArmies = 12
+
+// --- strength ---------------------------------------------------------------
+
+func (c *Campaign) unitsPower(units map[string]float64) float64 {
+	p := 0.0
+	for _, id := range sortedKeys(units) {
+		if ut := unitTypeByID[id]; ut != nil && ut.Branch != "navy" {
+			p += units[id] * ut.Power * c.unitQuality(ut)
+		}
+	}
+	return p
+}
+
+// pool is the number of formations of a type not assigned to any army.
+func (c *Campaign) pool(id string) float64 {
+	n := c.Military.Units[id]
+	for _, a := range c.Armies {
+		n -= a.Units[id]
+	}
+	return math.Max(0, n)
+}
+
+func (c *Campaign) poolUnits() map[string]float64 {
+	out := map[string]float64{}
+	for id := range c.Military.Units {
+		if p := c.pool(id); p > 1e-6 {
+			out[id] = p
+		}
+	}
+	return out
+}
+
+// reservePower is the value of reservists and spare equipment: mobilised in
+// wartime, a cadre in peacetime.
+func (c *Campaign) reservePower() float64 {
+	m := &c.Military
+	per := 900.0
+	if len(c.Wars) > 0 {
+		per = 2500
+	}
+	r := m.Reserves * per
+	if m.Doctrine == "mass" {
+		r *= 1.5
+	}
+	return r + m.Stockpile*0.3
+}
+
+// reserveShares: the part of the reserves serving with field armies (the
+// rest fills the garrisons).
+func (c *Campaign) armyUnitsPower() float64 {
+	s := 0.0
+	for _, a := range c.Armies {
+		s += c.unitsPower(a.Units)
+	}
+	return s
+}
+
+func (c *Campaign) armyReserveShare(a *Army) float64 {
+	total := c.armyUnitsPower()
+	if total <= 0 {
+		return 0
+	}
+	return 0.6 * c.unitsPower(a.Units) / total
+}
+
+func (c *Campaign) garrisonReserveShare() float64 {
+	if c.armyUnitsPower() <= 0 {
+		return 1
+	}
+	return 0.4
+}
+
+func (c *Campaign) armyStrength(a *Army) float64 {
+	return c.unitsPower(a.Units) + c.reservePower()*c.armyReserveShare(a)
+}
+
+// garrisonPower is the strength of everything outside the field armies.
+func (c *Campaign) garrisonPower() float64 {
+	return c.unitsPower(c.poolUnits()) + c.reservePower()*c.garrisonReserveShare()
+}
+
+// --- setup and bookkeeping --------------------------------------------------
+
+func (c *Campaign) regionByName(name string) int {
+	for i, r := range c.Regions {
+		if r.Name == name {
+			return i
+		}
+	}
+	return 0
+}
+
+// initArmies forms the armies of 1921 out of the forces of the war of 1920.
+func (c *Campaign) initArmies() {
+	if len(c.Regions) == 0 {
+		return
+	}
+	c.Armies = nil
+	for _, a := range []struct {
+		name, at string
+		units    map[string]float64
+	}{
+		{"1st Army", "Warsaw Voivodeship", map[string]float64{"infantry": 8, "cavalry": 3, "artillery": 1, "fighter": 5}},
+		{"2nd Army", "Nowogródek Voivodeship", map[string]float64{"infantry": 8, "cavalry": 3, "artillery": 1, "fighter": 5}},
+		{"3rd Army", "Poznań Voivodeship", map[string]float64{"infantry": 8, "cavalry": 2, "artillery": 1, "fighter": 5}},
+	} {
+		loc := c.regionByName(a.at)
+		if loc == 0 {
+			loc = c.capitalRegion()
+		}
+		c.Armies = append(c.Armies, &Army{ID: c.newID("a"), Name: a.name, Location: loc, Units: a.units, Order: OrderHold, Auto: true, Supplied: true})
+	}
+	c.normaliseArmies()
+}
+
+// normaliseArmies keeps army contents within the national totals (after
+// disbanding or losses outside the armies).
+func (c *Campaign) normaliseArmies() {
+	for id, n := range c.Military.Units {
+		sum := 0.0
+		for _, a := range c.Armies {
+			sum += a.Units[id]
+		}
+		if sum > n+1e-9 && sum > 0 {
+			for _, a := range c.Armies {
+				a.Units[id] *= n / sum
+			}
+		}
+	}
+	for _, a := range c.Armies {
+		for id, n := range a.Units {
+			if n < 1e-6 {
+				delete(a.Units, id)
+			}
+		}
+	}
+}
+
+// capitalRegion is the seat of government: Warsaw, or the most valuable
+// province still held.
+func (c *Campaign) capitalRegion() int {
+	if r := c.regionByName("Warsaw Voivodeship"); r > 0 && c.regionController(r) == PlayerNation {
+		return r
+	}
+	// The government moves to the largest part of the country still held.
+	best, bv := 0, -1.0
+	for _, r := range c.polishRegions() {
+		if c.Regions[r].Owner != PlayerNation {
+			continue
+		}
+		if v := float64(len(c.distances(r))) + c.Regions[r].Value; v > bv {
+			best, bv = r, v
+		}
+	}
+	if best == 0 {
+		if rs := c.polishRegions(); len(rs) > 0 {
+			best = rs[0]
+		}
+	}
+	return best
+}
+
+// distances from r through Polish-held provinces (BFS).
+func (c *Campaign) distances(from int) map[int]int {
+	d := map[int]int{from: 0}
+	queue := []int{from}
+	for len(queue) > 0 {
+		r := queue[0]
+		queue = queue[1:]
+		for _, nb := range c.Regions[r].Neighbours {
+			if _, seen := d[nb]; seen || c.regionController(nb) != PlayerNation {
+				continue
+			}
+			d[nb] = d[r] + 1
+			queue = append(queue, nb)
+		}
+	}
+	return d
+}
+
+// path from a to b through Polish-held provinces, excluding a; nil if none.
+func (c *Campaign) path(a, b int) []int {
+	if a == b {
+		return []int{}
+	}
+	parent := map[int]int{a: a}
+	queue := []int{a}
+	for len(queue) > 0 {
+		r := queue[0]
+		queue = queue[1:]
+		for _, nb := range c.Regions[r].Neighbours {
+			if _, seen := parent[nb]; seen || c.regionController(nb) != PlayerNation {
+				continue
+			}
+			parent[nb] = r
+			if nb == b {
+				var p []int
+				for x := b; x != a; x = parent[x] {
+					p = append([]int{x}, p...)
+				}
+				return p
+			}
+			queue = append(queue, nb)
+		}
+	}
+	return nil
+}
+
+// fixArmyLocations moves armies out of provinces Poland no longer holds.
+func (c *Campaign) fixArmyLocations() {
+	if len(c.Regions) == 0 {
+		return
+	}
+	capital := c.capitalRegion()
+	for _, a := range c.Armies {
+		if a.Location > 0 && a.Location < len(c.Regions) && c.regionController(a.Location) == PlayerNation {
+			continue
+		}
+		best := 0
+		if a.Location > 0 && a.Location < len(c.Regions) {
+			for _, nb := range c.Regions[a.Location].Neighbours {
+				if c.regionController(nb) == PlayerNation {
+					best = nb
+					break
+				}
+			}
+		}
+		if best == 0 {
+			best = capital
+		}
+		a.Location = best
+		if a.Order == OrderMove || a.Order == OrderAttack {
+			a.Order = OrderHold
+		}
+	}
+}
+
+// --- player commands ---------------------------------------------------------
+
+func (c *Campaign) army(id string) *Army {
+	for _, a := range c.Armies {
+		if a.ID == id {
+			return a
+		}
+	}
+	return nil
+}
+
+// CreateArmy forms a new, empty army.
+func (c *Campaign) CreateArmy(name string, location int) (*Army, error) {
+	if len(c.Regions) == 0 {
+		return nil, &ActionError{"Armies need the world map."}
+	}
+	if len(c.Armies) >= maxArmies {
+		return nil, &ActionError{fmt.Sprintf("At most %d armies.", maxArmies)}
+	}
+	if location == 0 {
+		location = c.capitalRegion()
+	}
+	if location <= 0 || location >= len(c.Regions) || c.regionController(location) != PlayerNation {
+		return nil, &ActionError{"An army must be formed on Polish-held land."}
+	}
+	if name == "" {
+		name = ordinal(len(c.Armies)+1) + " Army"
+	}
+	if len(name) > 40 {
+		name = name[:40]
+	}
+	a := &Army{ID: c.newID("a"), Name: name, Location: location, Units: map[string]float64{}, Order: OrderHold, Supplied: true}
+	c.Armies = append(c.Armies, a)
+	return a, nil
+}
+
+// DisbandArmy returns an army's formations to the garrison.
+func (c *Campaign) DisbandArmy(id string) error {
+	for i, a := range c.Armies {
+		if a.ID == id {
+			c.Armies = append(c.Armies[:i], c.Armies[i+1:]...)
+			return nil
+		}
+	}
+	return &ActionError{"No such army."}
+}
+
+// AssignUnits moves formations between the garrison and an army
+// (count > 0: into the army).
+func (c *Campaign) AssignUnits(id, unit string, count float64) error {
+	a := c.army(id)
+	if a == nil {
+		return &ActionError{"No such army."}
+	}
+	ut := unitTypeByID[unit]
+	if ut == nil {
+		return &ActionError{"Unknown unit type."}
+	}
+	if ut.Branch == "navy" {
+		return &ActionError{"Ships stay with the fleet."}
+	}
+	if count > 0 {
+		count = math.Min(count, c.pool(unit))
+		if count < 1e-6 {
+			return &ActionError{"No such formations left in the garrison."}
+		}
+	} else {
+		count = math.Max(count, -a.Units[unit])
+	}
+	a.Units[unit] += count
+	if a.Units[unit] < 1e-6 {
+		delete(a.Units, unit)
+	}
+	return nil
+}
+
+// OrderArmy gives an army an order. auto hands it back to the general staff.
+func (c *Campaign) OrderArmy(id, order string, target int, auto bool) error {
+	a := c.army(id)
+	if a == nil {
+		return &ActionError{"No such army."}
+	}
+	if auto {
+		a.Auto = true
+		return nil
+	}
+	if _, ok := ArmyOrders[order]; !ok {
+		return &ActionError{"Unknown order."}
+	}
+	switch order {
+	case OrderMove:
+		if target <= 0 || target >= len(c.Regions) || c.regionController(target) != PlayerNation {
+			return &ActionError{"Armies move only through Polish-held provinces."}
+		}
+		if c.path(a.Location, target) == nil {
+			return &ActionError{"No route to " + c.Regions[target].Name + "."}
+		}
+		if len(c.Wars) == 0 {
+			a.Location, order = target, OrderHold // peacetime: arrives this month
+		}
+	case OrderAttack:
+		if !c.attackable(a.Location, target) {
+			return &ActionError{"The target must be a neighbouring province held by an enemy."}
+		}
+	default:
+		target = 0
+	}
+	a.Order, a.Target, a.Auto = order, target, false
+	return nil
+}
+
+// attackable: target borders from and is held by a nation Poland fights.
+func (c *Campaign) attackable(from, target int) bool {
+	if target <= 0 || target >= len(c.Regions) || !c.AtWar(c.regionController(target)) {
+		return false
+	}
+	for _, nb := range c.Regions[from].Neighbours {
+		if nb == target {
+			return true
+		}
+	}
+	return false
+}
+
+// --- weekly war on the map -----------------------------------------------------
+
+// supplyNetwork: provinces connected to the capital.
+func (c *Campaign) supplyNetwork() map[int]int {
+	return c.distances(c.capitalRegion())
+}
+
+func (c *Campaign) supplyFactor(a *Army) float64 {
+	f := 1.0
+	if !a.Supplied {
+		f *= 0.7
+	}
+	if reg := c.Regions[a.Location]; reg.Owner != PlayerNation && !c.Annexed[a.Location] {
+		f *= 0.9 // hostile population, long supply lines
+	}
+	return f
+}
+
+func (c *Campaign) enemyEdge(w *War) float64 {
+	if w.Enemy == "GER" && c.Flags[FlagNazi] {
+		return 1.15 // mechanised doctrine
+	}
+	return 1
+}
+
+func (c *Campaign) terrainDefence(r int) float64 {
+	d := c.Regions[r].Defence
+	if c.Regions[r].Name == "Warsaw Voivodeship" {
+		d += 0.4 // a fortified capital
+	}
+	return d
+}
+
+func (c *Campaign) holdMultiplier(r int) float64 {
+	fort := 0.0
+	if p := c.Province(r); p != nil {
+		fort = float64(p.Fortification)
+	}
+	return 1.3 * c.terrainDefence(r) * (1 + 0.12*fort)
+}
+
+// regionDefence is the effective defence of every Polish-held province,
+// with the contribution of each army (key = army ID, "" = garrison).
+func (c *Campaign) regionDefence() (map[int]float64, map[int]map[string]float64) {
+	polish := c.polishRegions()
+	total, contrib := map[int]float64{}, map[int]map[string]float64{}
+	if len(polish) == 0 {
+		return total, contrib
+	}
+	// The garrison mans the borders first.
+	weight, wsum := map[int]float64{}, 0.0
+	for _, r := range polish {
+		weight[r] = 1
+		for _, nb := range c.Regions[r].Neighbours {
+			if o := c.regionController(nb); o != PlayerNation && o != "" && !c.allied(PlayerNation, o) {
+				weight[r] = 3
+				break
+			}
+		}
+		wsum += weight[r]
+	}
+	gp := c.garrisonPower()
+	allied := map[int]float64{}
+	for _, w := range c.Wars {
+		ours, _ := c.frontRegions(w.Enemy)
+		if s := c.alliedFrontSupport(w); s > 0 && len(ours) > 0 {
+			for _, r := range ours {
+				allied[r] += s / float64(len(ours))
+			}
+		}
+	}
+	for _, r := range polish {
+		g := gp * weight[r] / wsum
+		contrib[r] = map[string]float64{"": g * c.holdMultiplier(r)}
+		total[r] = g*c.holdMultiplier(r) + allied[r]*c.terrainDefence(r)
+	}
+	for _, a := range c.Armies {
+		r := a.Location
+		if _, ok := total[r]; !ok {
+			continue
+		}
+		s := a.Strength * c.supplyFactor(a)
+		switch a.Order {
+		case OrderHold:
+			s *= c.holdMultiplier(r)
+		case OrderDelay:
+			s *= c.terrainDefence(r)
+		case OrderMove:
+			s *= 0.5 * c.terrainDefence(r)
+		case OrderAttack:
+			s *= 0.3 * c.terrainDefence(r)
+		}
+		contrib[r][a.ID] = s
+		total[r] += s
+	}
+	return total, contrib
+}
+
+// deployEnemy spreads the enemy's committed army over its provinces facing
+// Poland, concentrating on the month's main thrusts.
+func (c *Campaign) deployEnemy(w *War, def map[int]float64, rng *rand.Rand, newMonth bool) {
+	e := c.Nations[w.Enemy]
+	_, theirs := c.frontRegions(w.Enemy)
+	sort.Ints(theirs)
+	w.forces = map[int]float64{}
+	if len(theirs) == 0 {
+		return
+	}
+	valid := len(w.Thrusts) > 0
+	for _, t := range w.Thrusts {
+		if !containsInt(theirs, t) {
+			valid = false
+		}
+	}
+	capital := c.capitalRegion()
+	if newMonth || !valid {
+		type cand struct {
+			r     int
+			score float64
+		}
+		var cs []cand
+		for _, t := range theirs {
+			best := 0.0
+			for _, r := range c.Regions[t].Neighbours {
+				if c.regionController(r) != PlayerNation {
+					continue
+				}
+				v := 1 + 3*c.Regions[r].Value
+				if r == capital {
+					v += 2
+				}
+				best = math.Max(best, v/math.Max(def[r], 1))
+			}
+			cs = append(cs, cand{t, best * (0.75 + 0.5*rng.Float64())})
+		}
+		sort.Slice(cs, func(i, j int) bool { return cs[i].score > cs[j].score })
+		w.Thrusts = nil
+		for i := 0; i < len(cs) && i < 2; i++ {
+			w.Thrusts = append(w.Thrusts, cs[i].r)
+		}
+	}
+	weights, sum := map[int]float64{}, 0.0
+	for _, t := range theirs {
+		wt := 1.0
+		if containsInt(w.Thrusts, t) {
+			wt = 2.5
+		}
+		weights[t] = wt
+		sum += wt
+	}
+	committed := e.MilitaryStock * c.enemyCommitment(w)
+	for _, t := range theirs {
+		w.forces[t] = committed * weights[t] / sum
+	}
+}
+
+// staffOrders: the general staff commands the armies left to it.
+func (c *Campaign) staffOrders() {
+	var auto []*Army
+	for _, a := range c.Armies {
+		if a.Auto {
+			auto = append(auto, a)
+		}
+	}
+	if len(auto) == 0 {
+		return
+	}
+	atWar := len(c.Wars) > 0
+	threat, primary := map[int]float64{}, map[int]*War{}
+	capital := c.capitalRegion()
+	if atWar {
+		for _, w := range c.Wars {
+			for _, t := range sortedIntKeys(w.forces) {
+				var nbs []int
+				for _, r := range c.Regions[t].Neighbours {
+					if c.regionController(r) == PlayerNation {
+						nbs = append(nbs, r)
+					}
+				}
+				for _, r := range nbs {
+					s := w.forces[t] / float64(len(nbs))
+					if primary[r] == nil || s > threat[r] {
+						primary[r] = w
+					}
+					threat[r] += s
+				}
+			}
+		}
+	} else {
+		for _, r := range c.polishRegions() {
+			for _, nb := range c.Regions[r].Neighbours {
+				p := c.regionController(nb)
+				if p == "" || p == PlayerNation || c.allied(PlayerNation, p) || c.Nations[p] == nil {
+					continue
+				}
+				threat[r] += c.Nations[p].MilitaryStock * (0.1 + c.Tension[p]/100) / 4
+			}
+		}
+	}
+	// Water-filling: each army goes where the uncovered threat is largest.
+	need := map[int]float64{}
+	for r, t := range threat {
+		v := 1 + 2*c.Regions[r].Value
+		if r == capital {
+			v += 1
+		}
+		need[r] = t * v
+	}
+	_, contrib := c.regionDefence()
+	for r := range need {
+		for id, s := range contrib[r] {
+			if a := c.army(id); id == "" || (a != nil && !a.Auto) {
+				need[r] -= s
+			}
+		}
+	}
+	sort.SliceStable(auto, func(i, j int) bool { return auto[i].Strength > auto[j].Strength })
+	regions := sortedIntKeys(need)
+	count := map[int]int{}
+	for _, a := range auto {
+		dist := c.distances(a.Location)
+		best, bestScore := a.Location, math.Inf(-1)
+		for _, r := range regions {
+			d, ok := dist[r]
+			if !ok {
+				continue
+			}
+			s := need[r] / (1 + 0.15*float64(d)) / float64(1+count[r])
+			if s > bestScore {
+				best, bestScore = r, s
+			}
+		}
+		if bestScore == math.Inf(-1) {
+			best = a.Location // nothing threatened (or no route)
+		}
+		need[best] -= a.Strength * c.holdMultiplier(best)
+		count[best]++
+		a.Target = 0
+		if best != a.Location {
+			if !atWar {
+				a.Location, a.Order = best, OrderHold
+			} else {
+				a.Order, a.Target = OrderMove, best
+			}
+			continue
+		}
+		a.Order = OrderHold
+		w := primary[best]
+		if w == nil {
+			continue
+		}
+		if w.Posture == "delay" {
+			a.Order = OrderDelay
+		}
+	}
+	if atWar {
+		c.staffOffensives(auto)
+	}
+}
+
+// staffOffensives: armies holding next to a weak enemy province attack it
+// together when they are clearly stronger (on the defensive only to win
+// back Polish land).
+func (c *Campaign) staffOffensives(auto []*Army) {
+	free := map[*Army]bool{}
+	for _, a := range auto {
+		if a.Order == OrderHold {
+			free[a] = true
+		}
+	}
+	for {
+		bestT, bestR := 0, 0.0
+		var bestGroup []*Army
+		seen := map[int]bool{}
+		for _, a := range auto {
+			if !free[a] {
+				continue
+			}
+			for _, t := range c.Regions[a.Location].Neighbours {
+				w := c.war(c.regionController(t))
+				if seen[t] || w == nil || w.Posture == "delay" {
+					continue
+				}
+				seen[t] = true
+				need := 1.3
+				if w.Posture == "defend" {
+					if c.Regions[t].Owner != PlayerNation {
+						continue
+					}
+					need = 1.2
+				}
+				var group []*Army
+				for _, b := range auto {
+					if free[b] && containsInt(c.Regions[t].Neighbours, b.Location) {
+						group = append(group, b)
+					}
+				}
+				ratio := c.attackStrength(group, w) / c.enemyHoldStrength(w, t)
+				if ratio > need && ratio > bestR {
+					bestT, bestR, bestGroup = t, ratio, group
+				}
+			}
+		}
+		if bestT == 0 {
+			return
+		}
+		for _, a := range bestGroup {
+			a.Order, a.Target = OrderAttack, bestT
+			delete(free, a)
+		}
+	}
+}
+
+// attackStrength of armies attacking together, with allied help.
+func (c *Campaign) attackStrength(as []*Army, w *War) float64 {
+	att := 0.0
+	for _, a := range as {
+		att += a.Strength * 0.9 * c.supplyFactor(a)
+	}
+	if len(as) > 0 {
+		if ours, _ := c.frontRegions(w.Enemy); len(ours) > 0 {
+			att += 0.5 * c.alliedFrontSupport(w) / float64(len(ours))
+		}
+	}
+	return att
+}
+
+// enemyHoldStrength is the defence of an enemy-held province.
+func (c *Campaign) enemyHoldStrength(w *War, t int) float64 {
+	return w.forces[t]*c.enemyEdge(w)*c.Regions[t].Defence*1.1 + 1
+}
+
+// moveArmies advances armies under move orders.
+func (c *Campaign) moveArmies(steps int) {
+	for _, a := range c.Armies {
+		if a.Order != OrderMove {
+			continue
+		}
+		p := c.path(a.Location, a.Target)
+		if p == nil {
+			a.Order, a.Target = OrderHold, 0
+			continue
+		}
+		if len(p) <= steps {
+			a.Location, a.Order, a.Target = a.Target, OrderHold, 0
+			continue
+		}
+		a.Location = p[steps-1]
+	}
+}
+
+// armyLoss destroys a share of an army.
+func (c *Campaign) armyLoss(a *Army, frac float64) {
+	frac = clamp(frac, 0, 0.9)
+	m := &c.Military
+	share := c.armyReserveShare(a)
+	for _, id := range sortedKeys(a.Units) {
+		l := a.Units[id] * frac
+		a.Units[id] -= l
+		m.Units[id] = math.Max(0, m.Units[id]-l)
+	}
+	m.Reserves *= 1 - frac*share*0.8
+	m.Stockpile *= 1 - frac*share
+}
+
+// garrisonLoss destroys a share of the garrison (all of it, not one province).
+func (c *Campaign) garrisonLoss(frac float64) {
+	frac = clamp(frac, 0, 0.9)
+	m := &c.Military
+	share := c.garrisonReserveShare()
+	for id, p := range c.poolUnits() {
+		if unitTypeByID[id] != nil && unitTypeByID[id].Branch == "navy" {
+			continue
+		}
+		m.Units[id] = math.Max(0, m.Units[id]-p*frac)
+	}
+	m.Reserves *= 1 - frac*share*0.8
+	m.Stockpile *= 1 - frac*share
+}
+
+func (c *Campaign) enemyLoss(w *War, loss float64) {
+	e := c.Nations[w.Enemy]
+	loss = math.Min(loss, e.MilitaryStock*0.3)
+	e.MilitaryStock -= loss
+	w.EnemyLoss += loss
+}
+
+// destroyArmy: an encircled army is lost.
+func (c *Campaign) destroyArmy(a *Army) {
+	c.armyLoss(a, 0.9)
+	for id, n := range a.Units {
+		c.Military.Units[id] = math.Max(0, c.Military.Units[id]-n)
+	}
+	for i, x := range c.Armies {
+		if x == a {
+			c.Armies = append(c.Armies[:i], c.Armies[i+1:]...)
+			break
+		}
+	}
+	c.Player().Stability = clamp(c.Player().Stability-5, 0, 100)
+	c.logf("war", "The %s is encircled and destroyed.", a.Name)
+}
+
+// retreat pulls an army out of a fallen province toward the capital.
+func (c *Campaign) retreat(a *Army, supply map[int]int) {
+	best, bd := 0, math.MaxInt32
+	for _, nb := range c.Regions[a.Location].Neighbours {
+		if c.regionController(nb) != PlayerNation {
+			continue
+		}
+		d, ok := supply[nb]
+		if !ok {
+			d = 1000
+		}
+		if d < bd {
+			best, bd = nb, d
+		}
+	}
+	if best == 0 {
+		c.destroyArmy(a)
+		return
+	}
+	loss := 0.12
+	if a.Order == OrderDelay {
+		loss = 0.03
+	}
+	c.armyLoss(a, loss)
+	a.Report = fmt.Sprintf("Fell back from %s to %s.", c.Regions[a.Location].Name, c.Regions[best].Name)
+	a.Location = best
+	if a.Order != OrderDelay {
+		a.Order, a.Target = OrderHold, 0
+	}
+}
+
+// regionalWeek resolves one week of all wars on the map.
+func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
+	enemies := map[string]*War{}
+	for _, w := range c.Wars {
+		enemies[w.Enemy] = w
+		w.Weeks++
+		w.Attacks = nil
+	}
+	for _, a := range c.Armies {
+		a.Strength = c.armyStrength(a)
+	}
+	def, _ := c.regionDefence()
+	for _, w := range c.Wars {
+		c.deployEnemy(w, def, rng, week == 0)
+		w.EnemyFront = c.Nations[w.Enemy].MilitaryStock * c.enemyCommitment(w) * c.enemyEdge(w)
+	}
+	c.staffOrders()
+	c.moveArmies(2)
+	supply := c.supplyNetwork()
+	for _, a := range c.Armies {
+		_, a.Supplied = supply[a.Location]
+	}
+	def, contrib := c.regionDefence()
+	polLossByWar := map[string]float64{}
+
+	// The enemy picks its blows.
+	capital := c.capitalRegion()
+	attacks := map[int]map[string]float64{}
+	for _, w := range c.Wars {
+		edge := c.enemyEdge(w)
+		// An enemy weaker overall stays on the defensive and only strikes
+		// where Polish lines are thin; so does one attacked by Poland.
+		threshold := 1.1 + 0.6*clamp(1.3-w.EnemyFront/math.Max(c.warPowerNow(), 1), 0, 1)
+		if w.Aggressor {
+			threshold = math.Max(threshold, 1.5)
+		}
+		for _, t := range sortedIntKeys(w.forces) {
+			f := w.forces[t] * edge
+			best, bestScore := 0, 0.0
+			for _, r := range c.Regions[t].Neighbours {
+				if c.regionController(r) != PlayerNation {
+					continue
+				}
+				v := 1 + 3*c.Regions[r].Value
+				if r == capital {
+					v += 1
+				}
+				if s := f / math.Max(def[r], 1) * v; s > bestScore {
+					best, bestScore = r, s
+				}
+			}
+			if best > 0 && f/math.Max(def[best], 1) > threshold {
+				if attacks[best] == nil {
+					attacks[best] = map[string]float64{}
+				}
+				attacks[best][w.Enemy] += f
+				w.Attacks = append(w.Attacks, [2]int{t, best})
+			}
+		}
+	}
+
+	// Polish attacks.
+	byTarget := map[int][]*Army{}
+	for _, a := range c.Armies {
+		if a.Order != OrderAttack {
+			continue
+		}
+		if !c.attackable(a.Location, a.Target) {
+			a.Order, a.Target = OrderHold, 0
+			continue
+		}
+		byTarget[a.Target] = append(byTarget[a.Target], a)
+	}
+	for _, t := range sortedIntKeys(byTarget) {
+		as := byTarget[t]
+		w := enemies[c.regionController(t)]
+		att := c.attackStrength(as, w)
+		defence := c.enemyHoldStrength(w, t)
+		ratio := defence / math.Max(att, 1)
+		n1, n2 := 0.8+0.4*rng.Float64(), 0.8+0.4*rng.Float64()
+		polLoss := defence * 0.012 * 1.3 * n1
+		c.enemyLoss(w, att*0.010*1.2*n2)
+		for _, a := range as {
+			if a.Strength > 0 {
+				c.armyLoss(a, polLoss*(a.Strength*0.9*c.supplyFactor(a)/math.Max(att, 1))/a.Strength)
+			}
+		}
+		polLossByWar[w.Enemy] += polLoss
+		if ratio < 0.9 && rng.Float64() < math.Min(0.9, (1/ratio-1)*0.6) {
+			name := c.Regions[t].Name
+			if c.Regions[t].Owner == PlayerNation {
+				w.MonthFreed = append(w.MonthFreed, name)
+			} else {
+				w.MonthTaken = append(w.MonthTaken, name)
+			}
+			c.setRegionController(t, PlayerNation)
+			w.forces[t] = 0
+			for _, a := range as {
+				a.Location, a.Order, a.Target = t, OrderHold, 0
+				a.Report = "Took " + name + "."
+			}
+		} else {
+			for _, a := range as {
+				a.Report = "Attack on " + c.Regions[t].Name + " held."
+			}
+		}
+	}
+
+	// Defensive battles.
+	supply = c.supplyNetwork()
+	type fall struct {
+		r     int
+		enemy string
+		ratio float64
+		here  []*Army
+	}
+	var falls []fall
+	for _, r := range sortedIntKeys(attacks) {
+		if c.regionController(r) != PlayerNation {
+			continue
+		}
+		A, main, mainF := 0.0, "", 0.0
+		for _, id := range sortedKeys(attacks[r]) {
+			f := attacks[r][id]
+			A += f
+			if f > mainF {
+				main, mainF = id, f
+			}
+		}
+		D := math.Max(def[r], 1)
+		ratio := A / D
+		var here []*Army
+		delay := true
+		for _, a := range c.Armies {
+			if a.Location == r {
+				here = append(here, a)
+				if a.Order != OrderDelay {
+					delay = false
+				}
+			}
+		}
+		if len(here) == 0 {
+			delay = false
+		}
+		n1, n2 := 0.8+0.4*rng.Float64(), 0.8+0.4*rng.Float64()
+		polLoss, enemyLoss := A*0.012*n1, D*0.010*n2
+		if delay {
+			polLoss *= 0.6
+			enemyLoss *= 0.7
+		}
+		for id, s := range contrib[r] {
+			frac := polLoss * s / D
+			if id == "" {
+				if g := c.garrisonPower(); g > 0 {
+					c.garrisonLoss(frac / g)
+				}
+			} else if a := c.army(id); a != nil && a.Strength > 0 {
+				c.armyLoss(a, frac/a.Strength)
+			}
+		}
+		for _, id := range sortedKeys(attacks[r]) {
+			c.enemyLoss(enemies[id], enemyLoss*attacks[r][id]/A)
+			polLossByWar[id] += polLoss * attacks[r][id] / A
+		}
+		if ratio > 1.15 {
+			p := math.Min(0.9, (ratio-1)*0.35)
+			if delay {
+				p = math.Min(0.98, p+0.2)
+			}
+			if rng.Float64() < p {
+				falls = append(falls, fall{r, main, ratio, here})
+			}
+		}
+	}
+	// How many breakthroughs an enemy achieves in a week depends on its
+	// overall superiority over Poland and its allies (one province a week at
+	// 3:1); local superiority decides where.
+	sort.SliceStable(falls, func(i, j int) bool { return falls[i].ratio > falls[j].ratio })
+	taken, limits := map[string]int{}, map[string]int{}
+	for _, w := range c.Wars {
+		overall := w.EnemyFront / math.Max(c.warPowerNow()+c.alliedFrontSupport(w), 1)
+		limits[w.Enemy] = int(overall/3 + rng.Float64())
+	}
+	for _, f := range falls {
+		if taken[f.enemy] >= limits[f.enemy] {
+			continue
+		}
+		taken[f.enemy]++
+		w := enemies[f.enemy]
+		w.MonthLost = append(w.MonthLost, c.Regions[f.r].Name)
+		c.setRegionController(f.r, f.enemy)
+		for _, a := range f.here {
+			c.retreat(a, supply)
+		}
+	}
+
+	// Cut-off armies wither; allies bleed the enemy on their own fronts.
+	supply = c.supplyNetwork()
+	for _, a := range append([]*Army(nil), c.Armies...) {
+		if _, ok := supply[a.Location]; !ok {
+			a.Supplied = false
+			c.armyLoss(a, 0.04)
+		}
+		a.Strength = c.armyStrength(a)
+	}
+	def, _ = c.regionDefence()
+	for _, w := range c.Wars {
+		n2 := 0.8 + 0.4*rng.Float64()
+		for _, a := range w.Allies {
+			if !powerProfiles[a].Neighbour || a == "GER" || a == "SOV" {
+				c.enemyLoss(w, c.Nations[a].MilitaryStock*c.reliability(a)*0.004*n2)
+			}
+		}
+		ours, _ := c.frontRegions(w.Enemy)
+		w.PolFront = 0
+		for _, r := range ours {
+			w.PolFront += def[r]
+		}
+		e := c.Nations[w.Enemy]
+		w.EnemyFront = e.MilitaryStock * c.enemyCommitment(w) * c.enemyEdge(w)
+		ratio := w.EnemyFront / math.Max(w.PolFront, 1)
+		w.Report = fmt.Sprintf("our front %.0f vs enemy %.0f (%.1f×)", w.PolFront, w.EnemyFront, ratio)
+		w.PolLoss += polLossByWar[w.Enemy]
+		c.Player().Stability = clamp(c.Player().Stability-0.4*polLossByWar[w.Enemy]/math.Max(w.PolStart, 1)*100, 0, 100)
+		c.checkExhaustion(w, ratio)
+	}
+}
+
+// warPowerNow: the whole army, field armies and garrison.
+func (c *Campaign) warPowerNow() float64 {
+	return c.unitsPower(c.Military.Units) + c.reservePower()
+}
+
+// checkExhaustion: the enemy offers peace when it is losing badly.
+func (c *Campaign) checkExhaustion(w *War, ratio float64) {
+	if c.hasPendingPeace(w.Enemy) {
+		return
+	}
+	e := c.Nations[w.Enemy]
+	held := 0.0
+	for r, o := range c.RegionControl {
+		if o == PlayerNation && c.Regions[r].Owner == w.Enemy && !c.Annexed[r] {
+			held += c.Regions[r].Value
+		}
+	}
+	switch {
+	case held > 0.08 || e.MilitaryStock < w.EnemyStart*0.3:
+		c.offerPeace(w, "annex")
+	case e.MilitaryStock < w.EnemyStart*0.5 || (w.Weeks > 26 && ratio < 0.9):
+		c.offerPeace(w, "white")
+	}
+}
+
+// armiesTick: monthly upkeep of the armies (after production and losses).
+func (c *Campaign) armiesTick() {
+	if len(c.Regions) == 0 {
+		return
+	}
+	if c.Armies == nil {
+		c.initArmies()
+	}
+	c.normaliseArmies()
+	c.fixArmyLocations()
+	c.autoReinforce()
+	for _, a := range c.Armies {
+		a.Strength = c.armyStrength(a)
+	}
+	if len(c.Wars) == 0 {
+		for _, a := range c.Armies {
+			a.Report = ""
+			if a.Order == OrderMove {
+				if c.path(a.Location, a.Target) != nil {
+					a.Location = a.Target
+				}
+				a.Order, a.Target = OrderHold, 0
+			}
+			if a.Order == OrderAttack {
+				a.Order, a.Target = OrderHold, 0
+			}
+		}
+		c.staffOrders()
+	}
+}
+
+// autoReinforce: new formations join the general staff's armies, keeping a
+// garrison at home.
+func (c *Campaign) autoReinforce() {
+	var auto []*Army
+	for _, a := range c.Armies {
+		if a.Auto {
+			auto = append(auto, a)
+		}
+	}
+	if len(auto) == 0 {
+		return
+	}
+	for _, id := range sortedKeys(c.Military.Units) {
+		ut := unitTypeByID[id]
+		if ut == nil || ut.Branch == "navy" {
+			continue
+		}
+		extra := c.pool(id) - 0.2*c.Military.Units[id]
+		if extra < 0.5 {
+			continue
+		}
+		for _, a := range auto {
+			a.Units[id] += extra / float64(len(auto))
+		}
+	}
+}
+
+// --- view ------------------------------------------------------------------------
+
+// ArmyView is an army as the UI shows it.
+type ArmyView struct {
+	*Army
+	LocationName  string  `json:"location_name"`
+	TargetName    string  `json:"target_name,omitempty"`
+	X             float64 `json:"x"`
+	Y             float64 `json:"y"`
+	AttackOptions []int   `json:"attack_options"`
+}
+
+// ArmyViews lists the armies for the UI.
+func (c *Campaign) ArmyViews() []ArmyView {
+	out := []ArmyView{}
+	for _, a := range c.Armies {
+		if a.Location <= 0 || a.Location >= len(c.Regions) {
+			continue
+		}
+		reg := c.Regions[a.Location]
+		a.Strength = c.armyStrength(a)
+		v := ArmyView{Army: a, LocationName: reg.Name, X: reg.X, Y: reg.Y, AttackOptions: []int{}}
+		if a.Target > 0 && a.Target < len(c.Regions) {
+			v.TargetName = c.Regions[a.Target].Name
+		}
+		for _, nb := range reg.Neighbours {
+			if c.AtWar(c.regionController(nb)) {
+				v.AttackOptions = append(v.AttackOptions, nb)
+			}
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// ForceEstimate is intelligence on an enemy concentration.
+type ForceEstimate struct {
+	Region   int     `json:"region"`
+	Name     string  `json:"name"`
+	X        float64 `json:"x"`
+	Y        float64 `json:"y"`
+	Strength float64 `json:"strength"` // estimate, ±20%
+	Thrust   bool    `json:"thrust"`   // reported main effort
+}
+
+func (c *Campaign) enemyEstimates(w *War) []ForceEstimate {
+	out := []ForceEstimate{}
+	for _, t := range sortedIntKeys(w.forces) {
+		noise := 0.8 + 0.4*float64((t*7919+c.Turn*104729)%1000)/1000
+		reg := c.Regions[t]
+		out = append(out, ForceEstimate{t, reg.Name, reg.X, reg.Y, math.Round(w.forces[t] * noise), containsInt(w.Thrusts, t)})
+	}
+	return out
+}
+
+// --- helpers -----------------------------------------------------------------------
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func sortedIntKeys[V any](m map[int]V) []int {
+	out := make([]int, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Ints(out)
+	return out
+}
+
+func containsInt(s []int, x int) bool {
+	for _, v := range s {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
+
+func ordinal(n int) string {
+	suffix := "th"
+	if n%100 < 11 || n%100 > 13 {
+		switch n % 10 {
+		case 1:
+			suffix = "st"
+		case 2:
+			suffix = "nd"
+		case 3:
+			suffix = "rd"
+		}
+	}
+	return itoa(n) + suffix
+}

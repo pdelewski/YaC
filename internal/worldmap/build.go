@@ -583,10 +583,52 @@ func Build(srcDir string) (*Map, error) {
 		sumX[idx] += float64(k%gridW) + 0.5
 		sumY[idx] += float64(k/gridW) + 0.5
 	}
+	// The label point is the centre of the region's main piece (by populated
+	// area, as the game weighs it), so that scattered islands or land across
+	// the date line do not pull it away.
+	weight := func(t int) float64 {
+		lon := gridLon0 + (float64(t%gridW)+0.5)*gridDLon
+		lat := gridLat0 - (float64(t/gridW)+0.5)*gridDLat
+		if lat > 58 || lat < 38 || lon > 55 {
+			return 0.04
+		}
+		return 1
+	}
+	best := make([]float64, len(m.Regions))
+	seen := make([]bool, n)
+	for k := 0; k < n; k++ {
+		idx := m.Region[k]
+		if idx == 0 || seen[k] {
+			continue
+		}
+		var sx, sy, wsum float64
+		count := 0
+		stack := []int{k}
+		seen[k] = true
+		for len(stack) > 0 {
+			t := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			count++
+			wsum += weight(t)
+			sx += float64(t%gridW) + 0.5
+			sy += float64(t/gridW) + 0.5
+			x, y := t%gridW, t/gridW
+			for _, d := range [][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} {
+				if i := m.Index(x+d[0], y+d[1]); i >= 0 && !seen[i] && m.Region[i] == idx {
+					seen[i] = true
+					stack = append(stack, i)
+				}
+			}
+		}
+		if wsum > best[idx] {
+			best[idx] = wsum
+			sumX[idx], sumY[idx] = sx/float64(count), sy/float64(count)
+		}
+	}
 	for i := 1; i < len(m.Regions); i++ {
 		r := &m.Regions[i]
-		r.X = math.Round(sumX[i]/float64(r.Tiles)*10) / 10
-		r.Y = math.Round(sumY[i]/float64(r.Tiles)*10) / 10
+		r.X = math.Round(sumX[i]*10) / 10
+		r.Y = math.Round(sumY[i]*10) / 10
 	}
 	for k := 0; k < n; k++ {
 		if m.Region[k] == 0 {

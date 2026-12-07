@@ -482,6 +482,140 @@ const PEACE_TERMS = {
     annex: ['Victor\'s peace', 'Poland keeps the land it has taken and gets back what it lost.'],
 };
 
+const ORDER_NAMES = { hold: 'Hold', delay: 'Fighting retreat', move: 'Move', attack: 'Attack' };
+let selectedArmy = null;
+let openArmy = null; // army whose composition editor is open in the War tab
+
+function armyLabel(a) {
+    const m = a.name.match(/^(\d+)/);
+    return m ? m[1] + 'A' : a.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
+}
+
+function regionName(r) {
+    return mapView?.m?.regions[r]?.name || `#${r}`;
+}
+
+function armyOrderText(a) {
+    if (a.auto) return `General staff: ${ORDER_NAMES[a.order] || a.order}${a.target_name ? ' → ' + esc(a.target_name) : ''}`;
+    return `${ORDER_NAMES[a.order] || a.order}${a.target_name ? ' → ' + esc(a.target_name) : ''}`;
+}
+
+function unitSummary(units) {
+    const types = state.derived.unit_types;
+    const parts = types.filter((t) => (units[t.id] || 0) >= 0.05).map((t) => `${num(units[t.id], units[t.id] < 10 ? 1 : 0)} ${t.name.toLowerCase()}`);
+    return parts.join(', ') || '<span class="muted">no formations</span>';
+}
+
+function renderArmies() {
+    const d = state.derived;
+    if (!d.armies) return '';
+    const polish = (mapView?.m?.regions || []).map((r, i) => i).filter((i) => i > 0 &&
+        (state.region_control?.[i] ? state.region_control[i] === 'POL' : mapView.m.regions[i].owner === 'POL'));
+    let html = `<h3>Armies</h3><div class="note">Formations are grouped into field armies. Place them on the map (Map tab: click an army, then
+        a province — a Polish one to move there, a neighbouring enemy one to attack). Armies left to the <b>general staff</b> are deployed
+        automatically; any order you give takes an army under your command. Formations not in any army form the garrison, spread over the
+        country with the borders manned first.</div>
+        <table class="grid"><tr><th>Army</th><th>Location</th><th>Orders</th><th class="num">Strength</th><th></th></tr>`;
+    for (const a of d.armies) {
+        html += `<tr class="${selectedArmy === a.id ? 'selected' : ''}"><td><b>${esc(a.name)}</b>${a.supplied === false ? ' <span class="neg">cut off</span>' : ''}</td>
+            <td>${esc(a.location_name)}</td><td>${armyOrderText(a)}${a.report ? `<div class="note">${esc(a.report)}</div>` : ''}</td>
+            <td class="num">${num(a.strength)}</td>
+            <td><button class="small" data-army-map="${a.id}">On map</button>
+                <button class="small" data-army-edit="${a.id}">${openArmy === a.id ? 'Close' : 'Formations'}</button>
+                ${a.auto ? '' : `<button class="small" data-army-auto="${a.id}" title="Hand the army back to the general staff">Auto</button>`}</td></tr>`;
+        if (openArmy === a.id) {
+            html += `<tr><td colspan="5"><table class="grid"><tr><th>Formation</th><th class="num">In army</th><th class="num">Garrison</th><th></th></tr>`;
+            for (const t of d.unit_types.filter((t) => t.branch !== 'navy')) {
+                const inArmy = a.units[t.id] || 0, pool = d.garrison[t.id] || 0;
+                if (inArmy < 0.05 && pool < 0.05) continue;
+                html += `<tr><td>${esc(t.name)}</td><td class="num">${num(inArmy, 1)}</td><td class="num">${num(pool, 1)}</td><td>
+                    ${[-5, -1, 1, 5].map((n) => `<button class="small" data-assign="${a.id}" data-unit="${t.id}" data-count="${n}"
+                        ${(n < 0 ? inArmy < 0.05 : pool < 0.05) ? 'disabled' : ''}>${n > 0 ? '+' + n : n}</button>`).join('')}
+                    <button class="small" data-assign="${a.id}" data-unit="${t.id}" data-count="${n999(pool)}" ${pool < 0.05 ? 'disabled' : ''}>all</button></td></tr>`;
+            }
+            html += `</table><div class="row" style="margin-top:6px"><div class="note">${unitSummary(a.units)}</div>
+                <button class="small danger" data-army-disband="${a.id}">Disband army</button></div></td></tr>`;
+        }
+    }
+    html += `</table><div class="row" style="margin-top:6px"><div>Garrison: ${unitSummary(d.garrison)} · strength ${num(d.garrison_power)}</div></div>
+        <div class="form-grid" style="margin-top:6px">
+          <label>New army<input id="army-name" placeholder="e.g. Armia Kraków" maxlength="40"></label>
+          <label>Formed in<select id="army-loc">${polish.map((r) => `<option value="${r}">${esc(regionName(r))}</option>`).join('')}</select></label>
+          <div><button id="army-create" ${d.armies.length >= 12 ? 'disabled' : ''}>Form army</button></div>
+        </div>`;
+    return html;
+}
+
+function n999(x) { return Math.max(0, Math.floor(x * 1000) / 1000); }
+
+function bindArmies(tab) {
+    tab.querySelectorAll('[data-army-edit]').forEach((b) => b.onclick = () => {
+        openArmy = openArmy === b.dataset.armyEdit ? null : b.dataset.armyEdit; renderWar();
+    });
+    tab.querySelectorAll('[data-army-map]').forEach((b) => b.onclick = () => {
+        const a = state.derived.armies.find((x) => x.id === b.dataset.armyMap);
+        showTab('map');
+        chooseArmy(a.id);
+        mapView.zoom = Math.max(mapView.zoom, 12);
+        mapView.cx = a.x; mapView.cy = a.y; mapView.render();
+    });
+    tab.querySelectorAll('[data-army-auto]').forEach((b) => b.onclick = () => act('/army/order', { id: b.dataset.armyAuto, auto: true }));
+    tab.querySelectorAll('[data-army-disband]').forEach((b) => b.onclick = () =>
+        confirm('Disband the army? Its formations return to the garrison.') && act('/army/disband', { id: b.dataset.armyDisband }));
+    tab.querySelectorAll('[data-assign]').forEach((b) => b.onclick = () =>
+        act('/army/assign', { id: b.dataset.assign, unit: b.dataset.unit, count: parseFloat(b.dataset.count) }));
+    const create = $('army-create');
+    if (create) create.onclick = () => act('/army/create', { name: $('army-name').value, location: parseInt($('army-loc').value, 10) || 0 });
+}
+
+// ---------- commanding on the map ----------
+
+function chooseArmy(id) {
+    selectedArmy = id;
+    mapView.selectArmy(id);
+    renderArmyPanel();
+}
+
+function orderOnMap(id, region) {
+    const a = state.derived.armies.find((x) => x.id === id);
+    if (!a) return;
+    if (region === a.location) act('/army/order', { id, order: 'hold' });
+    else if ((a.attack_options || []).includes(region)) act('/army/order', { id, order: 'attack', target: region });
+    else act('/army/order', { id, order: 'move', target: region });
+}
+
+function renderArmyPanel() {
+    const panel = $('army-panel');
+    const a = state && selectedArmy && state.derived.armies?.find((x) => x.id === selectedArmy);
+    if (!a) {
+        panel.classList.add('hidden');
+        if (selectedArmy && mapView) { selectedArmy = null; mapView.selectArmy(null); }
+        return;
+    }
+    panel.classList.remove('hidden');
+    panel.innerHTML = `<button class="small close" id="ap-close">✕</button>
+        <h3>${esc(a.name)}</h3>
+        <div>${esc(a.location_name)} · strength <b>${num(a.strength)}</b>${a.supplied === false ? ' · <span class="neg">cut off from supply</span>' : ''}</div>
+        <div>${armyOrderText(a)}</div>
+        <div class="note">${unitSummary(a.units)}</div>
+        ${a.report ? `<div class="note">${esc(a.report)}</div>` : ''}
+        <div class="budget-buttons" style="margin-top:6px">
+          <button class="small" data-ap="hold" title="${esc(state.derived.army_orders.hold)}">Hold</button>
+          <button class="small" data-ap="delay" title="${esc(state.derived.army_orders.delay)}">Fighting retreat</button>
+          <button class="small" data-ap="auto" ${a.auto ? 'disabled' : ''}>General staff</button>
+        </div>
+        <div class="note">Click a Polish province to move there (${state.wars.length ? 'two provinces a week' : 'arrives this month'}),
+        ${a.attack_options.length ? 'a neighbouring enemy province to attack it' : 'an enemy province next to the army to attack'}.
+        Right-click to deselect.</div>`;
+    $('ap-close').onclick = () => chooseArmy(null);
+    panel.querySelectorAll('[data-ap]').forEach((b) => b.onclick = () => b.dataset.ap === 'auto'
+        ? act('/army/order', { id: a.id, auto: true }) : act('/army/order', { id: a.id, order: b.dataset.ap }));
+}
+
+function showTab(name) {
+    document.querySelector(`.tabs [data-tab="${name}"]`)?.click();
+}
+
 function renderWar() {
     const d = state.derived;
     const btn = $('war-tab-btn');
@@ -498,7 +632,9 @@ function renderWar() {
     } else {
         html += `<div class="card"><div class="row"><div><b>Mobilised army: ${num(d.war_power)}</b></div>
             <div>Occupied: <span class="${d.occupied > 0 ? 'neg' : ''}">${pct(d.occupied)}</span> of the economy</div></div>
-            <div class="note">Each month is fought as four weekly rounds. Set each front's posture and the share of the army it receives.</div></div>`;
+            <div class="note">Each month is fought as four weekly rounds, province by province. The enemy concentrates on one or two
+            main thrusts (red diamonds with a light outline on the map); it breaks through where its local superiority is greatest,
+            and how often depends on its overall superiority. Armies in a fallen province fall back — or are destroyed if surrounded.</div></div>`;
     }
     for (const f of d.fronts) {
         const ratio = f.enemy_front / Math.max(f.pol_front, 1);
@@ -511,16 +647,18 @@ function renderWar() {
              · losses: ours ${num(f.pol_loss)}, theirs ${num(f.enemy_loss)}</div>
             ${f.occupied.length ? `<div class="neg">Occupied by the enemy: ${f.occupied.map(esc).join(', ')}</div>` : ''}
             ${f.taken.length ? `<div class="pos">Taken by Poland: ${f.taken.map(esc).join(', ')}</div>` : ''}
+            ${f.enemy_forces && f.enemy_forces.length ? `<div class="note">Intelligence (±20%): ${f.enemy_forces.slice().sort((a, b) => b.strength - a.strength)
+                .map((e) => `${e.thrust ? '<b class="neg">' : ''}${esc(e.name)} ${num(e.strength)}${e.thrust ? ' — main thrust</b>' : ''}`).join(' · ')}</div>` : ''}
             <div class="form-grid" style="margin-top:6px">
-              <label>Posture<select data-posture="${f.enemy}">${Object.keys(d.postures).map((k) =>
+              <label>General staff directive<select data-posture="${f.enemy}">${Object.keys(d.postures).map((k) =>
                   `<option value="${k}" ${f.posture === k ? 'selected' : ''}>${POSTURE_NAMES[k]}</option>`).join('')}</select></label>
-              <label>Share of the army (%)<input type="number" min="5" max="100" step="5" data-alloc="${f.enemy}" value="${Math.round(f.allocation * 100)}" ${d.fronts.length < 2 ? 'disabled' : ''}></label>
               <div><button data-front="${f.enemy}">Apply</button></div>
-              <div class="note">${esc(d.postures[f.posture])}</div>
+              <div class="note">${esc(d.postures[f.posture])} Applies to armies left to the general staff on this front.</div>
             </div>
             <div class="budget-buttons">${Object.entries(PEACE_TERMS).map(([k, [label, desc]]) =>
                 `<button class="small" data-peace="${f.enemy}" data-terms="${k}" title="${esc(desc)}">Offer: ${label}</button>`).join('')}</div></div>`;
     }
+    html += renderArmies();
     // Declaring war.
     const targets = state.nation_order.filter((id) => id !== 'POL' && !(state.control || {})[id] &&
         !d.fronts.some((f) => f.enemy === id) && ['GER', 'SOV', 'LTU', 'CZE', 'ROU', 'LVA', 'HUN'].includes(id));
@@ -535,9 +673,9 @@ function renderWar() {
     tab.scrollTop = scroll;
     tab.querySelectorAll('[data-front]').forEach((b) => b.onclick = () => {
         const id = b.dataset.front;
-        act('/war/front', { enemy: id, posture: tab.querySelector(`[data-posture="${id}"]`).value,
-            allocation: (parseFloat(tab.querySelector(`[data-alloc="${id}"]`).value) || 0) / 100 });
+        act('/war/front', { enemy: id, posture: tab.querySelector(`[data-posture="${id}"]`).value });
     });
+    bindArmies(tab);
     tab.querySelectorAll('[data-peace]').forEach((b) => b.onclick = async () => {
         const data = await act('/war/peace', { enemy: b.dataset.peace, terms: b.dataset.terms });
         if (data) { setState(data.state); toast(`${data.result.accepted ? 'ACCEPTED' : 'REJECTED'}: ${data.result.message}`); }
@@ -553,19 +691,31 @@ function syncWarMap() {
     const rc = state.region_control || {};
     const key = JSON.stringify(rc);
     if (key !== syncWarMap.key) { syncWarMap.key = key; mapView.setRegionOwners(rc); }
-    const markers = [];
+    const regs = mapView.m.regions;
+    const armies = state.derived.armies || [];
+    mapView.armies = armies.map((a) => ({ id: a.id, label: armyLabel(a), x: a.x, y: a.y, location: a.location,
+        strength: a.strength, order: a.order, auto: a.auto, supplied: a.supplied }));
+    mapView.enemyForces = [];
+    const arrows = [];
     for (const f of state.derived.fronts) {
-        for (const r of f.ours) {
-            const reg = mapView.m.regions[r];
-            markers.push({ x: reg.x, y: reg.y, r: 7, color: '#dc143c', label: '' });
+        for (const e of f.enemy_forces || []) {
+            mapView.enemyForces.push({ x: e.x, y: e.y, strength: e.strength, thrust: e.thrust,
+                label: e.strength >= 1000 ? (e.strength / 1000).toFixed(1) + 'k' : Math.round(e.strength) });
         }
-        for (const r of f.theirs) {
-            const reg = mapView.m.regions[r];
-            markers.push({ x: reg.x, y: reg.y, r: 6, color: '#333', label: '' });
+        for (const [from, to] of f.attacks || []) {
+            arrows.push({ x1: regs[from].x, y1: regs[from].y, x2: regs[to].x, y2: regs[to].y, color: 'rgba(190,30,30,0.75)', width: 4 });
         }
     }
-    mapView.markers = markers;
+    for (const a of armies) {
+        if ((a.order === 'move' || a.order === 'attack') && a.target) {
+            arrows.push({ x1: a.x, y1: a.y, x2: regs[a.target].x, y2: regs[a.target].y,
+                color: a.order === 'attack' ? 'rgba(255,140,0,0.95)' : 'rgba(40,90,170,0.95)', dash: a.order === 'move' ? [8, 5] : null });
+        }
+    }
+    mapView.arrows = arrows;
+    mapView.markers = [];
     mapView.render();
+    renderArmyPanel();
 }
 
 function renderResearch() {
@@ -877,6 +1027,8 @@ const PARTITIONS = { prussian: 'Prussian', austrian: 'Austrian', russian: 'Russi
 function initMap() {
     mapView = new WorldMapView($('map-canvas'), {
         onSelect: (r) => { selectedRegion = r; renderProvincePanel(); },
+        onArmy: (id) => chooseArmy(id === selectedArmy ? null : id),
+        onOrder: (id, r) => orderOnMap(id, r),
         onHover: (info, e) => {
             const tip = $('map-tooltip');
             if (!info || !e) { tip.classList.add('hidden'); return; }
@@ -1016,6 +1168,7 @@ function bindTopbar() {
         if (activeTab === 'map' && mapView) mapView.resize();
     });
     document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && selectedArmy) chooseArmy(null);
         if (e.key === 'Enter' && e.target === document.body && !state?.pending_events.length) act('/endturn', { months: 1 });
     });
 }

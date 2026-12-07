@@ -38,7 +38,9 @@ Intermarium bloc.
   coups, minority loyalty, domestic policies.
 - **Diplomacy**: treaties, AI hostility versus deterrence, war preparations
   and ultimatums, historical AI events conditional on Poland's choices.
-- **War**: fronts on the map, weekly combat rounds, postures, allies,
+- **War**: field armies you compose, place and command on the map (hold,
+  fighting retreat, move, attack) or leave to the general staff; enemy
+  thrusts and intelligence, encirclement, weekly combat rounds, allies,
   occupation, peace terms, capitulation; AI wars (the Second World War,
   Barbarossa) and the post-war world to the 2020s.
 - **Goals, report and tutorial**: 13 scenario goals, a report comparing your

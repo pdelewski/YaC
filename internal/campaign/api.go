@@ -67,6 +67,13 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		"/api/campaign/diplomacy/cancel":  h.diplomacyCancel,
 		"/api/campaign/diplomacy/action":  h.diplomacyAction,
 		"/api/campaign/report":            h.report,
+		"/api/campaign/war/front":         h.warFront,
+		"/api/campaign/war/declare":       h.warDeclare,
+		"/api/campaign/war/peace":         h.warPeace,
+		"/api/campaign/army/create":       h.armyCreate,
+		"/api/campaign/army/disband":      h.armyDisband,
+		"/api/campaign/army/assign":       h.armyAssign,
+		"/api/campaign/army/order":        h.armyOrder,
 		"/api/campaign/save":              h.save,
 		"/api/campaign/saves":             h.listSaves,
 		"/api/campaign/load":              h.load,
@@ -172,6 +179,10 @@ type Derived struct {
 	Willingness   map[string]map[string]WillingnessView `json:"willingness"`
 	Intermarium   []string                              `json:"intermarium"`
 	Fronts        []FrontView                           `json:"fronts"`
+	Armies        []ArmyView                            `json:"armies"`
+	Garrison      map[string]float64                    `json:"garrison"`       // formations outside the armies
+	GarrisonPower float64                               `json:"garrison_power"` // their strength, with reservists
+	ArmyOrders    map[string]string                     `json:"army_orders"`
 	Postures      map[string]string                     `json:"postures"`
 	WarPower      float64                               `json:"war_power"`
 	Occupied      float64                               `json:"occupied"`
@@ -237,6 +248,10 @@ func (h *Handler) view() *View {
 		Willingness:   map[string]map[string]WillingnessView{},
 		Intermarium:   IntermariumMembers,
 		Fronts:        c.Fronts(),
+		Armies:        c.ArmyViews(),
+		Garrison:      c.poolUnits(),
+		GarrisonPower: c.garrisonPower(),
+		ArmyOrders:    ArmyOrders,
 		Postures:      Postures,
 		WarPower:      c.warPower(),
 		Occupied:      c.occupiedShare(),
@@ -528,6 +543,64 @@ func (h *Handler) warFront(r *http.Request) (interface{}, error) {
 		return nil, err
 	}
 	if err := h.c.SetFront(req.Enemy, req.Posture, req.Allocation); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) armyCreate(r *http.Request) (interface{}, error) {
+	var req struct {
+		Name     string `json:"name"`
+		Location int    `json:"location"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if _, err := h.c.CreateArmy(strings.TrimSpace(req.Name), req.Location); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) armyDisband(r *http.Request) (interface{}, error) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.DisbandArmy(req.ID); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) armyAssign(r *http.Request) (interface{}, error) {
+	var req struct {
+		ID    string  `json:"id"`
+		Unit  string  `json:"unit"`
+		Count float64 `json:"count"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.AssignUnits(req.ID, req.Unit, req.Count); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) armyOrder(r *http.Request) (interface{}, error) {
+	var req struct {
+		ID     string `json:"id"`
+		Order  string `json:"order"`
+		Target int    `json:"target"`
+		Auto   bool   `json:"auto"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.OrderArmy(req.ID, req.Order, req.Target, req.Auto); err != nil {
 		return nil, err
 	}
 	return h.view(), nil

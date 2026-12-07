@@ -48,6 +48,10 @@ type War struct {
 	MonthLost  []string `json:"month_lost"`
 	MonthTaken []string `json:"month_taken"`
 	MonthFreed []string `json:"month_freed"`
+	// The map war: the enemy's main thrusts this month and last week's attacks.
+	Thrusts []int           `json:"thrusts,omitempty"`
+	Attacks [][2]int        `json:"attacks,omitempty"`
+	forces  map[int]float64 // enemy forces by region this week
 }
 
 // warPower is the army in the field once reservists are mobilised.
@@ -62,8 +66,8 @@ func (c *Campaign) warPower() float64 {
 
 // Postures for a front.
 var Postures = map[string]string{
-	"defend": "Hold the line: defensive bonus, few losses on both sides.",
-	"attack": "Offensive: can take enemy regions, but the attacker bleeds.",
+	"defend": "Hold the line: armies dig in; counter-attacks only to win back Polish land.",
+	"attack": "Offensive: armies next to a weak enemy province attack it together.",
 	"delay":  "Fighting retreat: trade land for time, preserve the army.",
 }
 
@@ -426,8 +430,12 @@ func (c *Campaign) warTick() {
 		return
 	}
 	rng := c.rng()
+	c.fixArmyLocations()
 	for _, w := range c.Wars {
 		w.MonthLost, w.MonthTaken, w.MonthFreed = nil, nil, nil
+	}
+	for _, a := range c.Armies {
+		a.Report = ""
 	}
 	for week := 0; week < 4 && len(c.Wars) > 0 && !c.GameOver; week++ {
 		// Partition: the Soviet Union stabs Poland in the back.
@@ -436,14 +444,19 @@ func (c *Campaign) warTick() {
 			w := c.startWar("SOV", false)
 			w.MonthLost, w.MonthTaken, w.MonthFreed = nil, nil, nil
 		}
-		power := c.warPower()
-		for _, w := range append([]*War(nil), c.Wars...) {
-			c.combatWeek(w, power, rng.Float64(), rng.Float64())
+		if len(c.Regions) > 0 {
+			c.regionalWeek(rng, week)
+		} else {
+			power := c.warPower()
+			for _, w := range append([]*War(nil), c.Wars...) {
+				c.combatWeek(w, power, rng.Float64(), rng.Float64())
+			}
 		}
 		c.checkCapitulation()
 	}
 	c.Military.Power = c.militaryPower()
 	c.Player().MilitaryStock = c.Military.Power
+	c.fixArmyLocations()
 	for _, w := range c.Wars {
 		msg := fmt.Sprintf("%s, week %d: %s", w.Name, w.Weeks, w.Report)
 		if len(w.MonthLost) > 0 {
@@ -924,15 +937,21 @@ type FrontView struct {
 	Theirs     []int    `json:"theirs"`
 	Occupied   []string `json:"occupied"`
 	Taken      []string `json:"taken"`
+	// Intelligence on enemy concentrations (estimates).
+	EnemyForces []ForceEstimate `json:"enemy_forces"`
 }
 
 // Fronts summarises all wars.
 func (c *Campaign) Fronts() []FrontView {
 	out := []FrontView{}
 	for _, w := range c.Wars {
+		if w.forces == nil && len(c.Regions) > 0 {
+			def, _ := c.regionDefence() // e.g. after loading a save
+			c.deployEnemy(w, def, c.rng(), false)
+		}
 		ours, theirs := c.frontRegions(w.Enemy)
 		f := FrontView{War: w, EnemyName: c.Nations[w.Enemy].Name, Score: c.warScore(w), Commitment: c.enemyCommitment(w),
-			Ours: ours, Theirs: theirs, Occupied: []string{}, Taken: []string{}}
+			Ours: ours, Theirs: theirs, Occupied: []string{}, Taken: []string{}, EnemyForces: c.enemyEstimates(w)}
 		for r, o := range c.RegionControl {
 			if o == w.Enemy && c.Regions[r].Owner == PlayerNation {
 				f.Occupied = append(f.Occupied, c.Regions[r].Name)

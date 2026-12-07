@@ -185,6 +185,11 @@ canvas { width: 100%; background: #15110d; border: 1px solid var(--line); border
 .province-panel { position: absolute; top: 8px; right: 8px; width: 300px; max-height: calc(100% - 16px); overflow-y: auto;
     background: rgba(43,36,27,0.95); border: 1px solid var(--accent); border-radius: 4px; padding: 10px 12px; }
 .province-panel h3 { margin-top: 0; }
+.army-panel { position: absolute; bottom: 8px; left: 8px; width: 320px; background: rgba(27,23,18,0.94); border: 1px solid var(--accent);
+    border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+.army-panel h3 { margin: 0 0 4px; }
+.army-panel .close { float: right; padding: 0 6px; }
+tr.selected td { background: rgba(255,213,74,0.08); }
 .province-panel .close { float: right; padding: 0 6px; }
 .project-btn { display: flex; justify-content: space-between; width: 100%; margin: 3px 0; text-align: left; font-size: 12px; }
 
