@@ -842,6 +842,24 @@ function renderWar() {
     syncWarMap();
 }
 
+// armyMix: the army's troops by kind, as shares of its combat power, largest
+// first; the map draws the first as the counter's picture.
+const armyKinds = { infantry: 'infantry', cavalry: 'cavalry', armour: 'armour', mbt: 'armour', motorised: 'motorised',
+    artillery: 'artillery', aa: 'artillery', missile: 'artillery', fighter: 'air', bomber: 'air', jet_fighter: 'air', helicopter: 'air' };
+function armyMix(units) {
+    const types = state.derived.unit_types || [];
+    const by = {};
+    let total = 0;
+    for (const [id, n] of Object.entries(units || {})) {
+        const k = armyKinds[id];
+        const p = n * (types.find((t) => t.id === id)?.power || 1);
+        if (!k || p <= 0) continue;
+        by[k] = (by[k] || 0) + p;
+        total += p;
+    }
+    return Object.entries(by).map(([kind, p]) => ({ kind, share: p / total })).sort((a, b) => b.share - a.share);
+}
+
 // Occupation on the map and front markers.
 function syncWarMap() {
     if (!mapView || !mapView.m) return;
@@ -851,7 +869,7 @@ function syncWarMap() {
     const regs = mapView.m.regions;
     const armies = state.derived.armies || [];
     mapView.armies = armies.map((a) => ({ id: a.id, label: armyLabel(a), x: a.x, y: a.y, location: a.location,
-        strength: a.strength, order: a.order, auto: a.auto, supplied: a.supplied }));
+        strength: a.strength, order: a.order, auto: a.auto, supplied: a.supplied, mix: armyMix(a.units) }));
     mapView.enemyForces = [];
     const arrows = [];
     for (const f of state.derived.fronts) {

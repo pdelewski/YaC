@@ -538,6 +538,12 @@ government-in-exile play after capitulation.
   and research become labelled bursts on the map and a clickable list in
   the corner; a click flies there (`WorldMapView.flyTo`, eased, 0.9 s).
 - ⛶ (`#map-big`) hides the side panels; the map takes the whole window.
+- Army counters (`drawArmies`, `armyPicture` in `map.js`): `armyMix` in
+  `campaign.js` groups an army's units by kind (infantry, cavalry, armour,
+  motorised, artillery, air) as shares of combat power; the largest is the
+  counter's picture, the next two are small pictures, all of them the bar
+  along the bottom. Unsupplied armies are hatched. The effects layer keeps
+  the counters clear of smoke.
 
 ### Walkthrough — a recorded campaign
 

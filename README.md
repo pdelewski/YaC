@@ -39,6 +39,10 @@ Intermarium bloc.
   *"<month> on the map"* shows what happened where (provinces taken and
   lost, fighting, projects started and finished, new formations, research);
   a click flies the map there. ⛶ hides the side panels for a big map.
+  Army counters show the Polish colours, a picture of the army's main
+  troops (soldier, uhlan lance, tank, lorry, field gun, aeroplane), small
+  pictures of the next ones, a bar of its mix and its order; enemy
+  concentrations are red diamonds sized by strength, thrusts ringed.
 - **Science**: ~50 technologies from electrification to the Internet, gated
   by world knowledge (no fission before December 1938).
 - **Politics**: parties, elections, coalitions with demands, regimes,
