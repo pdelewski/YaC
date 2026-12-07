@@ -321,6 +321,11 @@ func (c *Campaign) politicsTick() {
 		target["communists"] += 0.05
 		target["endecja"] += 0.04
 	}
+	if c.Flags[FlagSovietAligned] {
+		target["chadecja"] -= 0.03
+		target["endecja"] += 0.04
+		target["pps"] += 0.02
+	}
 	sum := 0.0
 	for id := range target {
 		target[id] = math.Max(0.005, target[id])

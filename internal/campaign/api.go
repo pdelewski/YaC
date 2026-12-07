@@ -44,28 +44,31 @@ func (h *Handler) newCampaign(seed int64) *Campaign {
 // Register mounts the API routes on mux.
 func (h *Handler) Register(mux *http.ServeMux) {
 	routes := map[string]func(*http.Request) (interface{}, error){
-		"/api/campaign":                  h.get,
-		"/api/campaign/new":              h.newGame,
-		"/api/campaign/budget":           h.budget,
-		"/api/campaign/propose":          h.propose,
-		"/api/campaign/respond":          h.respond,
-		"/api/campaign/agreement/cancel": h.cancel,
-		"/api/campaign/agreement/repay":  h.repay,
-		"/api/campaign/research":         h.research,
-		"/api/campaign/reform":           h.reform,
-		"/api/campaign/event":            h.event,
-		"/api/campaign/endturn":          h.endTurn,
-		"/api/campaign/project":          h.project,
-		"/api/campaign/project/cancel":   h.cancelProject,
-		"/api/campaign/military/queue":   h.militaryQueue,
-		"/api/campaign/military/dequeue": h.militaryDequeue,
-		"/api/campaign/military/disband": h.militaryDisband,
-		"/api/campaign/military/policy":  h.militaryPolicy,
-		"/api/campaign/politics/policy":  h.politicsPolicy,
-		"/api/campaign/politics/action":  h.politicsAction,
-		"/api/campaign/save":             h.save,
-		"/api/campaign/saves":            h.listSaves,
-		"/api/campaign/load":             h.load,
+		"/api/campaign":                   h.get,
+		"/api/campaign/new":               h.newGame,
+		"/api/campaign/budget":            h.budget,
+		"/api/campaign/propose":           h.propose,
+		"/api/campaign/respond":           h.respond,
+		"/api/campaign/agreement/cancel":  h.cancel,
+		"/api/campaign/agreement/repay":   h.repay,
+		"/api/campaign/research":          h.research,
+		"/api/campaign/reform":            h.reform,
+		"/api/campaign/event":             h.event,
+		"/api/campaign/endturn":           h.endTurn,
+		"/api/campaign/project":           h.project,
+		"/api/campaign/project/cancel":    h.cancelProject,
+		"/api/campaign/military/queue":    h.militaryQueue,
+		"/api/campaign/military/dequeue":  h.militaryDequeue,
+		"/api/campaign/military/disband":  h.militaryDisband,
+		"/api/campaign/military/policy":   h.militaryPolicy,
+		"/api/campaign/politics/policy":   h.politicsPolicy,
+		"/api/campaign/politics/action":   h.politicsAction,
+		"/api/campaign/diplomacy/propose": h.diplomacyPropose,
+		"/api/campaign/diplomacy/cancel":  h.diplomacyCancel,
+		"/api/campaign/diplomacy/action":  h.diplomacyAction,
+		"/api/campaign/save":              h.save,
+		"/api/campaign/saves":             h.listSaves,
+		"/api/campaign/load":              h.load,
 	}
 	for path, fn := range routes {
 		fn := fn
@@ -142,27 +145,38 @@ type LenderView struct {
 
 // Derived holds computed values for the UI.
 type Derived struct {
-	ForeignDebt   float64                  `json:"foreign_debt"`
-	DebtRatio     float64                  `json:"debt_ratio"`
-	TradeFactor   float64                  `json:"trade_factor"`
-	WorldCycle    float64                  `json:"world_cycle"`
-	Modifiers     TechModifiers            `json:"modifiers"`
-	Techs         []TechView               `json:"techs"`
-	Lenders       []LenderView             `json:"lenders"`
-	Conditions    map[string]ConditionInfo `json:"conditions"`
-	Sectors       map[string]string        `json:"sectors"`
-	CanReform     bool                     `json:"can_reform"`
-	ReformReason  string                   `json:"reform_reason"`
-	AdviserActive bool                     `json:"adviser_active"`
-	ProjectTypes  []ProjectType            `json:"project_types"`
-	UnitTypes     []UnitType               `json:"unit_types"`
-	UnitQuality   map[string]float64       `json:"unit_quality"`
-	Doctrines     interface{}              `json:"doctrines"`
-	ArmsCatalog   interface{}              `json:"arms_catalog"`
-	ProjectCost   float64                  `json:"project_cost"`
-	Parties       []Party                  `json:"parties"`
-	PolicyOptions map[string][]string      `json:"policy_options"`
-	Demands       []Demand                 `json:"demands"`
+	ForeignDebt   float64                               `json:"foreign_debt"`
+	DebtRatio     float64                               `json:"debt_ratio"`
+	TradeFactor   float64                               `json:"trade_factor"`
+	WorldCycle    float64                               `json:"world_cycle"`
+	Modifiers     TechModifiers                         `json:"modifiers"`
+	Techs         []TechView                            `json:"techs"`
+	Lenders       []LenderView                          `json:"lenders"`
+	Conditions    map[string]ConditionInfo              `json:"conditions"`
+	Sectors       map[string]string                     `json:"sectors"`
+	CanReform     bool                                  `json:"can_reform"`
+	ReformReason  string                                `json:"reform_reason"`
+	AdviserActive bool                                  `json:"adviser_active"`
+	ProjectTypes  []ProjectType                         `json:"project_types"`
+	UnitTypes     []UnitType                            `json:"unit_types"`
+	UnitQuality   map[string]float64                    `json:"unit_quality"`
+	Doctrines     interface{}                           `json:"doctrines"`
+	ArmsCatalog   interface{}                           `json:"arms_catalog"`
+	ProjectCost   float64                               `json:"project_cost"`
+	Parties       []Party                               `json:"parties"`
+	PolicyOptions map[string][]string                   `json:"policy_options"`
+	Demands       []Demand                              `json:"demands"`
+	Threats       []ThreatView                          `json:"threats"`
+	Alignment     string                                `json:"alignment"`
+	Willingness   map[string]map[string]WillingnessView `json:"willingness"`
+	Intermarium   []string                              `json:"intermarium"`
+}
+
+// WillingnessView is an AI power's attitude to a treaty proposal.
+type WillingnessView struct {
+	Score  float64 `json:"score"`
+	Need   float64 `json:"need"`
+	Reason string  `json:"reason,omitempty"`
 }
 
 // View is the full API response: campaign state plus derived values.
@@ -211,6 +225,24 @@ func (h *Handler) view() *View {
 		Parties:       Parties,
 		PolicyOptions: PolicyOptions,
 		Demands:       c.Demands(),
+		Threats:       c.Threats(),
+		Alignment:     c.Alignment(),
+		Willingness:   map[string]map[string]WillingnessView{},
+		Intermarium:   IntermariumMembers,
+	}
+	for _, id := range c.NationOrder {
+		if id == PlayerNation {
+			continue
+		}
+		w := map[string]WillingnessView{}
+		for _, typ := range []string{TreatyNAP, TreatyAlliance, TreatyGuarantee} {
+			sc, need, reason := c.Willingness(id, typ)
+			w[typ] = WillingnessView{sc, need, reason}
+		}
+		d.Willingness[id] = w
+	}
+	if c.Treaties == nil {
+		c.Treaties = []*Treaty{}
 	}
 	if d.Demands == nil {
 		d.Demands = []Demand{}
@@ -432,6 +464,39 @@ func (h *Handler) politicsAction(r *http.Request) (interface{}, error) {
 		return nil, err
 	}
 	if err := h.c.PoliticalAction(req.Action); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) diplomacyPropose(r *http.Request) (interface{}, error) {
+	var req struct {
+		Partner string `json:"partner"`
+		Type    string `json:"type"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	res, err := h.c.ProposeTreaty(req.Partner, req.Type)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"result": res, "state": h.view()}, nil
+}
+
+func (h *Handler) diplomacyCancel(r *http.Request) (interface{}, error) {
+	return h.idAction(r, h.c.CancelTreaty)
+}
+
+func (h *Handler) diplomacyAction(r *http.Request) (interface{}, error) {
+	var req struct {
+		Action  string `json:"action"`
+		Partner string `json:"partner"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.DiplomaticAction(req.Action, req.Partner); err != nil {
 		return nil, err
 	}
 	return h.view(), nil

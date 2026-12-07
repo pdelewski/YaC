@@ -46,6 +46,7 @@ class WorldMapView {
         this.selected = 0;
         this.regionOwner = null; // optional overrides: region index -> owner id (conquests)
         this.highlight = {};     // owner id -> css colour (e.g. allies, enemies)
+        this.control = {};       // owner id -> controlling owner id (annexations)
         this.markers = [];       // [{x, y, label, color}]
         this.ready = false;
         this.tiles = typeof TileGenerator !== 'undefined' ? new TileGenerator() : null;
@@ -93,7 +94,9 @@ class WorldMapView {
     ownerOfTile(k) {
         const r = this.m.region[k];
         if (this.regionOwner && r && this.regionOwner[r]) return this.ownerIndex[this.regionOwner[r]] ?? 0;
-        return this.m.owner[k];
+        const o = this.m.owner[k];
+        const to = this.control[this.m.owners[o]?.id];
+        return to ? (this.ownerIndex[to] ?? o) : o;
     }
 
     // Political colours, owner/region borders and owner label positions.
@@ -144,6 +147,11 @@ class WorldMapView {
 
     setRegionOwners(map) {
         this.regionOwner = map && Object.keys(map).length ? map : null;
+        if (this.ready) { this.buildPolitical(); this.render(); }
+    }
+
+    setControl(c) {
+        this.control = c || {};
         if (this.ready) { this.buildPolitical(); this.render(); }
     }
 
@@ -232,7 +240,7 @@ class WorldMapView {
         }
         // Political tint
         ctx.imageSmoothingEnabled = false;
-        ctx.globalAlpha = this.mode === 'political' ? (z >= 22 ? 0.28 : 0.5) : 0.12;
+        ctx.globalAlpha = this.mode === 'diplomatic' ? (z >= 22 ? 0.45 : 0.75) : this.mode === 'political' ? (z >= 22 ? 0.28 : 0.5) : 0.12;
         ctx.drawImage(this.politicalImg, tx0, ty0, tx1 - tx0, ty1 - ty0, ox, oy, (tx1 - tx0) * z, (ty1 - ty0) * z);
         ctx.globalAlpha = 1;
 

@@ -228,7 +228,7 @@ docs/POLAND_1921_PLAN.md     this document
 | **2. World map & provinces** ✅ implemented | Geodata import tool (whole world, Europe detailed), 1921 borders, regions/voivodeships, province economy & investments (COP, Gdynia, railways), map view in the campaign UI, all major powers as map nations | Same game, on a real world map with regional decisions |
 | **3. Military build-up** ✅ implemented | Equipment, reserves, fortifications, doctrines, arms-purchase & tech-transfer agreements, licence production | Visible "readiness for 1939" |
 | **4. Internal politics** ✅ implemented | Parties, government, elections, coups, minorities, regional loyalty, policies | Domestic choices with real trade-offs |
-| **5. Diplomacy & AI powers** | Alliances, pacts, AI nation goals & reactions for every major power, alternative alignments, extended events | Branching history: France / Germany / USSR / Intermarium paths |
+| **5. Diplomacy & AI powers** ✅ implemented | Alliances, pacts, AI nation goals & reactions for every major power, alternative alignments, extended events | Branching history: France / Germany / USSR / Intermarium paths |
 | **6. War** | Divisions on the map, fronts, supply, air, weekly war turns, occupation, peace deals | The 1939 test (or a different war) |
 | **7. Beyond 1939** | Open-ended timeline: post-war order, Cold War-era technologies (jets, missiles, nuclear power), decolonisation events | Play as long as Poland survives |
 | **8. Polish & balance** | Tuning vs. historical data, tutorial, end-game report, scenario goals | Release |
@@ -311,3 +311,21 @@ in phase 8.
   when the treasury is empty; default happens only in hyperinflation or by
   choice. A passive game no longer defaults in 1921.
 - Politics tab in the UI.
+
+### Phase 5 — diplomacy & AI powers
+- `diplomacy.go`: treaties (alliance, non-aggression pact, guarantee; an
+  alliance can be limited to one aggressor, like the 1921 Polish-Romanian
+  one), starting with the French and Romanian alliances. AI powers have
+  profiles (claims on Poland, alliance reliability). Hostility comes from
+  relations, claims, Nazi ideology and the partition protocol; deterrence is
+  Poland's army plus allies weighted by reliability (×5 with a nuclear
+  weapon). A hostile, "ready" power whose force exceeds 1.5× deterrence
+  builds up war preparations (tension 0–100); at 100 it attacks (phase 6).
+- Player actions: diplomatic missions, proposing pacts, alliances and
+  guarantees (willingness shown in the UI with reasons), denouncing treaties,
+  the Wilno compromise with Lithuania. Alignments: French system, German
+  bloc (Anti-Comintern: France leaves), Soviet bloc (transit rights, domestic
+  backlash), Intermarium (≥ 3 full alliances in Central Europe).
+- AI-AI events: Rapallo, the Axis, Anschluss, Prague and Molotov–Ribbentrop,
+  conditional on Poland's choices; annexations are shown on the map.
+- Diplomacy tab and a diplomatic map mode (allies, pacts, hostile powers).

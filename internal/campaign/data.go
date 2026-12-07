@@ -104,6 +104,9 @@ func NewCampaign(seed int64) *Campaign {
 
 	c.Military = newMilitary()
 	c.Politics = newPolitics()
+	c.Treaties = initialTreaties()
+	c.Control = map[string]string{}
+	c.Tension = map[string]float64{}
 	poland.MilitaryStock = c.militaryPower()
 	c.Military.Power = poland.MilitaryStock
 	c.updateRating(poland)

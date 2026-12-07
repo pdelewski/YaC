@@ -503,20 +503,98 @@ function renderResearch() {
     $('tab-research').querySelectorAll('.tech.available').forEach((el) => el.onclick = () => act('/research', { id: el.dataset.tech }));
 }
 
+const TREATY_NAMES = { alliance: 'Alliance', nonaggression: 'Non-aggression pact', guarantee: 'Guarantee' };
+
+// Map colours for the diplomatic view: owner id -> colour.
+function diplomaticColours() {
+    const h = { POL: '#dc143c' };
+    const threat = Object.fromEntries(state.derived.threats.map((t) => [t.nation, t]));
+    for (const id of state.nation_order) {
+        if (id === 'POL') continue;
+        const tr = state.treaties.filter((t) => (t.a === 'POL' && t.b === id) || (t.b === 'POL' && t.a === id));
+        const t = threat[id];
+        let col = '#8a8174';
+        if (tr.some((x) => x.type === 'alliance')) col = '#3f9a4a';
+        else if (tr.some((x) => x.type === 'guarantee')) col = '#7cc36a';
+        else if (t && t.tension >= 30) col = '#8f1010';
+        else if (t && t.hostility >= 40) col = '#c25a3a';
+        else if (tr.some((x) => x.type === 'nonaggression')) col = '#c9b45a';
+        else if (state.nations[id].relations >= 30) col = '#a8c48a';
+        h[id] = col;
+    }
+    for (const [victim, by] of Object.entries(state.control || {})) h[victim] = h[by] || '#8a8174';
+    return h;
+}
+
+function syncMap() {
+    if (!mapView) return;
+    const ctl = JSON.stringify(state.control || {});
+    if (ctl !== syncMap.ctl) { syncMap.ctl = ctl; mapView.setControl(state.control || {}); }
+    const hl = mapView.mode === 'diplomatic' ? diplomaticColours() : {};
+    const key = JSON.stringify(hl);
+    if (key !== syncMap.hl) { syncMap.hl = key; mapView.setHighlight(hl); }
+}
+
 function renderWorld() {
-    const rows = state.nation_order.map((id) => {
+    const d = state.derived;
+    const treatiesWith = (id) => state.treaties.filter((t) => t.has_pol !== false && ((t.a === 'POL' && t.b === id) || (t.b === 'POL' && t.a === id)));
+    let html = `<div class="card"><div class="row"><div><b>Alignment: ${esc(d.alignment)}</b></div>
+        <div class="muted">Intermarium candidates: ${d.intermarium.map(nationName).join(', ')}</div></div></div>`;
+
+    html += `<h3>Threats</h3><table class="grid"><tr><th>Power</th><th class="num">Hostility</th><th class="num">Its force</th>
+        <th class="num">Our deterrence</th><th class="num">Ratio</th><th>War preparations</th><th>Assessment</th></tr>
+        ${d.threats.map((t) => `<tr><td><b>${esc(nationName(t.nation))}</b></td><td class="num">${num(t.hostility)}</td>
+            <td class="num">${num(t.force)}</td><td class="num">${num(t.deterrence)}</td>
+            <td class="num ${t.ratio > 1.5 ? 'neg' : 'pos'}">${num(t.ratio, 1)}×</td>
+            <td><div class="progress" style="width:120px"><div style="width:${t.tension}%;background:${t.tension >= 70 ? 'var(--red)' : 'var(--accent)'}"></div></div></td>
+            <td class="${t.tension >= 30 ? 'neg' : ''}">${esc(t.assessment)}</td></tr>`).join('')}</table>
+        <div class="note">Deterrence = our military strength plus allies' strength weighted by how reliable they are (France 30%, Britain 20%, neighbours 70–90%).
+        A power with territorial claims prepares for war when it is hostile and much stronger than our deterrence.</div>`;
+
+    html += `<h3>Nations</h3><table class="grid"><tr><th>Nation</th><th class="num">GDP</th><th class="num">Growth</th>
+        <th class="num">Military</th><th class="num">Relations</th><th>Treaties with Poland</th><th>Diplomacy</th></tr>`;
+    for (const id of state.nation_order) {
+        if (id === 'POL') continue;
         const n = state.nations[id];
-        const rel = id === 'POL' ? '—' : `<span class="${n.relations >= 0 ? 'pos' : 'neg'}">${num(n.relations)}</span>`;
-        return `<tr><td><b>${esc(n.name)}</b>${n.on_map ? '' : ' <span class="tag">off-map</span>'}</td>
-            <td class="num">${num(n.population, 1)}</td><td class="num">${num(n.gdp)}</td>
-            <td class="num">${num(n.gdp / n.population)}</td><td class="num">${signed(n.gdp_growth)}</td>
-            <td class="num">${num(n.military_stock)}</td><td class="num">${rel}</td><td class="muted">${esc(n.agenda)}</td></tr>`;
-    }).join('');
+        const gone = state.control && state.control[id];
+        const rel = `<span class="${n.relations >= 0 ? 'pos' : 'neg'}">${num(n.relations)}</span>`;
+        const tr = treatiesWith(id).map((t) => `<span class="tag cond" title="${esc(t.name)} (since ${esc(t.since)})${t.against ? ' — only against ' + esc(nationName(t.against)) : ''}">${TREATY_NAMES[t.type]}${t.against ? '*' : ''}</span>
+            <button class="small danger" data-cancel-treaty="${t.id}" title="Denounce">✕</button>`).join(' ');
+        const w = d.willingness[id];
+        const btn = (typ, label) => {
+            if (treatiesWith(id).some((t) => t.type === typ && !t.against)) return '';
+            const x = w[typ];
+            if (x.reason && x.score <= -100) return `<button class="small" disabled title="${esc(x.reason)}">${label}</button>`;
+            const cls = x.score >= x.need ? 'ok' : '';
+            return `<button class="small ${cls}" data-treaty="${typ}" data-partner="${id}" title="Willingness ${num(x.score)} / needs ${num(x.need)}">${label}</button>`;
+        };
+        html += `<tr><td><b>${esc(n.name)}</b>${gone ? ` <span class="tag">annexed by ${esc(nationName(gone))}</span>` : ''}<div class="muted" style="font-size:12px">${esc(n.agenda)}</div></td>
+            <td class="num">${num(n.gdp)}</td><td class="num">${signed(n.gdp_growth)}</td><td class="num">${num(n.military_stock)}</td>
+            <td class="num">${rel}</td><td>${tr || '<span class="muted">—</span>'}</td>
+            <td>${gone ? '' : `<button class="small" data-mission="${id}" title="10 mln zł: relations +5">Mission</button>
+                ${btn('nonaggression', 'Pact')} ${btn('alliance', 'Alliance')} ${(w.guarantee.score > -100) ? btn('guarantee', 'Guarantee') : ''}
+                ${id === 'LTU' && !state.flags.wilno_compromise ? '<button class="small" data-wilno="1" title="Autonomy for Wilno: Lithuania +50, stability −6">Wilno compromise</button>' : ''}`}</td></tr>`;
+    }
+    html += '</table><div class="note">Green buttons: the partner is likely to accept. * = alliance limited to one aggressor.</div>';
+
+    const foreign = state.treaties.filter((t) => t.a !== 'POL' && t.b !== 'POL' && !t.secret);
+    html += `<h3>Treaties between other powers</h3>${foreign.map((t) => `<div>${esc(t.name)} <span class="muted">(${esc(nationName(t.a))} – ${esc(nationName(t.b))}, ${esc(t.since)})</span></div>`).join('') || '<span class="muted">—</span>'}`;
     const flags = Object.entries(state.flags).filter(([, v]) => v).map(([k]) => `<span class="tag">${esc(k.replace(/_/g, ' '))}</span>`).join(' ');
-    $('tab-world').innerHTML = `<table class="grid"><tr><th>Nation</th><th class="num">Pop. (mln)</th><th class="num">GDP</th>
-        <th class="num">Per cap.</th><th class="num">Growth</th><th class="num">Military</th><th class="num">Relations</th><th>Agenda</th></tr>${rows}</table>
-        <h3>State of the world</h3><div>${flags || '<span class="muted">—</span>'}</div>
-        <div class="note" style="margin-top:8px">Phase 1 covers economy, science and economic diplomacy. Alliances, the world map and war follow in later phases.</div>`;
+    html += `<h3>State of the world</h3><div>${flags || '<span class="muted">—</span>'}</div>`;
+
+    const tab = $('tab-world');
+    const scroll = tab.scrollTop;
+    tab.innerHTML = html;
+    tab.scrollTop = scroll;
+    tab.querySelectorAll('[data-mission]').forEach((b) => b.onclick = () => act('/diplomacy/action', { action: 'mission', partner: b.dataset.mission }));
+    tab.querySelectorAll('[data-wilno]').forEach((b) => b.onclick = () => confirm('Offer Lithuania autonomy for the Wilno region?') && act('/diplomacy/action', { action: 'wilno_compromise' }));
+    tab.querySelectorAll('[data-cancel-treaty]').forEach((b) => b.onclick = () => confirm('Denounce this treaty? The partner will be furious and others will trust Poland less.') &&
+        act('/diplomacy/cancel', { id: b.dataset.cancelTreaty }));
+    tab.querySelectorAll('[data-treaty]').forEach((b) => b.onclick = async () => {
+        const data = await act('/diplomacy/propose', { partner: b.dataset.partner, type: b.dataset.treaty });
+        if (data) { setState(data.state); toast(`${data.result.accepted ? 'ACCEPTED' : 'REJECTED'}: ${data.result.message}`); }
+    });
+    syncMap();
 }
 
 function renderLog() {
@@ -624,8 +702,9 @@ function initMap() {
     });
     mapView.load('data/world.json').catch((e) => toast('Map failed to load: ' + e.message));
     document.querySelectorAll('.map-toolbar [data-mode]').forEach((b) => b.onclick = () => {
-        mapView.mode = b.dataset.mode;
+        mapView.mode = b.dataset.mode === 'diplomatic' ? 'diplomatic' : b.dataset.mode;
         document.querySelectorAll('.map-toolbar [data-mode]').forEach((x) => x.classList.toggle('active', x === b));
+        if (state) syncMap();
         mapView.render();
     });
     const view = (lon, lat, zoom) => () => { mapView.zoom = zoom; mapView.centerOn(lon, lat); };

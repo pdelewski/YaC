@@ -97,6 +97,10 @@ type Campaign struct {
 
 	Politics Politics `json:"politics"`
 
+	Treaties []*Treaty          `json:"treaties"`
+	Control  map[string]string  `json:"control"` // annexed nation -> controller
+	Tension  map[string]float64 `json:"tension"` // war preparation against Poland, 0..100
+
 	FiredEvents   map[string]bool `json:"fired_events"`
 	PendingEvents []PendingEvent  `json:"pending_events"`
 	Flags         map[string]bool `json:"flags"`
@@ -146,6 +150,7 @@ func (c *Campaign) EndTurn() error {
 	c.economyTick()       // budget, growth, inflation, stability
 	c.politicsTick()      // parties, loyalty, coalition, elections, coups
 	c.aiNationsTick()     // other economies, relations drift, AI offers
+	c.diplomacyTick()     // AI war preparations
 	c.researchTick()
 
 	c.Turn++

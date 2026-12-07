@@ -186,17 +186,33 @@ var events = []Event{
 				"Match monopoly for 30 years: 290 mln zł now, 8% of it per year in lost monopoly revenue.", 6)
 		},
 		Choices: []EventChoice{{Label: "Consider the offer", Effect: "See the Agreements panel"}}},
+	{ID: "rapallo", Title: "Treaty of Rapallo", Year: 1922, Month: 4,
+		Text: "Germany and Soviet Russia, the two outcasts of Versailles, restore relations and begin secret military cooperation. Both want Poland's borders revised.",
+		OnFire: func(c *Campaign) {
+			c.addTreaty(TreatyNAP, "GER", "SOV", "Treaty of Rapallo", "")
+			c.Player().Stability -= 1
+		},
+		Choices: infoOnly},
+	{ID: "axis", Title: "The Rome–Berlin Axis", Year: 1936, Month: 10,
+		Cond:    func(c *Campaign) bool { return c.Flags[FlagNazi] },
+		Text:    "Mussolini announces an 'axis' between Rome and Berlin around which Europe will revolve.",
+		OnFire:  func(c *Campaign) { c.addTreaty(TreatyAlliance, "GER", "ITA", "Rome–Berlin Axis", "") },
+		Choices: infoOnly},
 	{ID: "soviet_pact", Title: "Soviet non-aggression pact", Year: 1932, Month: 7,
 		Text: "Moscow, busy with its five-year plan, proposes a non-aggression pact.",
 		Choices: []EventChoice{
 			{Label: "Sign the pact", Effect: "Soviet Union +15",
-				apply: func(c *Campaign) { c.changeRelations("SOV", 15, 10); c.Flags[FlagSovietPact] = true }},
+				apply: func(c *Campaign) {
+					c.changeRelations("SOV", 15, 10)
+					c.Flags[FlagSovietPact] = true
+					c.addTreaty(TreatyNAP, PlayerNation, "SOV", "Polish-Soviet Non-Aggression Pact", "")
+				}},
 			{Label: "Refuse", Effect: "Soviet Union −10",
 				apply: func(c *Campaign) { c.changeRelations("SOV", -10, -5) }},
 		}},
 	{ID: "hitler", Title: "Hitler becomes Chancellor", Year: 1933, Month: 1,
 		Text:   "Adolf Hitler is Chancellor of Germany. Rearmament and border revision are his stated aims.",
-		OnFire: func(c *Campaign) { c.changeRelations("GER", -10, -15) },
+		OnFire: func(c *Campaign) { c.changeRelations("GER", -10, -15); c.Flags[FlagNazi] = true },
 		Choices: []EventChoice{
 			{Label: "Sound out France on a preventive war", Effect: "France hesitates: France −5, Germany −20",
 				apply: func(c *Campaign) { c.changeRelations("FRA", -5, -2); c.changeRelations("GER", -20, -10) }},
@@ -205,6 +221,7 @@ var events = []Event{
 					c.changeRelations("GER", 25, 20)
 					c.changeRelations("FRA", -10, -5)
 					c.Flags[FlagGermanPact] = true
+					c.addTreaty(TreatyNAP, PlayerNation, "GER", "Polish-German Non-Aggression Declaration", "")
 				}},
 			{Label: "Wait and watch", Effect: "Nothing changes"},
 		}},
@@ -264,14 +281,53 @@ var events = []Event{
 					c.changeRelations("SOV", -20, -15)
 					c.Player().Stability -= 15
 					c.Flags[FlagGermanAligned] = true
+					if t := c.treaty(PlayerNation, "FRA", TreatyAlliance); t != nil {
+						c.removeTreaty(t)
+						c.logf("diplomacy", "France denounces the Franco-Polish Alliance.")
+					}
+					c.Control["DAN"] = "GER"
+					c.addTreaty(TreatyAlliance, PlayerNation, "GER", "Anti-Comintern Pact", "")
 				}},
 			{Label: "Refuse", Effect: "Germany −30, UK +20 (a British guarantee follows)",
 				apply: func(c *Campaign) {
 					c.changeRelations("GER", -30, -30)
 					c.changeRelations("GBR", 20, 15)
 					c.Flags[FlagBritishGuarantee] = true
+					c.addTreaty(TreatyGuarantee, "GBR", PlayerNation, "British guarantee of Poland", "")
 				}},
 		}},
+	{ID: "anschluss", Title: "Anschluss", Year: 1938, Month: 3,
+		Cond: func(c *Campaign) bool { return c.Flags[FlagNazi] },
+		Text: "German troops march into Austria. The Reich gains seven million people, gold reserves and a border with Hungary and Yugoslavia.",
+		OnFire: func(c *Campaign) {
+			c.annex("AUT", "GER", 1)
+			g := c.Nations["GER"]
+			g.BaseGDP *= 1.08
+			g.Population += 6.7
+			g.MilitaryStock *= 1.04
+		},
+		Choices: infoOnly},
+	{ID: "prague", Title: "Germany occupies Prague", Year: 1939, Month: 3,
+		Cond: func(c *Campaign) bool {
+			return c.Flags[FlagNazi] && !c.allied(PlayerNation, "CZE") && c.Hostility("GER") > 0
+		},
+		Text: "Hitler tears up the Munich agreement: Bohemia and Moravia become a German protectorate, Slovakia a German satellite. Poland is now flanked from the south. The Škoda works arm the Wehrmacht.",
+		OnFire: func(c *Campaign) {
+			c.annex("CZE", "GER", 0.75)
+			c.Nations["GER"].MilitaryStock += 2500 // Czechoslovak army equipment
+		},
+		Choices: infoOnly},
+	{ID: "molotov_ribbentrop", Title: "The Molotov–Ribbentrop Pact", Year: 1939, Month: 8,
+		Cond: func(c *Campaign) bool {
+			return c.Flags[FlagNazi] && !c.allied(PlayerNation, "GER") && !c.allied(PlayerNation, "SOV") && c.Hostility("GER") >= 30
+		},
+		Text: "Germany and the Soviet Union sign a non-aggression pact. Rumours speak of a secret protocol dividing Eastern Europe into spheres of influence — with a line drawn through Poland.",
+		OnFire: func(c *Campaign) {
+			c.Flags[FlagPartitionPact] = true
+			c.addTreaty(TreatyNAP, "GER", "SOV", "Molotov–Ribbentrop Pact", "").Secret = true
+			c.changeRelations("SOV", -20, -20)
+		},
+		Choices: infoOnly},
 	{ID: "fission", Title: "Fission!", Year: 1938, Month: 12,
 		Text:    "In Berlin, Hahn and Strassmann split the uranium nucleus. Physicists everywhere understand what it could mean.",
 		Choices: infoOnly},
@@ -281,7 +337,7 @@ var events = []Event{
 			ger, sov := c.Nations["GER"], c.Nations["SOV"]
 			return fmt.Sprintf("Europe is on the brink of war. Military strength: Poland %.0f, Germany %.0f (%.1f×), "+
 				"Soviet Union %.0f (%.1f×). GDP per capita: %.0f zł (historical ≈ 1000 zł in 1938 prices). "+
-				"War is not simulated yet (roadmap phase 5); you can keep developing the country.",
+				"War itself arrives in roadmap phase 6; you can keep developing the country.",
 				p.MilitaryStock, ger.MilitaryStock, ger.MilitaryStock/p.MilitaryStock,
 				sov.MilitaryStock, sov.MilitaryStock/p.MilitaryStock, p.GDP/p.Population)
 		},
