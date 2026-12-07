@@ -356,6 +356,8 @@ var events = []Event{
 					if err := c.DeclareWar("SOV"); err != nil {
 						c.logf("warning", "%v", err)
 					}
+					// The Wehrmacht strikes on its own front.
+					c.startAIWar("German-Soviet War", []string{"GER"}, []string{"SOV"})
 				}},
 			{Label: "Decline", Effect: "Germany −20",
 				apply: func(c *Campaign) { c.changeRelations("GER", -20, -10) }},
@@ -374,6 +376,27 @@ var events = []Event{
 				apply: func(c *Campaign) {
 					c.annexByName("East Prussia", "Danzig")
 					c.changeRelations("GER", -20, -10)
+				}},
+		}},
+	{ID: "reckoning", Title: "Judgement of the victors", Year: 1940, Month: 1, Watch: true,
+		Cond: func(c *Campaign) bool { return c.Flags[FlagGermanyDefeated] && c.Flags[FlagGermanAligned] },
+		Text: "Germany is defeated — and Poland stood at its side. The victors meet to decide what becomes of Hitler's ally. Moscow wants back every acre Poland took from it; London and Washington will let Poland survive, disarmed and chastened.",
+		OnFire: func(c *Campaign) {
+			c.Flags[FlagGermanAligned] = false
+			c.Player().Stability -= 10
+		},
+		Choices: []EventChoice{
+			{Label: "Accept the victors' terms", Effect: "Land taken from the USSR returned; army cut by a third; reparations",
+				apply: func(c *Campaign) { c.acceptReckoning() }},
+			{Label: "Refuse — Poland keeps what it won", Effect: "The USSR attacks; the Western powers turn away",
+				apply: func(c *Campaign) {
+					for _, id := range []string{"FRA", "GBR", "USA"} {
+						c.changeRelations(id, -40, -30)
+					}
+					if c.controller("SOV") == "SOV" && !c.Flags[FlagSovietDefeated] {
+						c.startWar("SOV", false)
+						c.logf("war", "WAR: Soviet Russia invades Poland to enforce the victors' verdict.")
+					}
 				}},
 		}},
 	{ID: "trinity", Title: "The atomic bomb", Year: 1945, Month: 7,

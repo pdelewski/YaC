@@ -431,6 +431,31 @@ in phase 8.
   Prussia is taken.
 - The war API routes (`/war/front`, `/war/declare`, `/war/peace`) were
   missing from the router since phase 6 and are now registered.
+- Playtest fixes (December 2026):
+  - The front report compares like with like: the whole army plus allied
+    help against the enemy's committed forces ("enemy 1.1× stronger"). The
+    old figure added defensive bonuses and looked favourable while losing.
+  - A held position favours the defender (attacker losses 1.2% of the
+    defence a week, defender 0.9% of the attack). The garrison weights
+    provinces facing an enemy at war 4×, other foreign borders 2×.
+  - Germany and the USSR as allies fight mainly on their own front: they
+    lower the enemy's commitment and add only 15% of their army to the
+    Polish front (it was 40% on top, counted twice).
+  - Polish offensives: like the enemy, breakthroughs a week follow overall
+    superiority; attacks lose 20% a step beyond Polish land, and provinces
+    larger than a voivodeship defend up to 2.5× (√area). When the
+    offensive directive is set and the army is 1.2× stronger, the staff
+    masses 60% of its armies next to the weakest valuable province.
+  - Peace treaties annex only land bordering pre-war Poland; the rest
+    goes back. Operation East starts the German-Soviet war at once; if the
+    USSR falls, Poland as Germany's co-belligerent gets the Soviet
+    borderlands that touch it (Minsk, Kiev, Odessa).
+  - "Judgement of the victors": if Germany is defeated while allied with
+    Poland, Poland either returns the land taken from the USSR, cuts its
+    army by a third and pays reparations, or refuses and faces the USSR
+    without the West.
+  - Printing money and collateral seizures are reported once (and every
+    January), not every month.
 
 ### Industry — plants, resources, war production
 - `industry.go`: twelve plant types built level by level as province

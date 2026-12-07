@@ -151,3 +151,32 @@ func TestWarSaveLoad(t *testing.T) {
 		t.Errorf("save/load diverged: %v vs %v", c.RegionControl, d.RegionControl)
 	}
 }
+
+func TestAnnexOnlyBorderlands(t *testing.T) {
+	c := mapCampaign(t)
+	w := c.startWar("SOV", true)
+	kiev, moscow := c.regionByName("Kiev"), c.regionByName("Moscow")
+	c.setRegionController(kiev, PlayerNation)
+	c.setRegionController(moscow, PlayerNation)
+	c.makePeace(w, "annex")
+	if !c.Annexed[kiev] || c.regionController(kiev) != PlayerNation {
+		t.Error("Kiev borders Poland and should be annexed")
+	}
+	if c.Annexed[moscow] || c.regionController(moscow) != "SOV" {
+		t.Error("Moscow is too far to annex and should go back")
+	}
+}
+
+func TestReckoningReturnsSovietLand(t *testing.T) {
+	c := mapCampaign(t)
+	kiev := c.regionByName("Kiev")
+	c.annexRegion(kiev)
+	inf := c.Military.Units["infantry"]
+	c.acceptReckoning()
+	if c.regionController(kiev) != "SOV" || c.Annexed[kiev] {
+		t.Error("Kiev should return to the USSR")
+	}
+	if c.Military.Units["infantry"] > inf*0.7 {
+		t.Error("the army should be cut by a third")
+	}
+}

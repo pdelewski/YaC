@@ -23,6 +23,7 @@ type RegionInfo struct {
 	Value      float64 `json:"value"`   // economic weight within its nation, 0..1
 	Defence    float64 `json:"defence"` // terrain multiplier for the defender
 	Neighbours []int   `json:"neighbours"`
+	Tiles      int     `json:"tiles"` // land area in map tiles
 }
 
 // War is a war between Poland (with allies) and one enemy power.
@@ -79,7 +80,7 @@ func (c *Campaign) initRegions(m *worldmap.Map) {
 	terr := make([][12]float64, n)
 	adj := make([]map[int]bool, n)
 	for i, r := range m.Regions {
-		regions[i] = RegionInfo{ID: i, Name: r.Name, Owner: r.Owner, X: r.X, Y: r.Y}
+		regions[i] = RegionInfo{ID: i, Name: r.Name, Owner: r.Owner, X: r.X, Y: r.Y, Tiles: r.Tiles}
 		adj[i] = map[int]bool{}
 	}
 	for y := 0; y < m.Height; y++ {
@@ -239,7 +240,12 @@ func (c *Campaign) alliedFrontSupport(w *War) float64 {
 	s := 0.0
 	for _, a := range w.Allies {
 		prof := powerProfiles[a]
-		if prof.Neighbour {
+		switch {
+		case a == "GER" || a == "SOV":
+			// Mostly on their own front (see enemyCommitment); some corps
+			// fight alongside the Polish army.
+			s += c.Nations[a].MilitaryStock * c.reliability(a) * 0.15
+		case prof.Neighbour:
 			s += c.Nations[a].MilitaryStock * c.reliability(a) * 0.4
 		}
 	}
@@ -756,7 +762,7 @@ func (c *Campaign) ProposePeace(enemy, terms string) (*DiplomacyResult, error) {
 func (c *Campaign) makePeace(w *War, terms string) {
 	e := c.Nations[w.Enemy]
 	p := c.Player()
-	gained, ceded := []string{}, []string{}
+	gained, ceded, returned := []string{}, []string{}, []string{}
 	for r, o := range c.RegionControl {
 		reg := c.Regions[r]
 		if c.Annexed[r] {
@@ -771,14 +777,21 @@ func (c *Campaign) makePeace(w *War, terms string) {
 				delete(c.RegionControl, r)
 			}
 		case o == PlayerNation && reg.Owner == w.Enemy:
-			if terms == "white" {
+			if terms == "white" || !c.annexable(r) {
 				delete(c.RegionControl, r)
+				if terms != "white" {
+					returned = append(returned, reg.Name)
+				}
 			} else {
 				gained = append(gained, reg.Name)
-				c.annexRegion(r)
 			}
 		}
 	}
+	sort.Strings(gained)
+	for _, n := range gained {
+		c.annexRegion(c.regionByName(n))
+	}
+	sort.Strings(returned)
 	c.removeWar(w)
 	c.Tension[w.Enemy] = 0
 	c.changeRelations(w.Enemy, 30, 10)
@@ -790,6 +803,9 @@ func (c *Campaign) makePeace(w *War, terms string) {
 	if len(ceded) > 0 {
 		msg += ". Poland cedes " + strings.Join(ceded, ", ")
 		p.Stability -= 15
+	}
+	if len(returned) > 0 {
+		msg += ". Too far from Poland to hold, " + strings.Join(returned, ", ") + " go back"
 	}
 	p.Stability = clamp(p.Stability+5, 0, 100)
 	c.logf("war", "%s.", msg)
@@ -971,6 +987,63 @@ func (c *Campaign) Fronts() []FrontView {
 		out = append(out, f)
 	}
 	return out
+}
+
+// acceptReckoning: Poland, Germany's defeated ally, submits to the victors.
+func (c *Campaign) acceptReckoning() {
+	var back []string
+	for _, r := range sortedIntKeys(c.Annexed) {
+		if c.Regions[r].Owner == "SOV" && c.regionController(r) == PlayerNation {
+			c.returnRegion(r)
+			back = append(back, c.Regions[r].Name)
+		}
+	}
+	m := &c.Military
+	for id := range m.Units {
+		m.Units[id] *= 2.0 / 3
+	}
+	m.Reserves *= 2.0 / 3
+	c.normaliseArmies()
+	p := c.Player()
+	p.Treasury -= clamp(0.03*p.GDP, 0, math.Max(p.Treasury, 0))
+	c.Tension["SOV"] = 0 // the settlement is guaranteed by the victors
+	c.changeRelations("SOV", 20, 10)
+	for _, id := range []string{"FRA", "GBR", "USA"} {
+		c.changeRelations(id, 15, 10)
+	}
+	msg := "Poland accepts the victors' terms: its army is cut by a third and it pays reparations"
+	if len(back) > 0 {
+		msg += "; " + strings.Join(back, ", ") + " return to the Soviet Union"
+	}
+	c.logf("diplomacy", "%s.", msg)
+}
+
+// returnRegion hands an annexed region back to its 1921 owner.
+func (c *Campaign) returnRegion(r int) {
+	reg := c.Regions[r]
+	delete(c.RegionControl, r)
+	delete(c.Annexed, r)
+	pl, e := c.Player(), c.Nations[reg.Owner]
+	if e == nil {
+		return
+	}
+	share := math.Min(0.3, e.Population*reg.Value*0.6/math.Max(pl.Population, 1))
+	e.Population += pl.Population * share
+	pl.Population *= 1 - share
+	pl.Capital *= 1 - share
+	e.BaseGDP /= math.Max(1-reg.Value, 0.5)
+	e.GDP /= math.Max(1-reg.Value, 0.5)
+}
+
+// annexable: a treaty can make Polish only land bordering Poland as it
+// stood before the war (1921 territory or earlier annexations).
+func (c *Campaign) annexable(r int) bool {
+	for _, nb := range c.Regions[r].Neighbours {
+		if c.Regions[nb].Owner == PlayerNation || c.Annexed[nb] && c.regionController(nb) == PlayerNation {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Campaign) markAnnexed(r int) {

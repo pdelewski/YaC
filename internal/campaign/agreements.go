@@ -97,6 +97,7 @@ type Agreement struct {
 	MonthsElapsed int           `json:"months_elapsed"`
 	Outstanding   float64       `json:"outstanding"` // loans: remaining principal
 	LastPayment   float64       `json:"last_payment"`
+	Seizing       bool          `json:"seizing,omitempty"` // payments currently seized from collateral
 	MissedInARow  int           `json:"missed_in_a_row"`
 }
 
@@ -276,13 +277,18 @@ func (c *Campaign) payLoan(a *Agreement) float64 {
 	}
 	a.LastPayment = payment
 
+	seizing := a.Seizing
+	a.Seizing = false
 	switch {
 	case n.Treasury >= payment:
 		n.Treasury -= payment
 	case a.Terms.has(CondCollateral):
 		n.Treasury -= payment // seized from pledged monopoly revenue
 		n.Stability = clamp(n.Stability-1, 0, 100)
-		c.logf("warning", "%s: payment of %.1f mln zł seized from pledged monopoly revenue.", a.Name, payment)
+		a.Seizing = true
+		if !seizing {
+			c.logf("warning", "%s: the treasury cannot pay %.1f mln zł; payments are seized from pledged monopoly revenue until it can (stability −1 a month).", a.Name, payment)
+		}
 	case n.Inflation < 5:
 		// The central bank buys foreign exchange with printed money; a weak
 		// currency makes the hard-currency payment dearer.

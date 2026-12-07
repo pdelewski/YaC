@@ -455,12 +455,19 @@ func (c *Campaign) regionDefence() (map[int]float64, map[int]map[string]float64)
 	}
 	// The garrison mans the borders first.
 	weight, wsum := map[int]float64{}, 0.0
+	atWar := map[string]bool{}
+	for _, w := range c.Wars {
+		atWar[w.Enemy] = true
+	}
 	for _, r := range polish {
 		weight[r] = 1
 		for _, nb := range c.Regions[r].Neighbours {
-			if o := c.regionController(nb); o != PlayerNation && o != "" && !c.allied(PlayerNation, o) {
-				weight[r] = 3
-				break
+			o := c.regionController(nb)
+			switch {
+			case atWar[o]:
+				weight[r] = 4
+			case o != PlayerNation && o != "" && !c.allied(PlayerNation, o) && weight[r] < 2:
+				weight[r] = 2
 			}
 		}
 		wsum += weight[r]
@@ -612,6 +619,9 @@ func (c *Campaign) staffOrders() {
 		}
 		need[r] = t * v
 	}
+	if atWar {
+		c.planOffensive(auto, need)
+	}
 	_, contrib := c.regionDefence()
 	for r := range need {
 		for id, s := range contrib[r] {
@@ -664,6 +674,44 @@ func (c *Campaign) staffOrders() {
 	}
 }
 
+// planOffensive: on the offensive and clearly stronger overall, the staff
+// masses most of its armies next to the weakest valuable enemy province.
+func (c *Campaign) planOffensive(auto []*Army, need map[int]float64) {
+	force := 0.0
+	for _, a := range auto {
+		force += a.Strength
+	}
+	depth := c.depthFromPoland()
+	for _, w := range c.Wars {
+		if w.Posture != "attack" || c.warPowerNow()+c.alliedFrontSupport(w) < 1.2*w.EnemyFront {
+			continue
+		}
+		bestT, bestR, bestScore := 0, 0, 0.0
+		for _, t := range sortedIntKeys(w.forces) {
+			if depth[t] > 2 {
+				continue // beyond reach of the supply lines
+			}
+			_, def := c.attackOdds(nil, w, t, depth)
+			score := (1 + 3*c.Regions[t].Value) * math.Pow(0.8, float64(depth[t])) / def
+			if c.Regions[t].Owner == PlayerNation {
+				score *= 2 // liberate Polish land first
+			}
+			stage, stageDef := 0, -1.0
+			for _, r := range c.Regions[t].Neighbours {
+				if c.regionController(r) == PlayerNation && need[r] > stageDef {
+					stage, stageDef = r, need[r]
+				}
+			}
+			if stage > 0 && score > bestScore {
+				bestT, bestR, bestScore = t, stage, score
+			}
+		}
+		if bestT > 0 {
+			need[bestR] += force * 0.6 * c.holdMultiplier(bestR)
+		}
+	}
+}
+
 // staffOffensives: armies holding next to a weak enemy province attack it
 // together when they are clearly stronger (on the defensive only to win
 // back Polish land).
@@ -674,6 +722,7 @@ func (c *Campaign) staffOffensives(auto []*Army) {
 			free[a] = true
 		}
 	}
+	depth := c.depthFromPoland()
 	for {
 		bestT, bestR := 0, 0.0
 		var bestGroup []*Army
@@ -701,7 +750,8 @@ func (c *Campaign) staffOffensives(auto []*Army) {
 						group = append(group, b)
 					}
 				}
-				ratio := c.attackStrength(group, w) / c.enemyHoldStrength(w, t)
+				att, def := c.attackOdds(group, w, t, depth)
+				ratio := att / def
 				if ratio > need && ratio > bestR {
 					bestT, bestR, bestGroup = t, ratio, group
 				}
@@ -729,6 +779,52 @@ func (c *Campaign) attackStrength(as []*Army, w *War) float64 {
 		}
 	}
 	return att
+}
+
+// attackOdds: the attackers' and defenders' strength in an assault on t.
+// Supply lines stretch as the army advances beyond Polish land, and vast
+// provinces swallow armies.
+func (c *Campaign) attackOdds(as []*Army, w *War, t int, depth map[int]int) (att, def float64) {
+	att = c.attackStrength(as, w) * math.Pow(0.8, math.Max(0, float64(depth[t]-1)))
+	return att, c.enemyHoldStrength(w, t) * c.spaceFactor(t)
+}
+
+// depthFromPoland: steps from every region to land Poland held before the
+// war (1921 territory or annexed by treaty) and holds now.
+func (c *Campaign) depthFromPoland() map[int]int {
+	d := map[int]int{}
+	var queue []int
+	for _, r := range c.polishRegions() {
+		if c.Regions[r].Owner == PlayerNation || c.Annexed[r] {
+			d[r] = 0
+			queue = append(queue, r)
+		}
+	}
+	for len(queue) > 0 {
+		r := queue[0]
+		queue = queue[1:]
+		for _, nb := range c.Regions[r].Neighbours {
+			if _, seen := d[nb]; !seen {
+				d[nb] = d[r] + 1
+				queue = append(queue, nb)
+			}
+		}
+	}
+	return d
+}
+
+// spaceFactor: a province much larger than a Polish voivodeship takes more
+// to conquer.
+func (c *Campaign) spaceFactor(r int) float64 {
+	ref, n := 0.0, 0
+	for _, p := range c.Provinces {
+		ref += float64(c.Regions[p.Region].Tiles)
+		n++
+	}
+	if n == 0 || ref == 0 {
+		return 1
+	}
+	return clamp(math.Sqrt(float64(c.Regions[r].Tiles)/(ref/float64(n))), 1, 2.5)
 }
 
 // enemyHoldStrength is the defence of an enemy-held province.
@@ -911,11 +1007,20 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		}
 		byTarget[a.Target] = append(byTarget[a.Target], a)
 	}
+	// Like the enemy's, Polish breakthroughs are limited by overall superiority.
+	polLimits, polTaken := map[string]int{}, map[string]int{}
+	for _, w := range c.Wars {
+		overall := (c.warPowerNow() + c.alliedFrontSupport(w)) / math.Max(w.EnemyFront, 1)
+		polLimits[w.Enemy] = 1
+		if overall > 2 {
+			polLimits[w.Enemy] += int(rng.Float64() + (overall-2)/3)
+		}
+	}
+	depth := c.depthFromPoland()
 	for _, t := range sortedIntKeys(byTarget) {
 		as := byTarget[t]
 		w := enemies[c.regionController(t)]
-		att := c.attackStrength(as, w)
-		defence := c.enemyHoldStrength(w, t)
+		att, defence := c.attackOdds(as, w, t, depth)
 		ratio := defence / math.Max(att, 1)
 		n1, n2 := 0.8+0.4*rng.Float64(), 0.8+0.4*rng.Float64()
 		polLoss := defence * 0.012 * 1.3 * n1
@@ -926,7 +1031,8 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 			}
 		}
 		polLossByWar[w.Enemy] += polLoss
-		if ratio < 0.9 && rng.Float64() < math.Min(0.9, (1/ratio-1)*0.6) {
+		if ratio < 0.9 && polTaken[w.Enemy] < polLimits[w.Enemy] && rng.Float64() < math.Min(0.9, (1/ratio-1)*0.6) {
+			polTaken[w.Enemy]++
 			name := c.Regions[t].Name
 			if c.Regions[t].Owner == PlayerNation {
 				w.MonthFreed = append(w.MonthFreed, name)
@@ -983,7 +1089,8 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 			delay = false
 		}
 		n1, n2 := 0.8+0.4*rng.Float64(), 0.8+0.4*rng.Float64()
-		polLoss, enemyLoss := A*0.012*n1, D*0.010*n2
+		// A held position favours the defender.
+		polLoss, enemyLoss := A*0.009*n1, D*0.012*n2
 		if delay {
 			polLoss *= 0.6
 			enemyLoss *= 0.7
@@ -1051,19 +1158,28 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 				c.enemyLoss(w, c.Nations[a].MilitaryStock*c.reliability(a)*0.004*n2)
 			}
 		}
-		ours, _ := c.frontRegions(w.Enemy)
-		w.PolFront = 0
-		for _, r := range ours {
-			w.PolFront += def[r]
-		}
+		// Comparable figures: the whole army and the allies' help against the
+		// enemy's committed forces (defensive bonuses come on top locally).
+		w.PolFront = c.warPowerNow() + c.alliedFrontSupport(w)
 		e := c.Nations[w.Enemy]
 		w.EnemyFront = e.MilitaryStock * c.enemyCommitment(w) * c.enemyEdge(w)
 		ratio := w.EnemyFront / math.Max(w.PolFront, 1)
-		w.Report = fmt.Sprintf("our front %.0f vs enemy %.0f (%.1f×)", w.PolFront, w.EnemyFront, ratio)
+		w.Report = fmt.Sprintf("our forces %.0f vs enemy %.0f (%s)", w.PolFront, w.EnemyFront, balanceText(ratio))
 		w.PolLoss += polLossByWar[w.Enemy]
 		c.Player().Stability = clamp(c.Player().Stability-0.4*polLossByWar[w.Enemy]/math.Max(w.PolStart, 1)*100, 0, 100)
 		c.checkExhaustion(w, ratio)
 	}
+}
+
+// balanceText describes the enemy/Polish force ratio.
+func balanceText(ratio float64) string {
+	switch {
+	case ratio >= 1.05:
+		return fmt.Sprintf("enemy %.1f× stronger", ratio)
+	case ratio <= 0.95:
+		return fmt.Sprintf("we are %.1f× stronger", 1/math.Max(ratio, 0.01))
+	}
+	return "even"
 }
 
 // warPowerNow: the whole army, field armies and garrison.

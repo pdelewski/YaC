@@ -754,8 +754,8 @@ function renderWar() {
             <div>War score <span class="${f.score >= 0 ? 'pos' : 'neg'}">${num(f.score)}</span></div></div>
             <div>Allies: ${f.allies && f.allies.length ? f.allies.map(nationName).join(', ') : '<span class="muted">none</span>'}
              · ${esc(f.enemy_name)} commits ${pct(f.commitment, 0)} of its army here</div>
-            <div>Our front <b>${num(f.pol_front)}</b> vs enemy <b>${num(f.enemy_front)}</b>
-             (<span class="${ratio > 1.15 ? 'neg' : 'pos'}">${num(ratio, 1)}×</span>)
+            <div>Our forces <b>${num(f.pol_front)}</b> vs enemy <b>${num(f.enemy_front)}</b>
+             (<span class="${ratio > 1.05 ? 'neg' : 'pos'}">${ratio >= 1.05 ? `enemy ${num(ratio, 1)}× stronger` : ratio <= 0.95 ? `we are ${num(1 / Math.max(ratio, 0.01), 1)}× stronger` : 'even'}</span>)
              · losses: ours ${num(f.pol_loss)}, theirs ${num(f.enemy_loss)}</div>
             ${f.occupied.length ? `<div class="neg">Occupied by the enemy: ${f.occupied.map(esc).join(', ')}</div>` : ''}
             ${f.taken.length ? `<div class="pos">Taken by Poland: ${f.taken.map(esc).join(', ')}</div>` : ''}

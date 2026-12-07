@@ -324,9 +324,24 @@ func (c *Campaign) occupy(id string, winners []string) {
 		n.MilitaryStock *= 0.2
 		n.BaseGDP *= 0.7
 		c.Tension["SOV"] = 0
-		// The victors take the western borderlands; Russia survives east of them.
+		// The victors take the western borderlands; Russia survives east of
+		// them. Poland, if it fought alongside, gets the lands bordering it.
+		alliedWinner := false
+		for _, w := range winners {
+			alliedWinner = alliedWinner || c.allied(PlayerNation, w)
+		}
+		cobelligerent := c.AtWar("SOV") || c.wasAtWarWith("SOV") && alliedWinner
+		ours := map[int]bool{}
+		for i := range c.Regions {
+			ours[i] = cobelligerent && c.annexable(i)
+		}
 		for i, r := range c.Regions {
 			if r.Owner == "SOV" && c.RegionControl[i] == "" && (r.Name == "Minsk" || r.Name == "Kiev" || r.Name == "Odessa" || r.Name == "Smolensk") {
+				if ours[i] {
+					c.annexRegion(i)
+					c.logf("diplomacy", "%s becomes part of Poland.", r.Name)
+					continue
+				}
 				c.RegionControl[i] = winners[0]
 			}
 		}
@@ -383,7 +398,7 @@ func (c *Campaign) triggerAIWars() {
 		c.startAIWar("Second World War", side, []string{"FRA", "GBR"})
 	}
 	// Barbarossa.
-	if ger && !c.Date.Before(1941, 6) && c.aiWarBetween("GER", "SOV") == nil && c.controller("SOV") == "SOV" {
+	if ger && !c.Date.Before(1941, 6) && c.aiWarBetween("GER", "SOV") == nil && c.controller("SOV") == "SOV" && !c.Flags[FlagSovietDefeated] {
 		west := c.aiWarBetween("GER", "FRA")
 		if west == nil || west.Progress > 50 || c.controller("FRA") != "FRA" {
 			c.barbarossa()

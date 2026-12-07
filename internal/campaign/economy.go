@@ -130,6 +130,9 @@ func (c *Campaign) economyTick() {
 	// --- Inflation --------------------------------------------------------
 	// Printing is smoothed so a one-off expense raises inflation for a while
 	// instead of being treated as if it were repeated every month.
+	if rep.Printed > 0.002*n.GDP && (n.PrintingAvg < 0.3*rep.Printed || c.Date.Month == 1) {
+		c.logf("warning", "The treasury is empty: %.0f mln zł of spending and projects were paid with printed money. Inflation will rise — lower the spending ratio or slow the projects.", rep.Printed)
+	}
 	n.PrintingAvg += 0.15 * (rep.Printed - n.PrintingAvg)
 	x := n.PrintingAvg * 12 / math.Max(n.GDP, 1) // money printed, share of GDP per year
 	target := 0.02 + 20*x + 400*x*x
