@@ -81,7 +81,13 @@ func TestGivingInCedesPomerania(t *testing.T) {
 
 func TestOperationEast(t *testing.T) {
 	c := mapCampaign(t)
-	playUntil(t, c, 1942, 1, map[string]int{"danzig_demands": 0, "hitler": 1})
+	choices := map[string]int{"danzig_demands": 0, "hitler": 1, "peace:SOV": 1} // fight on
+	for c.Date.Before(1942, 1) && !c.GameOver {
+		if c.AtWar("SOV") {
+			c.SetFront("SOV", "attack", 1)
+		}
+		playUntil(t, c, c.Date.Next().Year, c.Date.Next().Month, choices)
+	}
 	if c.GameOver {
 		t.Fatal(c.GameOverReason)
 	}

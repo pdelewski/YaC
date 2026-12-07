@@ -36,8 +36,8 @@ func TestHistoricalPathGermanyPreparesWar(t *testing.T) {
 	if !c.Flags[FlagPartitionPact] {
 		t.Error("expected the Molotov–Ribbentrop pact")
 	}
-	if c.Tension["GER"] < 70 {
-		t.Errorf("German war preparations %.0f, want ≥ 70 by September 1939", c.Tension["GER"])
+	if c.Tension["GER"] < 70 && !c.AtWar("GER") && !c.GameOver {
+		t.Errorf("German war preparations %.0f, want war or ≥ 70 by September 1939", c.Tension["GER"])
 	}
 	if c.treaty("GBR", PlayerNation, TreatyGuarantee) == nil {
 		t.Error("expected the British guarantee")

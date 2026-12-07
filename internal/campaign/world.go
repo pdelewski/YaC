@@ -76,29 +76,29 @@ func (c *Campaign) aiMilitaryShareNow(id string) float64 {
 	if c.aiAtWar(id) {
 		switch id {
 		case "GER", "SOV":
-			return 0.35
+			return 0.09 // total war
 		case "USA", "GBR", "FRA", "ITA", "CZE", "ROU", "HUN":
-			return 0.25
+			return 0.06
 		}
-		return 0.12
+		return 0.04
 	}
 	y := c.Date.Year
 	if y >= 1946 {
 		switch {
 		case id == "GER" && c.Flags[FlagGermanyDefeated]:
-			return 0.012
+			return 0.006
 		case id == "SOV" && c.Flags[FlagSovietCollapse]:
-			return 0.03
+			return 0.01
 		case id == "SOV":
-			return 0.12
+			return 0.03
 		case id == "USA" && c.Flags[FlagColdWar]:
-			return 0.07
+			return 0.02
 		case id == "USA":
-			return 0.04
+			return 0.012
 		case id == "GBR" || id == "FRA":
-			return 0.045
+			return 0.015
 		}
-		return 0.025
+		return 0.01
 	}
 	return aiMilitaryShare(id, c.Date)
 }
@@ -192,7 +192,7 @@ func (c *Campaign) sideStrength(side []string) float64 {
 		case "GBR":
 			f *= 0.7
 		}
-		s += f
+		s += f * c.fightingQuality(id)
 	}
 	return s
 }
@@ -504,4 +504,29 @@ func without(list []string, id string) []string {
 		}
 	}
 	return out
+}
+
+// fightingQuality: doctrine and leadership by era (Blitzkrieg early in the
+// war, the Red Army's recovery after 1942).
+func (c *Campaign) fightingQuality(id string) float64 {
+	early := c.Date.Before(1943, 1)
+	switch id {
+	case "GER":
+		if early {
+			return 1.6
+		}
+		return 1.1
+	case "SOV":
+		if c.Date.Before(1942, 6) {
+			return 0.8
+		}
+		return 1.25
+	case "FRA":
+		if early {
+			return 0.8
+		}
+	case "ITA":
+		return 0.7
+	}
+	return 1
 }

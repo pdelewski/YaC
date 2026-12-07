@@ -713,7 +713,8 @@ function renderEvent() {
         $('modal-date').textContent = `${state.date.year}`;
         $('modal-title').textContent = 'Finis Poloniae';
         $('modal-text').textContent = state.game_over_reason;
-        $('modal-choices').innerHTML = '<button class="choice" data-go="close">Look at the final state</button><button class="choice" data-go="load">Load a saved game</button><button class="choice" data-go="new">New campaign</button>';
+        $('modal-choices').innerHTML = '<button class="choice" data-go="report">Read the final report</button><button class="choice" data-go="close">Look at the final state</button><button class="choice" data-go="load">Load a saved game</button><button class="choice" data-go="new">New campaign</button>';
+        $('modal-choices').querySelector('[data-go=report]').onclick = () => { renderEvent.dismissed = true; $('modal').classList.add('hidden'); showReport(); };
         $('modal-choices').querySelector('[data-go=close]').onclick = () => { renderEvent.dismissed = true; $('modal').classList.add('hidden'); };
         $('modal-choices').querySelector('[data-go=load]').onclick = () => { renderEvent.dismissed = true; $('btn-load').click(); };
         $('modal-choices').querySelector('[data-go=new]').onclick = () => { renderEvent.dismissed = false; $('btn-new').click(); };
@@ -728,6 +729,79 @@ function renderEvent() {
         `<button class="choice" data-choice="${i}">${esc(c.label)}${c.effect ? `<small>${esc(c.effect)}</small>` : ''}</button>`).join('');
     $('modal-choices').querySelectorAll('[data-choice]').forEach((b) =>
         b.onclick = () => act('/event', { id: ev.id, choice: parseInt(b.dataset.choice, 10) }));
+}
+
+// ---------- report, goals, tutorial ----------
+
+async function showReport() {
+    let r;
+    try { r = await api('/report'); } catch (e) { toast(e.message); return; }
+    const STATUS = { open: '…', achieved: '✓', failed: '✗' };
+    const bench = r.benchmarks.map((b) => `<tr><td>${esc(b.label)}</td><td class="num">${num(b.player)}</td>
+        <td class="num">${num(b.historical)}</td><td class="num">${signed(b.player / b.historical - 1, 0)}</td></tr>`).join('');
+    $('report-body').innerHTML = `<h2>Poland ${esc(r.start)} – ${esc(r.date)}</h2>
+        <div class="row"><div class="verdict">${esc(r.verdict)}</div><div class="score" title="Score">${num(r.score)}</div></div>
+        <div class="two-col"><div><table class="kv">
+            <tr><td>Years of independence</td><td>${num(r.years, 1)}</td></tr>
+            <tr><td>GDP</td><td>${num(r.gdp)} mln zł</td></tr>
+            <tr><td>GDP per capita</td><td>${num(r.gdp_per_cap)} zł</td></tr>
+            <tr><td>Peak GDP</td><td>${num(r.peak_gdp)}</td></tr>
+            <tr><td>Population</td><td>${num(r.population, 1)} mln</td></tr>
+            <tr><td>Army (mobilised)</td><td>${num(r.military)}</td></tr>
+            <tr><td>Regime · alignment</td><td>${esc(r.regime)} · ${esc(r.alignment)}</td></tr>
+            <tr><td>Territory held (1921 provinces)</td><td>${pct(r.territory, 0)}</td></tr>
+            <tr><td>Wars fought</td><td>${r.wars}</td></tr>
+            <tr><td>Technologies</td><td>${r.techs}</td></tr></table>
+            ${r.gains.length ? `<div class="pos" style="margin-top:6px">Gained: ${r.gains.map(esc).join(', ')}</div>` : ''}
+            ${r.losses.length ? `<div class="neg">Lost: ${r.losses.map(esc).join(', ')}</div>` : ''}
+            ${r.notable_choices.length ? `<div class="note">Key choices: ${r.notable_choices.map(esc).join(' · ')}</div>` : ''}
+            ${bench ? `<h3>Against history</h3><table class="grid"><tr><th></th><th class="num">You</th><th class="num">History</th><th></th></tr>${bench}</table>` : ''}
+        </div><div><h3>Goals (${r.goals_achieved}/${r.goals.length})</h3>
+            ${r.goals.map((g) => `<div class="goal ${g.status}"><div><b>${esc(g.name)}</b><div class="muted">${esc(g.description)}</div></div>
+                <div class="st">${STATUS[g.status]} ${g.date ? esc(g.date) : ''}</div></div>`).join('')}
+        </div></div>`;
+    $('report').classList.remove('hidden');
+}
+
+const TUTORIAL = [
+    [null, 'Welcome to Poland, January 1921. The war with Soviet Russia is over, the mark is collapsing and the country is stitched together from three empires. Each turn is one month. Your aim is up to you: survive 1939, build a modern economy, a bomb, or a different alliance.'],
+    ['#left', 'The economy and the budget. Set taxes, how much to spend compared with revenue, and how to split spending. Deficits are paid by printing money, which means inflation. A currency reform needs reserves and low inflation.'],
+    ['.tabs [data-tab=agreements]', 'Agreements. Negotiate loans, trade treaties, concessions and arms deals. Partners make counter-offers and attach conditions; missing three payments in a row means default.'],
+    ['.tabs [data-tab=map]', 'The world map. Click a voivodeship to invest in railways, industry, schools, ports or fortifications. The Diplomatic mode colours allies and enemies.'],
+    ['.tabs [data-tab=politics]', 'Politics. After each election you choose a coalition, and its parties have demands. Policies on land reform, minorities, labour and the press move party support and the loyalty of the provinces. The army can make a coup.'],
+    ['.tabs [data-tab=military]', 'Military. Build divisions, train reserves (they count much more once mobilised), choose a doctrine and buy arms or licences abroad.'],
+    ['.tabs [data-tab=world]', 'Diplomacy. Watch the threats: a hostile power that is much stronger than your deterrence (your army plus reliable allies) prepares for war, and then sends an ultimatum. Sign pacts and alliances, or build Intermarium.'],
+    ['.tabs [data-tab=war]', 'War. Wars are fought in weekly rounds. Set each front\'s posture and share of the army, and offer peace when the war score allows.'],
+    ['#btn-report', 'The report shows your goals, how your Poland compares with history, and your score. Good luck. The game lasts as long as Poland survives.'],
+    ['#btn-end-turn', 'When you are ready, end the month.'],
+];
+
+function startTutorial(force) {
+    if (!force && localStorage.getItem('pl1921-tutorial') === 'done') return;
+    let i = 0;
+    const box = $('tutorial');
+    const show = () => {
+        document.querySelectorAll('.tutorial-target').forEach((el) => el.classList.remove('tutorial-target'));
+        if (i >= TUTORIAL.length) { box.classList.add('hidden'); localStorage.setItem('pl1921-tutorial', 'done'); return; }
+        const [sel, text] = TUTORIAL[i];
+        $('tutorial-step').textContent = `How to play · ${i + 1} / ${TUTORIAL.length}`;
+        $('tutorial-text').textContent = text;
+        box.classList.remove('hidden');
+        const el = sel && document.querySelector(sel);
+        if (el) {
+            el.classList.add('tutorial-target');
+            const r = el.getBoundingClientRect();
+            const left = Math.min(window.innerWidth - 360, Math.max(10, r.left));
+            const top = r.bottom + 12 + 160 < window.innerHeight ? r.bottom + 12 : Math.max(10, r.top - 180);
+            box.style.left = `${left}px`; box.style.top = `${top}px`;
+        } else {
+            box.style.left = `${window.innerWidth / 2 - 170}px`; box.style.top = '30%';
+        }
+        $('tutorial-next').textContent = i === TUTORIAL.length - 1 ? 'Start ▶' : 'Next ▶';
+    };
+    $('tutorial-next').onclick = () => { i++; show(); };
+    $('tutorial-skip').onclick = () => { i = TUTORIAL.length; show(); };
+    show();
 }
 
 // ---------- charts ----------
@@ -910,6 +984,9 @@ function renderProvincePanel() {
 
 function bindTopbar() {
     $('btn-end-turn').onclick = () => act('/endturn', { months: 1 });
+    $('btn-report').onclick = showReport;
+    $('btn-help').onclick = () => startTutorial(true);
+    $('report-close').onclick = () => $('report').classList.add('hidden');
     $('btn-end-year').onclick = () => act('/endturn', { months: 12 });
     $('btn-new').onclick = async () => {
         if (confirm('Start a new campaign from January 1921? Unsaved progress is lost.')) {
@@ -952,6 +1029,8 @@ function bindTopbar() {
         render();
         const tabBtn = document.querySelector(`.tabs [data-tab="${location.hash.slice(1)}"]`);
         if (tabBtn) tabBtn.click();
+        if (location.hash === '#report') showReport();
+        else if (state.turn === 0 && !location.hash) startTutorial(false);
     } catch (e) {
         toast('Cannot reach the server: ' + e.message);
     }

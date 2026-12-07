@@ -231,7 +231,7 @@ docs/POLAND_1921_PLAN.md     this document
 | **5. Diplomacy & AI powers** ✅ implemented | Alliances, pacts, AI nation goals & reactions for every major power, alternative alignments, extended events | Branching history: France / Germany / USSR / Intermarium paths |
 | **6. War** ✅ implemented | Divisions on the map, fronts, supply, air, weekly war turns, occupation, peace deals | The 1939 test (or a different war) |
 | **7. Beyond 1939** ✅ implemented | Open-ended timeline: post-war order, Cold War-era technologies (jets, missiles, nuclear power), decolonisation events | Play as long as Poland survives |
-| **8. Polish & balance** | Tuning vs. historical data, tutorial, end-game report, scenario goals | Release |
+| **8. Polish & balance** ✅ implemented (first pass) | Tuning vs. historical data, tutorial, end-game report, scenario goals | Release |
 
 ## 6. Phase 1 — detailed tasks
 
@@ -376,3 +376,29 @@ in phase 8.
   types; the world business cycle runs to the 2020s; the demographic
   transition slows population growth.
 - The game has no end date: it lasts as long as Poland survives.
+
+### Phase 8 — polish & balance (first pass)
+- Military calibration: AI armies rescaled so that in 1939 the Wehrmacht
+  facing Poland is about 2.5–3× the mobilised Polish army (it was ~6×);
+  France about equal to Germany; deterrence uses mobilisable strength, so a
+  Poland that invests in reserves and allies can actually deter Germany.
+  Wartime and post-war AI spending rescaled accordingly; era-dependent
+  fighting quality (Blitzkrieg until 1943, Red Army recovery from 1942).
+  War preparations start at 1.25× superiority. The USSR attacks only with
+  the partition protocol, against a Poland already at war, or from 1944.
+- Conquest is limited to regions bordering Polish land; peace treaties
+  settle each region once (no double annexation); annexed populations
+  partly flee.
+- `goals.go`: 13 goals (sound money, economic miracle, the Republic
+  endures, Intermarium, Polish bomb, deterrence, survive 1939 / the war,
+  eastern march, western lands, NATO, rich country, great power); campaign
+  report with verdict, score, benchmarks against history, gains and losses.
+- UI: Report screen (also on game over), first-time tutorial (10 steps,
+  replay with "?"), log colours for war, world and goal entries.
+- Passive calibration (seed 1): GDP 16.0k (1921) → 27.6k (1929) →
+  23.0k (1933) → 32.3k (1938); Germany attacks in August–September 1939
+  and the USSR two weeks later; Poland falls within about six weeks.
+
+Further balancing ideas: tune the Operation East path (the USSR is
+somewhat weak in 1939), give AI powers their own technology, and add
+government-in-exile play after capitulation.

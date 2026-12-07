@@ -147,7 +147,7 @@ func (c *Campaign) Hostility(id string) float64 {
 // Deterrence is Poland's effective strength against an attack by id:
 // its own forces plus what its allies would realistically contribute.
 func (c *Campaign) Deterrence(id string) float64 {
-	d := c.Player().MilitaryStock
+	d := c.warPower()
 	for _, t := range c.Treaties {
 		if !t.Has(PlayerNation) {
 			continue
@@ -214,7 +214,9 @@ func (c *Campaign) ready(id string) bool {
 	case "GER":
 		return c.Flags[FlagNazi] && !c.Date.Before(1938, 10)
 	case "SOV":
-		return c.Flags[FlagPartitionPact] || !c.Date.Before(1940, 1)
+		// Stalin attacks only in partnership, against a Poland already at
+		// war, or once the post-war order lets him.
+		return c.Flags[FlagPartitionPact] || c.AtWar("GER") || !c.Date.Before(1944, 1)
 	}
 	return false
 }
@@ -257,6 +259,10 @@ func (c *Campaign) Threats() []ThreatView {
 	return out
 }
 
+// warThreshold: a hostile power prepares for war when its force exceeds
+// Poland's deterrence by this factor.
+const warThreshold = 1.25
+
 // diplomacyTick runs AI diplomacy for one month: tension towards Poland.
 func (c *Campaign) diplomacyTick() {
 	if c.Tension == nil {
@@ -269,8 +275,8 @@ func (c *Campaign) diplomacyTick() {
 	for _, t := range c.Threats() {
 		old := c.Tension[t.Nation]
 		v := old
-		if c.ready(t.Nation) && t.Hostility >= 30 && t.Ratio > 1.5 {
-			v += math.Min(10, 4*(t.Ratio-1.5)+t.Hostility/40)
+		if c.ready(t.Nation) && t.Hostility >= 30 && t.Ratio > warThreshold {
+			v += math.Min(12, 6*(t.Ratio-warThreshold)+t.Hostility/12)
 		} else {
 			v -= 3
 		}

@@ -162,34 +162,41 @@ func aiMilitaryShare(id string, d Date) float64 {
 	y := d.Year
 	switch id {
 	case "GER":
+		// Calibrated so that in 1939 the Wehrmacht is about 2.5–3× the
+		// mobilised Polish army on the Polish front.
 		switch {
 		case y < 1933:
 			return 0.01 // Versailles limits
 		case y < 1935:
-			return 0.04
+			return 0.02
 		case y < 1937:
-			return 0.10
+			return 0.04
 		default:
-			return 0.17
+			return 0.065
 		}
 	case "SOV":
 		switch {
 		case y < 1929:
-			return 0.04
+			return 0.012
 		case y < 1934:
-			return 0.06
+			return 0.022
 		case y < 1937:
-			return 0.10
+			return 0.035
 		default:
-			return 0.15
+			return 0.05
 		}
-	case "FRA", "GBR":
+	case "FRA":
 		if y >= 1936 {
-			return 0.06
+			return 0.04
 		}
-		return 0.03
+		return 0.028
+	case "GBR":
+		if y >= 1936 {
+			return 0.03
+		}
+		return 0.02
 	default:
-		return 0.025
+		return 0.02
 	}
 }
 

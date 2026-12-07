@@ -97,12 +97,14 @@ type Campaign struct {
 
 	Politics Politics `json:"politics"`
 
-	Regions        []RegionInfo   `json:"regions,omitempty"`
-	RegionControl  map[int]string `json:"region_control"`    // regions held by someone other than their 1921 owner
-	Annexed        map[int]bool   `json:"annexed,omitempty"` // changes of sovereignty settled by treaty
-	Wars           []*War         `json:"wars"`
-	GameOver       bool           `json:"game_over"`
-	GameOverReason string         `json:"game_over_reason,omitempty"`
+	Regions        []RegionInfo      `json:"regions,omitempty"`
+	RegionControl  map[int]string    `json:"region_control"`    // regions held by someone other than their 1921 owner
+	Annexed        map[int]bool      `json:"annexed,omitempty"` // changes of sovereignty settled by treaty
+	Wars           []*War            `json:"wars"`
+	GameOver       bool              `json:"game_over"`
+	GameOverReason string            `json:"game_over_reason,omitempty"`
+	WarHistory     map[string]int    `json:"war_history,omitempty"`  // wars fought, by enemy
+	Achievements   map[string]string `json:"achievements,omitempty"` // goal id -> date achieved, or "failed"
 
 	AIWars []*AIWar `json:"ai_wars"`
 
@@ -162,6 +164,7 @@ func (c *Campaign) EndTurn() error {
 	c.warTick()           // four weekly combat rounds
 	if c.GameOver {
 		c.recordHistory()
+		c.checkGoals()
 		return nil
 	}
 	c.economyTick()   // budget, growth, inflation, stability
@@ -178,6 +181,7 @@ func (c *Campaign) EndTurn() error {
 
 	c.checkEvents()
 	c.recordHistory()
+	c.checkGoals()
 	return nil
 }
 

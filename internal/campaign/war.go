@@ -275,8 +275,19 @@ func (c *Campaign) startWar(id string, aggressor bool) *War {
 		c.Player().Stability = math.Min(100, c.Player().Stability+10)
 		c.logf("war", "General mobilisation: reservists report to their regiments.")
 	}
+	w.Allocation = 1
+	if len(c.Wars) > 0 {
+		w.Allocation = 0.5 // split the army; the player can rebalance
+		for _, o := range c.Wars {
+			o.Allocation *= 1 - w.Allocation
+		}
+	}
 	c.Wars = append(c.Wars, w)
 	c.normaliseAllocations()
+	if c.WarHistory == nil {
+		c.WarHistory = map[string]int{}
+	}
+	c.WarHistory[id]++
 	for _, t := range c.Treaties {
 		if t.Has(id) && t.Has(PlayerNation) {
 			c.removeTreaty(t)
@@ -542,7 +553,7 @@ func (c *Campaign) combatWeek(w *War, power, r1, r2 float64) {
 			c.setRegionController(ours[i], w.Enemy)
 			w.MonthLost = append(w.MonthLost, c.Regions[ours[i]].Name)
 		}
-	} else if w.Posture == "attack" && ratio < 0.9 && len(theirs) > 0 {
+	} else if theirs = c.reachable(theirs); w.Posture == "attack" && ratio < 0.9 && len(theirs) > 0 {
 		if r2 < math.Min(0.9, (1/ratio-1)*0.6) {
 			sort.Slice(theirs, func(i, j int) bool {
 				return c.Regions[theirs[i]].Value/c.Regions[theirs[i]].Defence > c.Regions[theirs[j]].Value/c.Regions[theirs[j]].Defence
@@ -948,4 +959,20 @@ func (c *Campaign) markAnnexed(r int) {
 		c.Annexed = map[int]bool{}
 	}
 	c.Annexed[r] = true
+}
+
+// reachable keeps the enemy regions Poland can realistically conquer and
+// hold: those bordering Polish land (as of 1921 or annexed by treaty).
+func (c *Campaign) reachable(regions []int) []int {
+	var out []int
+	for _, r := range regions {
+		for _, nb := range c.Regions[r].Neighbours {
+			reg := c.Regions[nb]
+			if (reg.Owner == PlayerNation || c.Annexed[nb]) && c.regionController(nb) == PlayerNation {
+				out = append(out, r)
+				break
+			}
+		}
+	}
+	return out
 }

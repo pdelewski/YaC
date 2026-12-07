@@ -66,6 +66,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		"/api/campaign/diplomacy/propose": h.diplomacyPropose,
 		"/api/campaign/diplomacy/cancel":  h.diplomacyCancel,
 		"/api/campaign/diplomacy/action":  h.diplomacyAction,
+		"/api/campaign/report":            h.report,
 		"/api/campaign/save":              h.save,
 		"/api/campaign/saves":             h.listSaves,
 		"/api/campaign/load":              h.load,
@@ -175,6 +176,7 @@ type Derived struct {
 	WarPower      float64                               `json:"war_power"`
 	Occupied      float64                               `json:"occupied"`
 	WorldWars     []AIWarView                           `json:"world_wars"`
+	Goals         []GoalStatus                          `json:"goals"`
 }
 
 // WillingnessView is an AI power's attitude to a treaty proposal.
@@ -239,6 +241,7 @@ func (h *Handler) view() *View {
 		WarPower:      c.warPower(),
 		Occupied:      c.occupiedShare(),
 		WorldWars:     c.WorldWars(),
+		Goals:         c.GoalStatuses(),
 	}
 	if c.Wars == nil {
 		c.Wars = []*War{}
@@ -556,6 +559,10 @@ func (h *Handler) warPeace(r *http.Request) (interface{}, error) {
 		return nil, err
 	}
 	return map[string]interface{}{"result": res, "state": h.view()}, nil
+}
+
+func (h *Handler) report(r *http.Request) (interface{}, error) {
+	return h.c.MakeReport(), nil
 }
 
 func (h *Handler) event(r *http.Request) (interface{}, error) {

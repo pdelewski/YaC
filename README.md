@@ -16,6 +16,39 @@ A web-based, single-player strategy game inspired by Civilization 1 (1991), buil
 - **AI Opponents**: Computer-controlled players with basic strategy
 - **Save/Load**: Save and load game progress
 
+## Campaign mode: Poland 1921
+
+A second, separate game mode at [http://localhost:8888/campaign/](http://localhost:8888/campaign/)
+(also linked from the start screen): a turn-based grand-strategy sim that
+starts in Poland in January 1921 and lasts as long as Poland survives. One
+turn is one month. It is built to test alternative strategies: a modern
+economy and science (up to a Polish atomic bomb), an alliance with France,
+with Germany against the USSR, with the USSR against Germany, or an
+Intermarium bloc.
+
+- **Economy**: production function, budget, inflation and money printing,
+  currency reform, credit rating, business cycle including the Depression.
+- **Agreements**: loans, trade treaties, concessions, arms deals and
+  licences, negotiated with counter-offers and conditions; default.
+- **World map**: the whole world on a 0.4°×0.25° grid with 1921 borders,
+  16 Polish voivodeships with census data and province investments.
+- **Science**: ~50 technologies from electrification to the Internet, gated
+  by world knowledge (no fission before December 1938).
+- **Politics**: parties, elections, coalitions with demands, regimes,
+  coups, minority loyalty, domestic policies.
+- **Diplomacy**: treaties, AI hostility versus deterrence, war preparations
+  and ultimatums, historical AI events conditional on Poland's choices.
+- **War**: fronts on the map, weekly combat rounds, postures, allies,
+  occupation, peace terms, capitulation; AI wars (the Second World War,
+  Barbarossa) and the post-war world to the 2020s.
+- **Goals, report and tutorial**: 13 scenario goals, a report comparing your
+  Poland with the historical one, and a first-time walkthrough.
+
+Design and status: [docs/POLAND_1921_PLAN.md](docs/POLAND_1921_PLAN.md).
+Tests: `go test ./internal/campaign`. The map is rebuilt with
+`scripts/fetch_mapdata.sh` and `go run ./cmd/mapbuild` from public-domain
+Natural Earth and NOAA ETOPO1 data.
+
 ## Tech Stack
 
 - **Backend**: Go with WebSocket for real-time updates
