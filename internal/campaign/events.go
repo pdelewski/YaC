@@ -40,6 +40,9 @@ type Event struct {
 	Cond    func(c *Campaign) bool
 	OnFire  func(c *Campaign) // applied when the event fires, before any choice
 	Choices []EventChoice
+	// Watch: from its date on, the condition is checked every month and the
+	// event fires the first time it holds (instead of only at its date).
+	Watch bool
 }
 
 // PendingEvent is an event waiting for the player's decision.
@@ -347,6 +350,172 @@ var events = []Event{
 			{Label: "Decline", Effect: "Germany −20",
 				apply: func(c *Campaign) { c.changeRelations("GER", -20, -10) }},
 		}},
+	{ID: "potsdam", Title: "The peace conference", Year: 1940, Month: 1, Watch: true,
+		Cond: func(c *Campaign) bool { return c.Flags[FlagGermanyDefeated] && c.Flags[FlagFoughtGermany] },
+		Text: "Germany is defeated. The victors redraw the map of Central Europe, and Poland, which fought from the first day, presents its claims.",
+		Choices: []EventChoice{
+			{Label: "Claim East Prussia, Danzig, Pomerania and Silesia", Effect: "Large gains; Germany −50; minorities to resettle",
+				apply: func(c *Campaign) {
+					c.annexByName("East Prussia", "Danzig", "Pomerania", "Silesia")
+					c.changeRelations("GER", -50, -40)
+					c.Player().Stability -= 3
+				}},
+			{Label: "Claim East Prussia and Danzig only", Effect: "Moderate gains; Germany −20",
+				apply: func(c *Campaign) {
+					c.annexByName("East Prussia", "Danzig")
+					c.changeRelations("GER", -20, -10)
+				}},
+		}},
+	{ID: "trinity", Title: "The atomic bomb", Year: 1945, Month: 7,
+		Text:    "In the New Mexico desert the United States detonates the first atomic bomb. The balance of power will never be the same.",
+		OnFire:  func(c *Campaign) { c.Flags[FlagUSBomb] = true },
+		Choices: infoOnly},
+	{ID: "united_nations", Title: "The United Nations", Year: 1945, Month: 10,
+		Text:    "Fifty nations found the United Nations to keep the peace that the League could not.",
+		OnFire:  func(c *Campaign) { c.Player().Stability += 2 },
+		Choices: infoOnly},
+	{ID: "iron_curtain", Title: "An iron curtain", Year: 1946, Month: 3,
+		Cond: func(c *Campaign) bool {
+			return c.controller("SOV") == "SOV" && !c.Flags[FlagSovietDefeated] && !c.allied(PlayerNation, "SOV")
+		},
+		Text: "'From Stettin in the Baltic to Trieste in the Adriatic, an iron curtain has descended across the Continent.' The wartime alliance is over; Moscow presses on its neighbours.",
+		OnFire: func(c *Campaign) {
+			c.Flags[FlagColdWar] = true
+			c.changeRelations("SOV", -20, -15)
+		},
+		Choices: infoOnly},
+	{ID: "marshall_plan", Title: "The Marshall Plan", Year: 1947, Month: 6,
+		Cond: func(c *Campaign) bool { return !c.allied(PlayerNation, "SOV") && c.Nations["USA"].Relations > -20 },
+		Text: "The United States offers grants to rebuild Europe — to every country that will open its books and its markets. Moscow forbids its clients to accept.",
+		Choices: []EventChoice{
+			{Label: "Accept American aid", Effect: "Treasury and capital grow; USA +15, Soviet Union −20",
+				apply: func(c *Campaign) {
+					p := c.Player()
+					p.Treasury += 0.04 * p.GDP
+					p.Capital += 0.06 * p.GDP
+					c.Flags[FlagMarshall] = true
+					c.changeRelations("USA", 15, 10)
+					c.changeRelations("SOV", -20, -10)
+				}},
+			{Label: "Refuse", Effect: "Soviet Union +10",
+				apply: func(c *Campaign) { c.changeRelations("SOV", 10, 5) }},
+		}},
+	{ID: "nato", Title: "The North Atlantic Treaty", Year: 1949, Month: 4,
+		Cond: func(c *Campaign) bool { return c.Flags[FlagColdWar] && !c.allied(PlayerNation, "SOV") },
+		Text: "The United States, Britain, France and their partners sign a mutual-defence treaty: an attack on one is an attack on all. Poland is invited.",
+		Choices: []EventChoice{
+			{Label: "Join NATO", Effect: "Alliances with the USA, Britain and France; Soviet Union −30",
+				apply: func(c *Campaign) {
+					for _, id := range []string{"USA", "GBR", "FRA"} {
+						if old := c.treaty(PlayerNation, id, TreatyAlliance); old != nil {
+							c.removeTreaty(old)
+						}
+						c.addTreaty(TreatyAlliance, PlayerNation, id, "North Atlantic Treaty", "")
+					}
+					c.Flags[FlagNATO] = true
+					c.changeRelations("SOV", -30, -20)
+				}},
+			{Label: "Stay neutral", Effect: "Soviet Union +10",
+				apply: func(c *Campaign) { c.changeRelations("SOV", 10, 5) }},
+		}},
+	{ID: "soviet_bomb", Title: "The Soviet bomb", Year: 1949, Month: 8,
+		Cond:    func(c *Campaign) bool { return c.controller("SOV") == "SOV" && !c.Flags[FlagSovietDefeated] },
+		Text:    "The Soviet Union tests its first atomic bomb, years earlier than the West expected.",
+		OnFire:  func(c *Campaign) { c.Flags[FlagSovietBomb] = true },
+		Choices: infoOnly},
+	{ID: "stalin_dies", Title: "Stalin is dead", Year: 1953, Month: 3,
+		Cond:    func(c *Campaign) bool { return c.controller("SOV") == "SOV" && !c.Flags[FlagSovietDefeated] },
+		Text:    "The dictator dies. His successors speak of 'peaceful coexistence'.",
+		OnFire:  func(c *Campaign) { c.changeRelations("SOV", 10, 10) },
+		Choices: infoOnly},
+	{ID: "common_market", Title: "The Common Market", Year: 1957, Month: 3,
+		Cond: func(c *Campaign) bool {
+			return !c.allied(PlayerNation, "SOV") && c.Politics.Regime != RegimeDictatorship
+		},
+		Text: "France, Italy, Germany and the Benelux sign the Treaty of Rome. Poland may apply to join the common market.",
+		Choices: []EventChoice{
+			{Label: "Join the European Community", Effect: "Trade +6%; France, Italy, Germany +10; Soviet Union −10",
+				apply: func(c *Campaign) {
+					c.Flags[FlagEEC] = true
+					for _, id := range []string{"FRA", "ITA", "GER"} {
+						c.changeRelations(id, 10, 5)
+					}
+					c.changeRelations("SOV", -10, -5)
+				}},
+			{Label: "Stay out", Effect: "Nothing changes"},
+		}},
+	{ID: "sputnik", Title: "Sputnik", Year: 1957, Month: 10,
+		Text:    "An artificial moon circles the Earth, beeping. The space age has begun.",
+		Choices: infoOnly},
+	{ID: "year_of_africa", Title: "The Year of Africa", Year: 1960, Month: 1,
+		Text: "Seventeen African states win independence. The colonial empires are ending.",
+		OnFire: func(c *Campaign) {
+			c.Nations["GBR"].BaseGDP *= 0.97
+			c.Nations["FRA"].BaseGDP *= 0.97
+		},
+		Choices: infoOnly},
+	{ID: "cuban_crisis", Title: "Thirteen days", Year: 1962, Month: 10,
+		Cond:    func(c *Campaign) bool { return c.Flags[FlagColdWar] && c.Flags[FlagSovietBomb] },
+		Text:    "Soviet missiles in Cuba bring the world to the edge of nuclear war. Then Moscow backs down.",
+		OnFire:  func(c *Campaign) { c.Player().Stability -= 2 },
+		Choices: infoOnly},
+	{ID: "oil_crisis", Title: "The oil shock", Year: 1973, Month: 10,
+		Text:    "Arab producers cut oil exports. Prices quadruple; the post-war boom is over.",
+		Choices: infoOnly},
+	{ID: "strikes_1980", Title: "Strikes on the coast", Year: 1980, Month: 8,
+		Cond: func(c *Campaign) bool {
+			return c.Politics.Regime == RegimeDictatorship || c.allied(PlayerNation, "SOV")
+		},
+		Text: "Shipyard workers in Gdańsk strike and demand free trade unions. Millions join them.",
+		Choices: []EventChoice{
+			{Label: "Negotiate and legalise the union", Effect: "Stability +5, legitimacy +15, Soviet Union −15",
+				apply: func(c *Campaign) {
+					c.Player().Stability += 5
+					c.Politics.Legitimacy += 15
+					c.changeRelations("SOV", -15, -10)
+				}},
+			{Label: "Martial law", Effect: "Stability −8, legitimacy −20, USA −15",
+				apply: func(c *Campaign) {
+					c.Player().Stability -= 8
+					c.Politics.Legitimacy -= 20
+					c.changeRelations("USA", -15, -10)
+				}},
+		}},
+	{ID: "soviet_collapse", Title: "The Soviet Union collapses", Year: 1989, Month: 11,
+		Cond: func(c *Campaign) bool { return c.controller("SOV") == "SOV" && !c.Flags[FlagSovietDefeated] },
+		Text: "The Berlin Wall falls; within two years the Soviet Union itself breaks apart. Its army withdraws, its economy is in free fall.",
+		OnFire: func(c *Campaign) {
+			c.Flags[FlagSovietCollapse] = true
+			s := c.Nations["SOV"]
+			s.BaseGDP *= 0.75
+			s.MilitaryStock *= 0.5
+			c.RelationsReset("SOV", 0)
+			c.Tension["SOV"] = 0
+			if t := c.treaty(PlayerNation, "SOV", TreatyAlliance); t != nil {
+				c.removeTreaty(t)
+			}
+			for i, r := range c.Regions {
+				if c.RegionControl[i] == "SOV" && r.Owner == "GER" {
+					delete(c.RegionControl, i) // German reunification
+				}
+			}
+		},
+		Choices: infoOnly},
+	{ID: "european_union", Title: "Enlargement of the European Union", Year: 2004, Month: 5,
+		Cond: func(c *Campaign) bool { return !c.Flags[FlagEEC] && c.Politics.Regime == RegimeDemocracy },
+		Text: "The European Union opens its doors to Central Europe.",
+		Choices: []EventChoice{
+			{Label: "Join the European Union", Effect: "Trade +6%, structural funds",
+				apply: func(c *Campaign) {
+					c.Flags[FlagEEC] = true
+					c.Player().Capital += 0.05 * c.Player().GDP
+				}},
+			{Label: "Stay out", Effect: "Nothing changes"},
+		}},
+	{ID: "pandemic", Title: "Pandemic", Year: 2020, Month: 3,
+		Text:    "A new coronavirus spreads around the world. Borders close and economies stall.",
+		OnFire:  func(c *Campaign) { c.Player().Stability -= 3 },
+		Choices: infoOnly},
 	{ID: "fission", Title: "Fission!", Year: 1938, Month: 12,
 		Text:    "In Berlin, Hahn and Strassmann split the uranium nucleus. Physicists everywhere understand what it could mean.",
 		Choices: infoOnly},
@@ -379,10 +548,13 @@ func (c *Campaign) checkEvents() {
 		if c.FiredEvents[ev.ID] || c.Date.Before(ev.Year, ev.Month) {
 			continue
 		}
-		c.FiredEvents[ev.ID] = true
 		if ev.Cond != nil && !ev.Cond(c) {
+			if !ev.Watch {
+				c.FiredEvents[ev.ID] = true
+			}
 			continue
 		}
+		c.FiredEvents[ev.ID] = true
 		if ev.OnFire != nil {
 			ev.OnFire(c)
 		}

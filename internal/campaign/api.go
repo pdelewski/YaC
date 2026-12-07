@@ -174,6 +174,7 @@ type Derived struct {
 	Postures      map[string]string                     `json:"postures"`
 	WarPower      float64                               `json:"war_power"`
 	Occupied      float64                               `json:"occupied"`
+	WorldWars     []AIWarView                           `json:"world_wars"`
 }
 
 // WillingnessView is an AI power's attitude to a treaty proposal.
@@ -237,6 +238,7 @@ func (h *Handler) view() *View {
 		Postures:      Postures,
 		WarPower:      c.warPower(),
 		Occupied:      c.occupiedShare(),
+		WorldWars:     c.WorldWars(),
 	}
 	if c.Wars == nil {
 		c.Wars = []*War{}

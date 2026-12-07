@@ -45,9 +45,9 @@ type War struct {
 	EnemyFront float64 `json:"enemy_front"`
 	Report     string  `json:"report"`
 	// Regions that changed hands this month.
-	MonthLost    []string `json:"month_lost"`
-	MonthTaken   []string `json:"month_taken"`
-	MonthFreed   []string `json:"month_freed"`
+	MonthLost  []string `json:"month_lost"`
+	MonthTaken []string `json:"month_taken"`
+	MonthFreed []string `json:"month_freed"`
 }
 
 // warPower is the army in the field once reservists are mobilised.
@@ -225,7 +225,7 @@ func (c *Campaign) enemyCommitment(w *War) float64 {
 		if an == nil || powerProfiles[a].Neighbour && a != "GER" && a != "SOV" {
 			continue // small neighbours fight on the Polish front
 		}
-		other += powerProfiles[a].Reliability * math.Min(1.5, an.MilitaryStock/math.Max(e.MilitaryStock, 1))
+		other += c.reliability(a) * math.Min(1.5, an.MilitaryStock/math.Max(e.MilitaryStock, 1))
 	}
 	return clamp(0.9-0.8*other, 0.35, 0.9)
 }
@@ -236,7 +236,7 @@ func (c *Campaign) alliedFrontSupport(w *War) float64 {
 	for _, a := range w.Allies {
 		prof := powerProfiles[a]
 		if prof.Neighbour {
-			s += c.Nations[a].MilitaryStock * prof.Reliability * 0.4
+			s += c.Nations[a].MilitaryStock * c.reliability(a) * 0.4
 		}
 	}
 	return s
@@ -305,7 +305,7 @@ func (c *Campaign) startWar(id string, aggressor bool) *War {
 		if aggressor && t.Type == TreatyGuarantee {
 			continue // a guarantee does not cover a war Poland started
 		}
-		chance := 0.5 + 0.5*powerProfiles[ally].Reliability + c.Nations[ally].Relations/200
+		chance := 0.5 + 0.5*c.reliability(ally) + c.Nations[ally].Relations/200
 		if rng.Float64() < chance {
 			w.Allies = append(w.Allies, ally)
 			c.logf("war", "%s declares war on %s.", c.Nations[ally].Name, e.Name)
@@ -501,7 +501,7 @@ func (c *Campaign) combatWeek(w *War, power, r1, r2 float64) {
 	// Allies fighting on their own fronts bleed the enemy too.
 	for _, a := range w.Allies {
 		if !powerProfiles[a].Neighbour || a == "GER" || a == "SOV" {
-			enemyLoss += c.Nations[a].MilitaryStock * powerProfiles[a].Reliability * 0.004 * noise2
+			enemyLoss += c.Nations[a].MilitaryStock * c.reliability(a) * 0.004 * noise2
 		}
 	}
 	if power > 0 {
@@ -566,7 +566,7 @@ func (c *Campaign) combatWeek(w *War, power, r1, r2 float64) {
 	if !c.hasPendingPeace(w.Enemy) {
 		held := 0.0
 		for r, o := range c.RegionControl {
-			if o == PlayerNation && c.Regions[r].Owner == w.Enemy {
+			if o == PlayerNation && c.Regions[r].Owner == w.Enemy && !c.Annexed[r] {
 				held += c.Regions[r].Value
 			}
 		}
@@ -688,6 +688,9 @@ func (c *Campaign) warScore(w *War) float64 {
 	s := 0.0
 	for r, o := range c.RegionControl {
 		reg := c.Regions[r]
+		if c.Annexed[r] {
+			continue
+		}
 		if o == PlayerNation && reg.Owner == w.Enemy {
 			s += 100 * reg.Value
 		}
@@ -732,6 +735,9 @@ func (c *Campaign) makePeace(w *War, terms string) {
 	gained, ceded := []string{}, []string{}
 	for r, o := range c.RegionControl {
 		reg := c.Regions[r]
+		if c.Annexed[r] {
+			continue // settled by an earlier treaty
+		}
 		switch {
 		case o == w.Enemy && reg.Owner == PlayerNation:
 			if terms == "uti_possidetis" {
@@ -780,6 +786,7 @@ func (c *Campaign) removeWar(w *War) {
 // cedeProvince permanently hands a Polish province to another nation.
 func (c *Campaign) cedeProvince(r int, to string) {
 	c.RegionControl[r] = to
+	c.markAnnexed(r)
 	p := c.Province(r)
 	if p == nil {
 		return
@@ -796,11 +803,15 @@ func (c *Campaign) annexRegion(r int) {
 	reg := c.Regions[r]
 	e := c.Nations[reg.Owner]
 	c.RegionControl[r] = PlayerNation
+	if c.Annexed[r] {
+		return
+	}
+	c.markAnnexed(r)
 	if e == nil {
 		return
 	}
 	pl := c.Player()
-	pop := e.Population * reg.Value
+	pop := e.Population * reg.Value * 0.6 // many flee or are expelled
 	pl.Population += pop
 	pl.Capital += e.GDP * reg.Value * 1.5
 	e.Population -= pop
@@ -930,4 +941,11 @@ func (c *Campaign) Fronts() []FrontView {
 		out = append(out, f)
 	}
 	return out
+}
+
+func (c *Campaign) markAnnexed(r int) {
+	if c.Annexed == nil {
+		c.Annexed = map[int]bool{}
+	}
+	c.Annexed[r] = true
 }

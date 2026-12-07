@@ -230,7 +230,7 @@ docs/POLAND_1921_PLAN.md     this document
 | **4. Internal politics** ✅ implemented | Parties, government, elections, coups, minorities, regional loyalty, policies | Domestic choices with real trade-offs |
 | **5. Diplomacy & AI powers** ✅ implemented | Alliances, pacts, AI nation goals & reactions for every major power, alternative alignments, extended events | Branching history: France / Germany / USSR / Intermarium paths |
 | **6. War** ✅ implemented | Divisions on the map, fronts, supply, air, weekly war turns, occupation, peace deals | The 1939 test (or a different war) |
-| **7. Beyond 1939** | Open-ended timeline: post-war order, Cold War-era technologies (jets, missiles, nuclear power), decolonisation events | Play as long as Poland survives |
+| **7. Beyond 1939** ✅ implemented | Open-ended timeline: post-war order, Cold War-era technologies (jets, missiles, nuclear power), decolonisation events | Play as long as Poland survives |
 | **8. Polish & balance** | Tuning vs. historical data, tutorial, end-game report, scenario goals | Release |
 
 ## 6. Phase 1 — detailed tasks
@@ -353,3 +353,26 @@ in phase 8.
 - Calibration: a passive Poland that refuses Germany's demands is attacked
   in September 1939, the Red Army follows in week two, Poland falls within
   about a month; the German-alliance path takes Soviet land.
+
+### Phase 7 — beyond 1939
+- `world.go`: wars between AI powers (side strengths, monthly progress,
+  attrition, occupation of the losers; remote powers make peace instead).
+  They start from Poland's war (great-power allies fight the enemy), from
+  Germany turning west in 1940 and Barbarossa in 1941 (through, with or
+  against Poland depending on its alignment), and the US entry in December
+  1941. A defeated Germany is split into zones, its conquests are freed and
+  Poland's war with it ends; a defeated USSR loses its western borderlands.
+- Era-dependent AI behaviour: war economies, post-war demobilisation,
+  the golden age, Soviet stagnation and collapse; alliance reliability rises
+  after 1945 (USA 0.7); nuclear powers (USA 1945, USSR 1949) shift
+  deterrence; an American alliance gives a nuclear umbrella.
+- 17 post-war events (watch events fire whenever their condition first
+  holds): the peace conference (Poland's western lands), the bomb, the UN,
+  the iron curtain, the Marshall Plan, NATO, the Soviet bomb, Stalin's death,
+  the Common Market, Sputnik, decolonisation, Cuba, the oil shock, the 1980
+  strikes, the Soviet collapse, EU enlargement, the pandemic.
+- 18 new technologies to the Internet (computers, transistors, missiles,
+  thermonuclear weapons, nuclear power, automation …) and four new unit
+  types; the world business cycle runs to the 2020s; the demographic
+  transition slows population growth.
+- The game has no end date: it lasts as long as Poland survives.

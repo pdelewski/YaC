@@ -162,21 +162,45 @@ func (c *Campaign) Deterrence(id string) float64 {
 		weight := 0.0
 		switch {
 		case t.Type == TreatyAlliance:
-			weight = powerProfiles[ally].Reliability
+			weight = c.reliability(ally)
 		case t.Type == TreatyGuarantee && t.B == PlayerNation:
-			weight = powerProfiles[ally].Reliability * 0.6
+			weight = c.reliability(ally) * 0.6
 		}
 		d += c.Nations[ally].MilitaryStock * weight
 	}
 	if c.Tech.Researched["nuclear_weapon"] {
-		d *= 5 // nobody invades a nuclear power lightly
+		if c.nuclearPower(id) {
+			d *= 2 // mutual deterrence
+		} else {
+			d *= 5 // nobody invades a nuclear power lightly
+		}
+	} else {
+		// A nuclear ally's umbrella.
+		for _, t := range c.Treaties {
+			if t.Has(PlayerNation) && t.Other(PlayerNation) == "USA" && c.Flags[FlagUSBomb] &&
+				(t.Type == TreatyAlliance || t.Type == TreatyGuarantee) {
+				d *= 1.8
+				break
+			}
+		}
 	}
 	return d
+}
+
+// nuclearPower reports whether an AI nation has the bomb.
+func (c *Campaign) nuclearPower(id string) bool {
+	return id == "USA" && c.Flags[FlagUSBomb] || id == "SOV" && c.Flags[FlagSovietBomb] && !c.Flags[FlagSovietDefeated]
 }
 
 // attackForce is the strength id can bring against Poland, with partners.
 func (c *Campaign) attackForce(id string) float64 {
 	f := c.Nations[id].MilitaryStock
+	if c.aiAtWar(id) && !c.AtWar(id) {
+		f *= 0.3 // busy elsewhere
+	}
+	if c.nuclearPower(id) && !c.Tech.Researched["nuclear_weapon"] {
+		f *= 1.3 // nuclear blackmail
+	}
 	if c.Flags[FlagPartitionPact] && (id == "GER" || id == "SOV") {
 		other := map[string]string{"GER": "SOV", "SOV": "GER"}[id]
 		f += c.Nations[other].MilitaryStock * 0.5

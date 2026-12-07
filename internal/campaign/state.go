@@ -98,10 +98,13 @@ type Campaign struct {
 	Politics Politics `json:"politics"`
 
 	Regions        []RegionInfo   `json:"regions,omitempty"`
-	RegionControl  map[int]string `json:"region_control"` // regions held by someone other than their 1921 owner
+	RegionControl  map[int]string `json:"region_control"`    // regions held by someone other than their 1921 owner
+	Annexed        map[int]bool   `json:"annexed,omitempty"` // changes of sovereignty settled by treaty
 	Wars           []*War         `json:"wars"`
 	GameOver       bool           `json:"game_over"`
 	GameOverReason string         `json:"game_over_reason,omitempty"`
+
+	AIWars []*AIWar `json:"ai_wars"`
 
 	Treaties []*Treaty          `json:"treaties"`
 	Control  map[string]string  `json:"control"` // annexed nation -> controller
@@ -165,6 +168,7 @@ func (c *Campaign) EndTurn() error {
 	c.politicsTick()  // parties, loyalty, coalition, elections, coups
 	c.aiNationsTick() // other economies, relations drift, AI offers
 	c.diplomacyTick() // AI war preparations
+	c.worldTick()     // wars between AI powers, the post-war order
 	c.checkUltimatums()
 	c.researchTick()
 

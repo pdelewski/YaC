@@ -37,6 +37,12 @@ func (c *Campaign) tradeFactor() float64 {
 	if c.Flags[FlagGdynia] {
 		f += 0.02
 	}
+	if c.Flags[FlagEEC] {
+		f += 0.06 // common market
+	}
+	if len(c.AIWars) > 0 && len(c.Wars) == 0 {
+		f -= 0.03 // world war disrupts neutral trade
+	}
 	return f
 }
 
@@ -159,6 +165,7 @@ func (c *Campaign) economyTick() {
 
 	n.Integration = math.Min(1, n.Integration+0.004*(s.Administration/0.3)*(1+mods.Integration))
 	n.Utilization += (1 - n.Utilization) * 0.03 / (1 + n.Inflation)
+	n.PopGrowth = popGrowthFor(c.Date, n.PopGrowth)
 	n.Population *= 1 + n.PopGrowth/12
 
 	// --- Military ---------------------------------------------------------
@@ -305,11 +312,11 @@ func (c *Campaign) aiNationsTick() {
 			continue
 		}
 		prev := n.GDP
-		n.BaseGDP *= 1 + (n.BaseGrowth+aiGrowthBonus(id, c.Date))/12
+		n.BaseGDP *= 1 + (n.BaseGrowth+c.aiGrowth(id))/12
 		n.GDP = n.BaseGDP * (1 + (cycle-1)*n.CycleSens)
 		n.GDPGrowth = (n.GDP/prev - 1) * 12
 		n.Population *= 1 + n.PopGrowth/12
-		n.MilitaryStock += n.GDP/12*aiMilitaryShare(id, c.Date) - n.MilitaryStock*milDepreciation
+		n.MilitaryStock += n.GDP/12*c.aiMilitaryShareNow(id) - n.MilitaryStock*milDepreciation
 		n.Relations += (n.RelationsBase - n.Relations) * 0.02
 		n.Relations = clamp(n.Relations, -100, 100)
 	}
@@ -324,4 +331,20 @@ func (c *Campaign) changeRelations(id string, delta float64, permanent float64) 
 	}
 	n.Relations = clamp(n.Relations+delta, -100, 100)
 	n.RelationsBase = clamp(n.RelationsBase+permanent, -100, 100)
+}
+
+// popGrowthFor follows the demographic transition after 1945.
+func popGrowthFor(d Date, current float64) float64 {
+	switch {
+	case d.Year < 1946:
+		return current
+	case d.Year < 1960:
+		return 0.012
+	case d.Year < 1980:
+		return 0.009
+	case d.Year < 2000:
+		return 0.003
+	default:
+		return -0.001
+	}
 }

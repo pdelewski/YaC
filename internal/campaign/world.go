@@ -1,0 +1,507 @@
+package campaign
+
+import (
+	"fmt"
+	"math"
+	"strings"
+)
+
+// Flags for the world after 1939.
+const (
+	FlagGermanyDefeated = "germany_defeated"
+	FlagSovietDefeated  = "soviet_union_defeated"
+	FlagFoughtGermany   = "fought_germany"
+	FlagUSBomb          = "us_bomb"
+	FlagSovietBomb      = "soviet_bomb"
+	FlagNATO            = "nato_member"
+	FlagMarshall        = "marshall_plan"
+	FlagEEC             = "european_community"
+	FlagColdWar         = "cold_war"
+	FlagSovietCollapse  = "soviet_collapse"
+)
+
+// AIWar is a war between AI powers (Poland may fight the same enemy in its own War).
+type AIWar struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	SideA    []string `json:"side_a"` // aggressor side, leader first
+	SideB    []string `json:"side_b"`
+	Start    string   `json:"start"`
+	Months   int      `json:"months"`
+	Progress float64  `json:"progress"` // +100: side A wins, −100: side B wins
+}
+
+// remote powers cannot be occupied by a land campaign in this model.
+var remote = map[string]bool{"GBR": true, "USA": true, "SWE": false}
+
+// reliability is how much an alliance with id is worth in practice, by era.
+func (c *Campaign) reliability(id string) float64 {
+	r := powerProfiles[id].Reliability
+	if !c.Date.Before(1945, 6) {
+		switch id {
+		case "USA":
+			r = 0.7 // the post-war superpower keeps its commitments
+		case "GBR":
+			r = 0.4
+		case "FRA":
+			r = 0.4
+		}
+	}
+	return r
+}
+
+// aiAtWar reports whether an AI nation is fighting anywhere.
+func (c *Campaign) aiAtWar(id string) bool {
+	if c.AtWar(id) {
+		return true
+	}
+	for _, w := range c.AIWars {
+		if contains(w.SideA, id) || contains(w.SideB, id) {
+			return true
+		}
+	}
+	for _, w := range c.Wars {
+		if contains(w.Allies, id) {
+			return true
+		}
+	}
+	return false
+}
+
+// aiMilitaryShareNow adjusts the historical baseline for wars and the post-war order.
+func (c *Campaign) aiMilitaryShareNow(id string) float64 {
+	if c.controller(id) != id {
+		return 0
+	}
+	if c.aiAtWar(id) {
+		switch id {
+		case "GER", "SOV":
+			return 0.35
+		case "USA", "GBR", "FRA", "ITA", "CZE", "ROU", "HUN":
+			return 0.25
+		}
+		return 0.12
+	}
+	y := c.Date.Year
+	if y >= 1946 {
+		switch {
+		case id == "GER" && c.Flags[FlagGermanyDefeated]:
+			return 0.012
+		case id == "SOV" && c.Flags[FlagSovietCollapse]:
+			return 0.03
+		case id == "SOV":
+			return 0.12
+		case id == "USA" && c.Flags[FlagColdWar]:
+			return 0.07
+		case id == "USA":
+			return 0.04
+		case id == "GBR" || id == "FRA":
+			return 0.045
+		}
+		return 0.025
+	}
+	return aiMilitaryShare(id, c.Date)
+}
+
+// aiGrowth adds historical spurts, war damage and the post-war boom.
+func (c *Campaign) aiGrowth(id string) float64 {
+	if c.controller(id) != id {
+		return -0.03
+	}
+	g := aiGrowthBonus(id, c.Date)
+	if c.aiAtWar(id) && id != "USA" {
+		g -= 0.04
+	}
+	y := c.Date.Year
+	switch {
+	case y >= 1947 && y < 1974:
+		g += 0.02 // reconstruction and the golden age
+		if id == "SOV" {
+			g -= 0.01
+		}
+	case y >= 1974 && y < 1990 && id == "SOV":
+		g -= 0.025 // stagnation
+	case y >= 1990 && y < 1999 && id == "SOV" && c.Flags[FlagSovietCollapse]:
+		g -= 0.05
+	}
+	if y >= 1980 && id != "SOV" {
+		g -= 0.008 // maturing economies
+	}
+	return g
+}
+
+func (c *Campaign) aiWarBetween(a, b string) *AIWar {
+	for _, w := range c.AIWars {
+		if contains(w.SideA, a) && contains(w.SideB, b) || contains(w.SideA, b) && contains(w.SideB, a) {
+			return w
+		}
+	}
+	return nil
+}
+
+// startAIWar opens a war between AI powers (or joins an existing one).
+func (c *Campaign) startAIWar(name string, a, b []string) *AIWar {
+	for _, x := range a {
+		for _, y := range b {
+			if w := c.aiWarBetween(x, y); w != nil {
+				return w
+			}
+		}
+	}
+	w := &AIWar{ID: c.newID("aw"), Name: name, SideA: a, SideB: b, Start: c.Date.String()}
+	c.AIWars = append(c.AIWars, w)
+	names := func(ids []string) string {
+		var out []string
+		for _, id := range ids {
+			out = append(out, c.Nations[id].Name)
+		}
+		return strings.Join(out, ", ")
+	}
+	c.logf("world", "%s: %s against %s.", name, names(a), names(b))
+	return w
+}
+
+// joinAIWar adds a nation to a side.
+func (c *Campaign) joinAIWar(w *AIWar, id string, sideA bool) {
+	if contains(w.SideA, id) || contains(w.SideB, id) || c.controller(id) != id {
+		return
+	}
+	if sideA {
+		w.SideA = append(w.SideA, id)
+	} else {
+		w.SideB = append(w.SideB, id)
+	}
+	c.logf("world", "%s enters the %s.", c.Nations[id].Name, w.Name)
+}
+
+// sideStrength sums the forces a side can use in this war.
+func (c *Campaign) sideStrength(side []string) float64 {
+	s := 0.0
+	for _, id := range side {
+		n := c.Nations[id]
+		if n == nil || c.controller(id) != id {
+			continue
+		}
+		f := n.MilitaryStock
+		if w := c.war(id); w != nil {
+			f *= 1 - c.enemyCommitment(w) // the rest is fighting Poland
+		}
+		switch id {
+		case "USA":
+			f *= 0.6 // across an ocean
+		case "GBR":
+			f *= 0.7
+		}
+		s += f
+	}
+	return s
+}
+
+// worldTick runs AI wars and the scripted-but-conditional world after 1939.
+func (c *Campaign) worldTick() {
+	c.triggerAIWars()
+	rng := c.rng()
+	for _, w := range append([]*AIWar(nil), c.AIWars...) {
+		w.Months++
+		a, b := c.sideStrength(w.SideA), c.sideStrength(w.SideB)
+		if a <= 0 || b <= 0 {
+			c.endAIWar(w, a > b)
+			continue
+		}
+		ratio := a / b
+		w.Progress += clamp(9*(ratio-1), -12, 12) + (rng.Float64()-0.5)*4
+		// Attrition, spread over members by size.
+		c.attrition(w.SideA, b*0.02, a)
+		c.attrition(w.SideB, a*0.02, b)
+		if w.Progress >= 100 || w.Progress <= -100 {
+			c.endAIWar(w, w.Progress > 0)
+		}
+	}
+}
+
+func (c *Campaign) attrition(side []string, loss, total float64) {
+	for _, id := range side {
+		n := c.Nations[id]
+		if n == nil || total <= 0 || c.controller(id) != id {
+			continue
+		}
+		n.MilitaryStock = math.Max(0, n.MilitaryStock-loss*n.MilitaryStock/total)
+	}
+}
+
+// endAIWar: the losers are occupied, unless they are out of reach.
+func (c *Campaign) endAIWar(w *AIWar, aWins bool) {
+	winners, losers := w.SideA, w.SideB
+	if !aWins {
+		winners, losers = w.SideB, w.SideA
+	}
+	leader := winners[0]
+	var fallen, peace []string
+	stillFighting := false
+	for _, id := range losers {
+		if c.controller(id) != id {
+			continue
+		}
+		if remote[id] {
+			peace = append(peace, c.Nations[id].Name)
+			continue
+		}
+		fallen = append(fallen, c.Nations[id].Name)
+		c.occupy(id, winners)
+	}
+	_ = stillFighting
+	c.removeAIWar(w)
+	msg := fmt.Sprintf("The %s ends: %s prevails", w.Name, c.Nations[leader].Name)
+	if len(fallen) > 0 {
+		msg += "; " + strings.Join(fallen, ", ") + " defeated and occupied"
+	}
+	if len(peace) > 0 {
+		msg += "; " + strings.Join(peace, ", ") + " make peace"
+	}
+	c.logf("world", "%s.", msg)
+	// The defeated drop out of their other wars too.
+	for _, id := range losers {
+		if c.controller(id) == id && !(id == "GER" && c.Flags[FlagGermanyDefeated]) && !(id == "SOV" && c.Flags[FlagSovietDefeated]) {
+			continue
+		}
+		for _, o := range append([]*AIWar(nil), c.AIWars...) {
+			o.SideA = without(o.SideA, id)
+			o.SideB = without(o.SideB, id)
+			if len(o.SideA) == 0 || len(o.SideB) == 0 {
+				c.removeAIWar(o)
+				c.logf("world", "The %s is over.", o.Name)
+			}
+		}
+	}
+	// Poland's own war with a defeated power ends with it.
+	for _, id := range losers {
+		if pw := c.war(id); pw != nil && (c.controller(id) != id || id == "GER" && c.Flags[FlagGermanyDefeated] || id == "SOV" && c.Flags[FlagSovietDefeated]) {
+			c.makePeace(pw, "annex")
+		}
+	}
+	// A defeated aggressor gives back what it occupied.
+	for victim, by := range c.Control {
+		if contains(losers, by) {
+			delete(c.Control, victim)
+			c.logf("world", "%s is liberated.", nationLabel(c, victim))
+		}
+	}
+}
+
+// occupy hands a defeated nation to the winners. Germany and the USSR are
+// split between the victors; smaller states go to the leader.
+func (c *Campaign) occupy(id string, winners []string) {
+	n := c.Nations[id]
+	for _, t := range append([]*Treaty(nil), c.Treaties...) {
+		if t.Has(id) {
+			c.removeTreaty(t)
+		}
+	}
+	if id == "GER" {
+		c.Flags[FlagGermanyDefeated] = true
+		c.Flags[FlagNazi] = false
+		n.MilitaryStock *= 0.05
+		n.BaseGDP *= 0.6
+		c.Tension["GER"] = 0
+		c.RelationsReset("GER", 0)
+		// Eastern Germany to the Soviet zone if the USSR won with the others.
+		east := contains(winners, "SOV")
+		for i, r := range c.Regions {
+			if r.Owner != "GER" || c.RegionControl[i] != "" {
+				continue
+			}
+			if east && r.X > 0 && r.X > c.berlinX()+0.5 {
+				c.RegionControl[i] = "SOV"
+			}
+		}
+		if !contains(winners, "SOV") && contains(winners, PlayerNation) {
+			c.Control["GER"] = winners[0]
+		}
+		return
+	}
+	if id == "SOV" {
+		c.Flags[FlagSovietDefeated] = true
+		n.MilitaryStock *= 0.2
+		n.BaseGDP *= 0.7
+		c.Tension["SOV"] = 0
+		// The victors take the western borderlands; Russia survives east of them.
+		for i, r := range c.Regions {
+			if r.Owner == "SOV" && c.RegionControl[i] == "" && (r.Name == "Minsk" || r.Name == "Kiev" || r.Name == "Odessa" || r.Name == "Smolensk") {
+				c.RegionControl[i] = winners[0]
+			}
+		}
+		return
+	}
+	c.Control[id] = winners[0]
+	n.MilitaryStock = 0
+}
+
+func (c *Campaign) berlinX() float64 {
+	for _, r := range c.Regions {
+		if r.Name == "Brandenburg & Berlin" {
+			return r.X
+		}
+	}
+	return 0
+}
+
+// RelationsReset sets current and baseline relations.
+func (c *Campaign) RelationsReset(id string, v float64) {
+	if n := c.Nations[id]; n != nil {
+		n.Relations, n.RelationsBase = v, v
+	}
+}
+
+// triggerAIWars starts the great wars when their conditions are met.
+func (c *Campaign) triggerAIWars() {
+	ger := c.controller("GER") == "GER" && c.Flags[FlagNazi]
+	// Poland's great-power allies are at war with its enemy.
+	for _, w := range c.Wars {
+		var greats []string
+		for _, a := range w.Allies {
+			if powerProfiles[a].Great && !powerProfiles[a].Neighbour {
+				greats = append(greats, a)
+			}
+		}
+		if len(greats) > 0 && c.aiWarBetween(w.Enemy, greats[0]) == nil {
+			side := []string{w.Enemy}
+			if w.Enemy == "GER" && c.allied("GER", "ITA") {
+				side = append(side, "ITA")
+			}
+			c.startAIWar("Second World War", side, greats)
+			if w.Enemy == "GER" {
+				c.Flags[FlagFoughtGermany] = true
+			}
+		}
+	}
+	// Germany turns west once its eastern flank is quiet.
+	if ger && !c.Date.Before(1940, 5) && c.aiWarBetween("GER", "FRA") == nil && !c.AtWar("GER") && c.controller("FRA") == "FRA" {
+		side := []string{"GER"}
+		if c.allied("GER", "ITA") {
+			side = append(side, "ITA")
+		}
+		c.startAIWar("Second World War", side, []string{"FRA", "GBR"})
+	}
+	// Barbarossa.
+	if ger && !c.Date.Before(1941, 6) && c.aiWarBetween("GER", "SOV") == nil && c.controller("SOV") == "SOV" {
+		west := c.aiWarBetween("GER", "FRA")
+		if west == nil || west.Progress > 50 || c.controller("FRA") != "FRA" {
+			c.barbarossa()
+		}
+	}
+	// The United States enters the war.
+	if !c.Date.Before(1941, 12) && c.Flags[FlagNazi] {
+		for _, w := range c.AIWars {
+			if contains(w.SideA, "GER") && !contains(w.SideB, "USA") && (contains(w.SideB, "GBR") || contains(w.SideB, "SOV")) {
+				c.joinAIWar(w, "USA", false)
+				if contains(w.SideB, "SOV") && !contains(w.SideB, "GBR") {
+					c.joinAIWar(w, "GBR", false)
+				}
+			}
+		}
+		if pw := c.war("GER"); pw != nil && !contains(pw.Allies, "USA") {
+			pw.Allies = append(pw.Allies, "USA")
+		}
+	}
+}
+
+// barbarossa: Germany attacks the Soviet Union, through or with Poland.
+func (c *Campaign) barbarossa() {
+	switch {
+	case c.allied(PlayerNation, "GER"):
+		w := c.startAIWar("German-Soviet War", []string{"GER"}, []string{"SOV"})
+		if !c.AtWar("SOV") {
+			c.logf("war", "Germany invades the Soviet Union; as its ally Poland is at war too.")
+			c.startWar("SOV", true).Allies = []string{"GER"}
+		}
+		_ = w
+	case c.AtWar("GER"):
+		// Already at war with Poland: the Soviet front opens later in the war.
+		if !c.AtWar("SOV") {
+			w := c.startAIWar("German-Soviet War", []string{"GER"}, []string{"SOV"})
+			_ = w
+		}
+	default:
+		// Poland stands in the way.
+		if c.allied(PlayerNation, "SOV") || c.Hostility("GER") > 30 {
+			c.Tension["GER"] = 100
+			c.logf("warning", "Germany masses its armies on the Polish border: the road to Moscow runs through Warsaw.")
+			return
+		}
+		c.startAIWar("German-Soviet War", []string{"GER"}, []string{"SOV"})
+		c.changeRelations("SOV", -10, -5)
+		c.logf("world", "German armies cross Polish territory towards the Soviet border under a transit agreement.")
+	}
+	if pw := c.war("SOV"); pw != nil && !contains(pw.Allies, "GER") && c.allied(PlayerNation, "GER") {
+		pw.Allies = append(pw.Allies, "GER")
+	}
+}
+
+// AIWarView for the UI.
+type AIWarView struct {
+	*AIWar
+	StrengthA float64 `json:"strength_a"`
+	StrengthB float64 `json:"strength_b"`
+}
+
+// WorldWars summarises AI wars.
+func (c *Campaign) WorldWars() []AIWarView {
+	out := []AIWarView{}
+	for _, w := range c.AIWars {
+		out = append(out, AIWarView{w, c.sideStrength(w.SideA), c.sideStrength(w.SideB)})
+	}
+	return out
+}
+
+// worldCycleLate extends the business cycle beyond 1939.
+var lateCycle = []struct {
+	y, m int
+	v    float64
+}{
+	{1939, 6, 1.00}, {1940, 6, 0.94}, {1945, 6, 0.88}, {1947, 6, 0.96}, {1950, 1, 1.02},
+	{1973, 9, 1.04}, {1975, 6, 0.97}, {1979, 1, 1.01}, {1981, 6, 0.96}, {1984, 1, 1.01},
+	{1990, 1, 1.02}, {1991, 6, 0.98}, {1997, 1, 1.02}, {2000, 6, 1.03}, {2002, 1, 0.99},
+	{2007, 6, 1.03}, {2009, 6, 0.94}, {2012, 1, 1.0}, {2019, 12, 1.01}, {2020, 6, 0.92},
+	{2021, 12, 1.02}, {2024, 1, 1.0},
+}
+
+// annexByName gives Poland the named (non-Polish) regions.
+func (c *Campaign) annexByName(names ...string) {
+	for _, n := range names {
+		for i, r := range c.Regions {
+			if r.Name == n && r.Owner != PlayerNation && c.regionController(i) != PlayerNation {
+				c.annexRegion(i)
+				if r.Owner == "DAN" {
+					delete(c.Control, "DAN")
+				}
+				c.logf("diplomacy", "%s becomes part of Poland.", n)
+			}
+		}
+	}
+}
+
+func nationLabel(c *Campaign, id string) string {
+	if n := c.Nations[id]; n != nil {
+		return n.Name
+	}
+	return map[string]string{"DAN": "Danzig", "AUT": "Austria"}[id]
+}
+
+func (c *Campaign) removeAIWar(w *AIWar) {
+	for i, x := range c.AIWars {
+		if x == w {
+			c.AIWars = append(c.AIWars[:i], c.AIWars[i+1:]...)
+			return
+		}
+	}
+}
+
+func without(list []string, id string) []string {
+	var out []string
+	for _, x := range list {
+		if x != id {
+			out = append(out, x)
+		}
+	}
+	return out
+}

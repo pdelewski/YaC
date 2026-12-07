@@ -133,7 +133,12 @@ func worldCycle(d Date) float64 {
 		{1921, 1, 0.97}, {1922, 6, 0.99}, {1924, 1, 1.0}, {1928, 6, 1.03},
 		{1929, 9, 1.03}, {1930, 6, 0.96}, {1931, 6, 0.88}, {1932, 9, 0.82},
 		{1934, 1, 0.86}, {1936, 1, 0.93}, {1937, 6, 0.98}, {1938, 6, 0.96},
-		{1939, 6, 1.00},
+	}
+	for _, p := range lateCycle {
+		points = append(points, struct {
+			y, m int
+			v    float64
+		}{p.y, p.m, p.v})
 	}
 	idx := d.Index()
 	if idx <= (Date{points[0].y, points[0].m}).Index() {

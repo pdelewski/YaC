@@ -645,6 +645,15 @@ function renderWorld() {
         <div class="note">Deterrence = our military strength plus allies' strength weighted by how reliable they are (France 30%, Britain 20%, neighbours 70–90%).
         A power with territorial claims prepares for war when it is hostile and much stronger than our deterrence.</div>`;
 
+    if (d.world_wars.length) {
+        html += `<h3>Wars in the world</h3>${d.world_wars.map((w) => {
+            const pos = (w.progress + 100) / 2;
+            return `<div class="card"><div class="row"><b>${esc(w.name)}</b><span class="muted">since ${esc(w.start)}</span></div>
+                <div class="row"><span>${w.side_a.map(nationName).join(', ')} <span class="muted">(${num(w.strength_a)})</span></span>
+                <span>${w.side_b.map(nationName).join(', ')} <span class="muted">(${num(w.strength_b)})</span></span></div>
+                <div class="progress"><div style="width:${pos}%;background:var(--red)"></div></div></div>`;
+        }).join('')}`;
+    }
     html += `<h3>Nations</h3><table class="grid"><tr><th>Nation</th><th class="num">GDP</th><th class="num">Growth</th>
         <th class="num">Military</th><th class="num">Relations</th><th>Treaties with Poland</th><th>Diplomacy</th></tr>`;
     for (const id of state.nation_order) {
