@@ -75,6 +75,7 @@ function render() {
     renderResearch();
     renderPolitics();
     renderMilitary();
+    renderIndustry();
     renderWar();
     renderWorld();
     if (activeTab === 'charts') renderCharts();
@@ -184,6 +185,7 @@ function renderBudgetReport() {
         ['− concessions abroad', -r.concession_cost],
         ['Spending', -r.spending],
         ['Province projects', -(r.projects || 0)],
+        ['Raw-material trade (vs 1921)', r.raw_trade || 0],
         ['Foreign debt service', -r.debt_service],
         ['Money printed', r.printed],
         ['Balance', r.balance],
@@ -368,7 +370,11 @@ function renderMilitary() {
     }
     html += '</table>';
 
-    html += `<h3>Production queue (${m.queue.length})</h3>`;
+    const ind = state.industry || {};
+    html += `<h3>Production queue (${m.queue.length})</h3>
+        <div class="note">Domestic capacity per month: ${Object.entries(BRANCH_NAMES).map(([b, name]) =>
+            `${name.toLowerCase()} ${num(ind.capacity?.[b] || 0)}`).join(' · ')} mln zł (Industry tab). What the factories cannot make
+        is bought abroad at +40%${ind.import_access < 1 ? ', now limited by the blockade' : ''}.</div>`;
     html += m.queue.length ? m.queue.map((o, i) => {
         const u = d.unit_types.find((x) => x.id === o.unit);
         return `<div class="card"><div class="row"><span>${i + 1}. ${esc(u.name)}</span>
@@ -481,6 +487,112 @@ const PEACE_TERMS = {
     uti_possidetis: ['Peace on the front line', 'Each side keeps what it holds (Poland cedes occupied provinces).'],
     annex: ['Victor\'s peace', 'Poland keeps the land it has taken and gets back what it lost.'],
 };
+
+// ---------- industry ----------
+
+const PLANT_ICONS = {
+    coal_mine: ['Coal', '#3a3a3a'], iron_mine: ['Ore', '#8a4b2a'], oil_wells: ['Oil', '#1f1f1f'], power: ['⚡', '#c9a227'],
+    steelworks: ['Steel', '#5b6b7a'], refinery: ['Ref', '#4a3a6a'], synthetic_fuel: ['Syn', '#6a3a5a'], industry: ['Ind', '#3f6a8a'],
+    arms_works: ['Arms', '#7a2a2a'], vehicle_works: ['Tank', '#556b2f'], aircraft_works: ['Air', '#2a5a8a'], shipyard: ['Ship', '#1f4f6f'],
+};
+const BRANCH_NAMES = { army: 'Infantry & artillery', armour: 'Armour & motorised', air: 'Aircraft', navy: 'Warships' };
+
+function provinceHeld(p) {
+    const rc = state.region_control || {};
+    return !p.ceded && (rc[p.region] ? rc[p.region] === 'POL' : true);
+}
+
+function plantWorking(type, prov) {
+    if (prov && !provinceHeld(prov)) return 0;
+    return state.industry?.working?.[type] ?? 1;
+}
+
+function plantList(prov) {
+    return Object.entries(prov.plants || {}).filter(([, n]) => n > 0)
+        .sort((a, b) => Object.keys(PLANT_ICONS).indexOf(a[0]) - Object.keys(PLANT_ICONS).indexOf(b[0]));
+}
+
+function plantName(type) {
+    return state.derived.plant_types.find((t) => t.id === type)?.name || type;
+}
+
+function renderIndustry() {
+    const ind = state.industry;
+    const tab = $('tab-industry');
+    if (!ind || !ind.goods) { tab.innerHTML = '<div class="muted">Industry needs the world map.</div>'; return; }
+    const d = state.derived;
+    const trade = state.last_budget.raw_trade || 0;
+    let html = `<div class="card"><div class="row">
+        <div><b>Raw-material trade:</b> ${num(ind.trade, 1)} mln zł/month
+          <span class="muted">(${trade >= 0 ? '+' : ''}${num(trade, 1)} compared with 1921, in the budget)</span></div>
+        <div>Imports possible: <span class="${ind.import_access < 1 ? 'neg' : ''}">${pct(ind.import_access, 0)}</span></div></div>
+        <div class="row"><div>Fuel for tanks and aircraft: <span class="${ind.fuel_factor < 0.995 ? 'neg' : 'pos'}">${pct(ind.fuel_factor, 0)}</span></div>
+        <div>Factories idle for lack of inputs: <span class="${ind.shortage > 0.005 ? 'neg' : ''}">${pct(ind.shortage, 0)}</span></div></div>
+        <div class="note">Mines and wells extract what a province has; power plants, steelworks and refineries turn it into power, steel
+        and fuel for factories and armament works. In peacetime shortages are imported and surpluses exported. In wartime the sea
+        is closed: only friendly neighbours can supply, plants in occupied provinces stop, and a fuel shortage grounds tanks and
+        aircraft. Build plants from a province's panel on the map; move them away from the border with "Evacuate".</div></div>`;
+
+    html += `<h3>Goods (units per month)</h3><table class="grid"><tr><th>Good</th><th class="num">Production</th><th class="num">Demand</th>
+        <th class="num">Imports</th><th class="num">Exports</th><th class="num">Supplied</th><th class="num">Price</th></tr>`;
+    for (const g of d.goods) {
+        const s = ind.goods[g.id];
+        html += `<tr><td>${esc(g.name)}${g.id === 'fuel' && s.military_use ? ` <span class="muted">(army ${num(s.military_use, 1)})</span>` : ''}</td>
+            <td class="num">${num(s.production, 1)}</td><td class="num">${num(s.demand, 1)}</td>
+            <td class="num">${s.imports > 0.05 ? num(s.imports, 1) : '—'}</td><td class="num">${s.exports > 0.05 ? num(s.exports, 1) : '—'}</td>
+            <td class="num ${s.satisfied < 0.999 ? 'neg' : ''}">${pct(s.satisfied, 0)}</td><td class="num">${g.price ? num(g.price, 1) : 'not traded'}</td></tr>`;
+    }
+    html += '</table>';
+
+    html += `<h3>Military production capacity (mln zł per month)</h3><table class="grid"><tr><th>Branch</th><th class="num">Capacity</th>
+        <th class="num">Used last month</th></tr>`;
+    for (const [b, name] of Object.entries(BRANCH_NAMES)) {
+        html += `<tr><td>${name}</td><td class="num">${num(ind.capacity?.[b] || 0, 1)}</td><td class="num">${num(ind.capacity_used?.[b] || 0, 1)}</td></tr>`;
+    }
+    html += `</table><div class="note">Formations beyond domestic capacity are bought abroad at +40%${ind.import_access < 1 ? ' — now only as far as imports reach' : ''}.
+        Last month abroad: ${num(ind.arms_imports || 0, 1)} mln zł.</div>`;
+
+    const provs = (state.provinces || []).filter((p) => !p.ceded);
+    html += `<h3>Plants by province</h3><table class="grid"><tr><th>Province</th><th>Plants (level · working)</th><th>Resources</th><th>Evacuate</th></tr>`;
+    for (const p of provs) {
+        const list = plantList(p);
+        const held = provinceHeld(p);
+        const movable = list.filter(([t]) => !d.plant_types.find((x) => x.id === t)?.resource);
+        html += `<tr><td>${esc(p.name)}${held ? '' : ' <span class="neg">occupied</span>'}</td>
+            <td>${list.map(([t, n]) => { const w = plantWorking(t, p);
+                return `<span class="plant-chip ${w < 0.999 ? 'idle' : ''}" title="${pct(w, 0)} working">${esc(plantName(t))} ${n}</span>`; }).join(' ') || '<span class="muted">—</span>'}</td>
+            <td class="muted">${esc((p.resources || []).join(', ') || '—')}</td>
+            <td>${held && movable.length ? `<select data-ev-type="${p.region}">${movable.map(([t]) => `<option value="${t}">${esc(plantName(t))}</option>`).join('')}</select>
+                → <select data-ev-to="${p.region}">${provs.filter((q) => q !== p && provinceHeld(q)).map((q) =>
+                    `<option value="${q.region}">${esc(q.name)}</option>`).join('')}</select>
+                <button class="small" data-evacuate="${p.region}">Move</button>` : ''}</td></tr>`;
+    }
+    html += '</table><div class="note">Moving a plant takes three months by rail and costs 30% of its price; it does not work meanwhile. Mines and wells stay where the deposits are.</div>';
+    if ((ind.relocations || []).length) {
+        html += '<h3>In transit</h3>' + ind.relocations.map((r) =>
+            `<div>${esc(plantName(r.type))}: ${esc(regionName(r.from))} → ${esc(regionName(r.to))}, ${r.months_left} months left</div>`).join('');
+    }
+    const scroll = tab.scrollTop;
+    tab.innerHTML = html;
+    tab.scrollTop = scroll;
+    tab.querySelectorAll('[data-evacuate]').forEach((b) => b.onclick = () => {
+        const r = b.dataset.evacuate;
+        const type = tab.querySelector(`[data-ev-type="${r}"]`).value;
+        const to = parseInt(tab.querySelector(`[data-ev-to="${r}"]`).value, 10);
+        confirm(`Move one level of ${plantName(type)} to ${regionName(to)}?`) && act('/industry/relocate', { from: parseInt(r, 10), type, to });
+    });
+    syncIndustryMap();
+}
+
+function syncIndustryMap() {
+    if (!mapView?.m) return;
+    mapView.industry = (state.provinces || []).filter((p) => !p.ceded).map((p) => {
+        const reg = mapView.m.regions[p.region];
+        return { x: reg.x, y: reg.y, items: plantList(p).map(([t, n]) => ({
+            label: `${PLANT_ICONS[t]?.[0] || t} ${n}`, color: PLANT_ICONS[t]?.[1] || '#444', dim: plantWorking(t, p) < 0.5 })) };
+    }).filter((x) => x.items.length);
+    mapView.render();
+}
 
 const ORDER_NAMES = { hold: 'Hold', delay: 'Fighting retreat', move: 'Move', attack: 'Attack' };
 let selectedArmy = null;
@@ -1079,6 +1191,11 @@ function renderProvincePanel() {
             ['Resources', esc((prov.resources || []).join(', ') || '—')],
         ];
         html += `<table class="kv">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
+        const plants = plantList(prov);
+        if (plants.length) {
+            html += '<h3>Industry</h3>' + plants.map(([t, n]) => { const w = plantWorking(t, prov);
+                return `<span class="plant-chip ${w < 0.999 ? 'idle' : ''}" title="${pct(w, 0)} working">${esc(plantName(t))} ${n}</span>`; }).join(' ');
+        }
         const here = (state.projects || []).filter((p) => p.province === selectedRegion);
         if (here.length) {
             html += '<h3>Under construction</h3>' + here.map((p) => {
@@ -1096,6 +1213,9 @@ function renderProvincePanel() {
             if (t.coastal_only && !prov.coastal) why = 'no coast';
             else if (t.id === 'port' && prov.port) why = 'already built';
             else if (t.id === 'fort' && prov.fortification >= 5) why = 'max level';
+            else if (t.resource && !(prov.resources || []).includes(t.resource)) why = `no ${t.resource}`;
+            else if (t.tech && !state.tech.researched[t.tech]) why = 'needs technology';
+            else if (t.plant && (prov.plants?.[t.id] || 0) >= 6) why = 'max level';
             else if (here.some((p) => p.type === t.id)) why = 'in progress';
             else if (total >= 6) why = 'too many projects';
             html += `<button class="project-btn" data-project="${t.id}" ${why ? 'disabled' : ''} title="${esc(t.description)}">

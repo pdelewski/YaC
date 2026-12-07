@@ -49,8 +49,9 @@ type BudgetReport struct {
 	Revenue        float64      `json:"revenue"`
 	DebtService    float64      `json:"debt_service"`
 	Spending       float64      `json:"spending"`
-	Projects       float64      `json:"projects"` // province investments
-	Lines          BudgetShares `json:"lines"`    // spending per line, mln zł
+	Projects       float64      `json:"projects"`  // province investments
+	RawTrade       float64      `json:"raw_trade"` // raw-material trade compared with 1921
+	Lines          BudgetShares `json:"lines"`     // spending per line, mln zł
 	Printed        float64      `json:"printed"`
 	Balance        float64      `json:"balance"`
 }

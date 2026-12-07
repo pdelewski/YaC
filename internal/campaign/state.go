@@ -102,6 +102,7 @@ type Campaign struct {
 	Annexed        map[int]bool      `json:"annexed,omitempty"` // changes of sovereignty settled by treaty
 	Wars           []*War            `json:"wars"`
 	Armies         []*Army           `json:"armies"`
+	Industry       IndustryState     `json:"industry"`
 	GameOver       bool              `json:"game_over"`
 	GameOverReason string            `json:"game_over_reason,omitempty"`
 	WarHistory     map[string]int    `json:"war_history,omitempty"`  // wars fought, by enemy
@@ -168,12 +169,13 @@ func (c *Campaign) EndTurn() error {
 		c.checkGoals()
 		return nil
 	}
-	c.economyTick()   // budget, growth, inflation, stability
-	c.politicsTick()  // parties, loyalty, coalition, elections, coups
-	c.aiNationsTick() // other economies, relations drift, AI offers
-	c.diplomacyTick() // AI war preparations
-	c.worldTick()     // wars between AI powers, the post-war order
-	c.armiesTick()    // army upkeep, peacetime deployment
+	c.monthlyIndustry() // goods, plants, military capacity
+	c.economyTick()     // budget, growth, inflation, stability
+	c.politicsTick()    // parties, loyalty, coalition, elections, coups
+	c.aiNationsTick()   // other economies, relations drift, AI offers
+	c.diplomacyTick()   // AI war preparations
+	c.worldTick()       // wars between AI powers, the post-war order
+	c.armiesTick()      // army upkeep, peacetime deployment
 	c.checkUltimatums()
 	c.researchTick()
 

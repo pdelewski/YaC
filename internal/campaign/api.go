@@ -71,6 +71,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		"/api/campaign/war/declare":       h.warDeclare,
 		"/api/campaign/war/peace":         h.warPeace,
 		"/api/campaign/army/create":       h.armyCreate,
+		"/api/campaign/industry/relocate": h.industryRelocate,
 		"/api/campaign/army/disband":      h.armyDisband,
 		"/api/campaign/army/assign":       h.armyAssign,
 		"/api/campaign/army/order":        h.armyOrder,
@@ -180,6 +181,8 @@ type Derived struct {
 	Intermarium   []string                              `json:"intermarium"`
 	Fronts        []FrontView                           `json:"fronts"`
 	Armies        []ArmyView                            `json:"armies"`
+	Goods         interface{}                           `json:"goods"`
+	PlantTypes    []PlantType                           `json:"plant_types"`
 	Garrison      map[string]float64                    `json:"garrison"`       // formations outside the armies
 	GarrisonPower float64                               `json:"garrison_power"` // their strength, with reservists
 	ArmyOrders    map[string]string                     `json:"army_orders"`
@@ -249,6 +252,8 @@ func (h *Handler) view() *View {
 		Intermarium:   IntermariumMembers,
 		Fronts:        c.Fronts(),
 		Armies:        c.ArmyViews(),
+		Goods:         Goods,
+		PlantTypes:    PlantTypes,
 		Garrison:      c.poolUnits(),
 		GarrisonPower: c.garrisonPower(),
 		ArmyOrders:    ArmyOrders,
@@ -543,6 +548,21 @@ func (h *Handler) warFront(r *http.Request) (interface{}, error) {
 		return nil, err
 	}
 	if err := h.c.SetFront(req.Enemy, req.Posture, req.Allocation); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) industryRelocate(r *http.Request) (interface{}, error) {
+	var req struct {
+		From int    `json:"from"`
+		Type string `json:"type"`
+		To   int    `json:"to"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.RelocatePlant(req.From, req.Type, req.To); err != nil {
 		return nil, err
 	}
 	return h.view(), nil

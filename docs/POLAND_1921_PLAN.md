@@ -432,6 +432,35 @@ in phase 8.
 - The war API routes (`/war/front`, `/war/declare`, `/war/peace`) were
   missing from the router since phase 6 and are now registered.
 
+### Industry — plants, resources, war production
+- `industry.go`: twelve plant types built level by level as province
+  projects: coal and iron ore mines and oil wells (only where the deposits
+  are), power plants, steelworks, refineries, synthetic fuel (technology),
+  industrial plants, armament, vehicle & tank and aircraft works, shipyards
+  (coast). Each level adds capital and a share of the province's industry.
+- Goods: coal, iron ore, crude oil, steel, fuel and electricity, settled
+  each month stage by stage (extraction → power → processing →
+  manufacturing). Plants without inputs work partially. In peacetime
+  shortages are imported and surpluses exported; the budget shows the trade
+  compared with 1921 (the 1921 trade is already in the GDP), so the passive
+  calibration is unchanged. In wartime the sea is closed: imports only
+  through friendly neighbours not at war (Romania; the USSR if friendly),
+  exports stop, plants in occupied provinces stand still, and idle
+  factories cut output.
+- 1921: Upper Silesia (coal, steel), the Dąbrowa basin, Borysław oil,
+  Warsaw, Łódź, Cegielski in Poznań, arms works. The COP (1936) adds the
+  Stalowa Wola steelworks, Mielec aircraft works and Starachowice arms works.
+- Military production: each branch (infantry & artillery, armour, aircraft,
+  warships) is limited by its works' capacity; beyond that formations are
+  bought abroad at +40%, in wartime only as far as imports reach.
+- Fuel: tanks, motorised troops, aircraft and warships burn fuel (2.5× in
+  combat); a shortage lowers their quality down to 30%.
+- Plants (except mines and wells) can be evacuated to another province:
+  three months by rail, 30% of the cost.
+- UI: Industry tab (goods, capacity, plants by province, evacuation),
+  plants in the province panel, Industry map mode, capacity in the
+  production queue, raw-material trade in the budget.
+
 Further balancing ideas: tune the Operation East path (the USSR is
 somewhat weak in 1939), give AI powers their own technology, and add
 government-in-exile play after capitulation.

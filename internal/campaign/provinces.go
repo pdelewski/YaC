@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 )
 
 // Partition is the empire that ruled a province before 1918.
@@ -31,6 +32,7 @@ type Province struct {
 	Ceded          bool               `json:"ceded,omitempty"` // handed to another nation by treaty
 	Coastal        bool               `json:"coastal"`
 	Loyalty        float64            `json:"loyalty"` // 0..100, see politics
+	Plants         map[string]int     `json:"plants"`  // plant type -> level
 }
 
 // Project is a province investment under construction.
@@ -52,17 +54,30 @@ type ProjectType struct {
 	Cost        float64 `json:"cost"`
 	Months      int     `json:"months"`
 	CoastalOnly bool    `json:"coastal_only,omitempty"`
+	Plant       bool    `json:"plant,omitempty"` // builds a level of an industrial plant
+	Resource    string  `json:"resource,omitempty"`
+	Tech        string  `json:"tech,omitempty"`
 }
 
 // ProjectTypes lists the available province investments.
 var ProjectTypes = []ProjectType{
-	{"railway", "Railway lines", "New lines and unified gauge: province infrastructure +0.3, national infrastructure, integration.", 120, 24, false},
-	{"industry", "Industrial plant", "State-backed factory: capital +450 mln zł, province industry, jobs.", 200, 30, false},
-	{"power", "Power plant", "Electricity for industry and towns: capital +250, infrastructure.", 150, 24, false},
-	{"school", "School network", "Primary and technical schools: literacy, national human capital.", 80, 18, false},
-	{"land_reform", "Land reform", "Parcel large estates among peasants: stability, agriculture, loyalty of the province.", 60, 24, false},
-	{"fort", "Fortifications", "Bunkers and anti-tank lines: fortification level +1 (max 5).", 100, 18, false},
-	{"port", "Sea port", "A deep-water port: trade +1.5%, a Baltic outlet independent of Danzig.", 150, 36, true},
+	{"railway", "Railway lines", "New lines and unified gauge: province infrastructure +0.3, national infrastructure, integration.", 120, 24, false, false, "", ""},
+	{"industry", "Industrial plant", "Manufacturing: capital +450 mln zł, jobs. Uses steel 0.5 and power 1.", 200, 30, false, true, "", ""},
+	{"power", "Power plant", "Electricity (3) from coal (1); capital +250, infrastructure.", 150, 24, false, true, "", ""},
+	{"coal_mine", "Coal mine", "Coal 3. Needs a coal field.", 120, 24, false, true, "coal", ""},
+	{"iron_mine", "Iron ore mine", "Iron ore 2. Needs iron ore deposits.", 100, 24, false, true, "iron", ""},
+	{"oil_wells", "Oil wells", "Crude oil 2. Needs an oil field.", 120, 24, false, true, "oil", ""},
+	{"steelworks", "Steelworks", "Steel 2 from coal 2, iron ore 2 and power 1.", 250, 30, false, true, "", ""},
+	{"refinery", "Oil refinery", "Fuel 2 from crude oil 2 and power 0.5.", 150, 24, false, true, "", ""},
+	{"synthetic_fuel", "Synthetic fuel plant", "Fuel 2 from coal 4 and power 1 — independence from oil imports.", 300, 36, false, true, "", "synthetic_fuel"},
+	{"arms_works", "Armament works", "Infantry, artillery and missile production +6 mln zł/month. Uses steel 1, power 0.5.", 200, 24, false, true, "", ""},
+	{"vehicle_works", "Vehicle & tank works", "Armour and motorised production +6 mln zł/month. Uses steel 1.5, power 0.5.", 250, 30, false, true, "", ""},
+	{"aircraft_works", "Aircraft works", "Aircraft production +6 mln zł/month. Uses steel 0.5, power 1.", 220, 24, false, true, "", ""},
+	{"shipyard", "Shipyard", "Warship production +6 mln zł/month. Uses steel 1.5, power 0.5.", 250, 36, true, true, "", ""},
+	{"school", "School network", "Primary and technical schools: literacy, national human capital.", 80, 18, false, false, "", ""},
+	{"land_reform", "Land reform", "Parcel large estates among peasants: stability, agriculture, loyalty of the province.", 60, 24, false, false, "", ""},
+	{"fort", "Fortifications", "Bunkers and anti-tank lines: fortification level +1 (max 5).", 100, 18, false, false, "", ""},
+	{"port", "Sea port", "A deep-water port: trade +1.5%, a Baltic outlet independent of Danzig.", 150, 36, true, false, "", ""},
 }
 
 var projectTypeByID = func() map[string]*ProjectType {
@@ -74,7 +89,7 @@ var projectTypeByID = func() map[string]*ProjectType {
 }()
 
 // maxProjects limits concurrent construction.
-const maxProjects = 6
+const maxProjects = 8
 
 type provinceSeed struct {
 	capital    string
@@ -144,6 +159,7 @@ func (c *Campaign) initProvinces(m *worldmap.Map) {
 	c.normaliseIndustry()
 	c.initRegions(m)
 	c.initArmies()
+	c.initIndustry()
 }
 
 func (c *Campaign) normaliseIndustry() {
@@ -206,6 +222,11 @@ func (c *Campaign) StartProject(region int, typ string) error {
 	case typ == "fort" && p.Fortification >= 5:
 		return &ActionError{p.Name + " is already fully fortified."}
 	}
+	if pt.Plant {
+		if why := c.plantAllowed(p, typ); why != "" {
+			return &ActionError{fmt.Sprintf("Cannot build a %s in %s: %s.", strings.ToLower(pt.Name), p.Name, why)}
+		}
+	}
 	c.Projects = append(c.Projects, &Project{
 		ID: c.newID("J"), Type: typ, Province: region, Cost: pt.Cost, Months: pt.Months, StartDate: c.Date.String(),
 	})
@@ -255,12 +276,10 @@ func (c *Campaign) advanceProjects() {
 			n.Infrastructure += 0.015
 			n.Integration = math.Min(1, n.Integration+0.01)
 		case "industry":
-			n.Capital += 450
-			p.Industry += 0.02
-			c.normaliseIndustry()
+			c.addPlant(p, pr.Type, true)
 			n.Stability += 1
 		case "power":
-			n.Capital += 250
+			c.addPlant(p, pr.Type, true)
 			n.Infrastructure += 0.01
 			p.Infrastructure += 0.1
 		case "school":
@@ -275,6 +294,10 @@ func (c *Campaign) advanceProjects() {
 		case "port":
 			p.Port = true
 			c.Flags[FlagGdynia] = true
+		default:
+			if plantTypeByID[pr.Type] != nil {
+				c.addPlant(p, pr.Type, true)
+			}
 		}
 		n.Stability = clamp(n.Stability, 0, 100)
 		c.logf("economy", "Completed: %s in %s.", projectTypeByID[pr.Type].Name, p.Name)

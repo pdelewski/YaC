@@ -104,6 +104,9 @@ func (c *Campaign) unitQuality(ut *UnitType) float64 {
 	if m.DoctrineMonths > 0 {
 		q *= 0.9
 	}
+	if (ut.Branch == "armour" || ut.Branch == "air") && c.Industry.Initialised && c.Industry.FuelFactor > 0 {
+		q *= c.Industry.FuelFactor // tanks and aircraft without fuel
+	}
 	return q
 }
 
@@ -175,19 +178,48 @@ func (c *Campaign) militaryTick(budget float64, foreignShare float64) {
 
 	// Equipment bought abroad (arms-purchase condition) is a bit better.
 	efficiency := 1 + 0.1*foreignShare
-	for free > 0.001 && len(m.Queue) > 0 {
-		o := &m.Queue[0]
+	// Domestic factories set the pace; what they cannot make is bought
+	// abroad at a premium — in peacetime, or overland in wartime.
+	limited := c.Industry.Initialised
+	capLeft := map[string]float64{}
+	for b, v := range c.Industry.Capacity {
+		capLeft[b] = v
+	}
+	c.Industry.CapacityUsed = map[string]float64{}
+	c.Industry.ArmsImports = 0
+	importShare := c.Industry.ImportAccess
+	const importPremium = 1.4
+	kept := m.Queue[:0]
+	for i := range m.Queue {
+		o := m.Queue[i]
 		ut := unitTypeByID[o.Unit]
-		need := ut.Cost - o.Progress
-		spend := math.Min(need, free*efficiency)
-		o.Progress += spend
-		free -= spend / efficiency
+		if free > 0.001 {
+			need := ut.Cost - o.Progress
+			dom := math.Min(need, free*efficiency)
+			if limited {
+				dom = math.Min(dom, capLeft[ut.Branch])
+				capLeft[ut.Branch] -= dom
+				c.Industry.CapacityUsed[ut.Branch] += dom
+			}
+			o.Progress += dom
+			free -= dom / efficiency
+			if limited && o.Progress < ut.Cost-1e-9 && importShare > 0 {
+				// Abroad: the open market is limited too.
+				budget := free * importShare
+				buy := math.Min(ut.Cost-o.Progress, budget/importPremium)
+				o.Progress += buy
+				free -= buy * importPremium
+				c.Industry.ArmsImports += buy * importPremium
+			}
+		}
 		if o.Progress >= ut.Cost-1e-9 {
 			m.Units[o.Unit]++
-			m.Queue = m.Queue[1:]
 			c.logf("military", "New formation ready: %s.", ut.Name)
+			continue
 		}
+		kept = append(kept, o)
 	}
+	m.Queue = kept
 	m.Stockpile += free // unspent money buys spare equipment
 	m.Stockpile *= 1 - 0.005
 }

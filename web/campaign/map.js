@@ -50,6 +50,7 @@ class WorldMapView {
         this.arrows = [];       // [{x1, y1, x2, y2, color, dash}]
         this.selectedArmy = null;
         this.armyHits = [];
+        this.industry = [];     // [{x, y, items: [{label, color, dim}]}] (Industry mode)
         this.zoom = 14; // pixels per tile
         this.cx = 0; // view centre in tile coordinates
         this.cy = 0;
@@ -412,7 +413,7 @@ class WorldMapView {
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
         // Political tint
-        ctx.globalAlpha = this.mode === 'diplomatic' ? (z >= 22 ? 0.45 : 0.75) : this.mode === 'political' ? (z >= 22 ? 0.28 : 0.5) : 0.12;
+        ctx.globalAlpha = this.mode === 'diplomatic' ? (z >= 22 ? 0.45 : 0.75) : this.mode === 'political' ? (z >= 22 ? 0.28 : 0.5) : this.mode === 'industry' ? 0.3 : 0.12;
         ctx.drawImage(this.politicalImg, tx0 * F, ty0 * F, (tx1 - tx0) * F, (ty1 - ty0) * F, ox, oy, dw, dh);
         ctx.globalAlpha = 1;
 
@@ -445,9 +446,39 @@ class WorldMapView {
         this.drawMarkers();
         this.drawCities(x0, y0, x1, y1);
         this.drawLabels(x0, y0, x1, y1);
+        if (this.mode === 'industry') this.drawIndustry();
         this.drawEnemyForces();
         this.drawArrows();
         this.drawArmies();
+    }
+
+    // Plant chips stacked under each province's centre.
+    drawIndustry() {
+        const ctx = this.ctx;
+        ctx.font = 'bold 10px Georgia';
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        for (const p of this.industry) {
+            const [cx, cy] = this.toScreen(p.x, p.y);
+            const widths = p.items.map((it) => ctx.measureText(it.label).width + 8);
+            const perRow = Math.max(1, Math.ceil(Math.sqrt(p.items.length)));
+            p.items.forEach((it, i) => {
+                const row = Math.floor(i / perRow), col = i % perRow;
+                const rowItems = widths.slice(row * perRow, row * perRow + perRow);
+                const rowW = rowItems.reduce((a, b) => a + b + 2, -2);
+                const x = cx - rowW / 2 + rowItems.slice(0, col).reduce((a, b) => a + b + 2, 0);
+                const y = cy + 8 + row * 15;
+                ctx.globalAlpha = it.dim ? 0.45 : 0.95;
+                ctx.fillStyle = it.color;
+                ctx.fillRect(x, y, widths[i], 13);
+                ctx.strokeStyle = '#f4ead2';
+                ctx.lineWidth = 0.8;
+                ctx.strokeRect(x, y, widths[i], 13);
+                ctx.fillStyle = '#fff';
+                ctx.fillText(it.label, x + 4, y + 7);
+            });
+        }
+        ctx.globalAlpha = 1;
     }
 
     // ---- military overlay ----------------------------------------------

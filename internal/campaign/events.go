@@ -232,13 +232,23 @@ var events = []Event{
 	{ID: "cop", Title: "Central Industrial Region", Year: 1936, Month: 9,
 		Text: "Deputy Prime Minister Kwiatkowski proposes a crash programme: heavy and arms industry in the safe interior, between the Vistula and the San.",
 		Choices: []EventChoice{
-			{Label: "Launch the COP (400 mln zł)", Effect: "Treasury −400, capital +800, stability +3",
+			{Label: "Launch the COP (400 mln zł)", Effect: "Treasury −400, capital +800, stability +3; steelworks at Stalowa Wola, aircraft works at Mielec, arms works at Starachowice",
 				apply: func(c *Campaign) {
 					p := c.Player()
 					p.Treasury -= 400
 					p.Capital += 800
 					p.Stability += 3
 					c.Flags[FlagCOP] = true
+					for _, pr := range c.Provinces {
+						if c.regionController(pr.Region) != PlayerNation {
+							continue
+						}
+						for t, n := range cop1936[pr.Name] {
+							for i := 0; i < n; i++ {
+								c.addPlant(pr, t, false)
+							}
+						}
+					}
 				}},
 			{Label: "Too expensive", Effect: "Nothing changes"},
 		}},

@@ -189,6 +189,8 @@ canvas { width: 100%; background: #15110d; border: 1px solid var(--line); border
     border-radius: 6px; padding: 8px 10px; font-size: 13px; }
 .army-panel h3 { margin: 0 0 4px; }
 .army-panel .close { float: right; padding: 0 6px; }
+.plant-chip { display: inline-block; padding: 0 5px; margin: 1px 0; border: 1px solid var(--line); border-radius: 3px; font-size: 12px; }
+.plant-chip.idle { border-color: #a33; color: #e99; }
 tr.selected td { background: rgba(255,213,74,0.08); }
 .province-panel .close { float: right; padding: 0 6px; }
 .project-btn { display: flex; justify-content: space-between; width: 100%; margin: 3px 0; text-align: left; font-size: 12px; }

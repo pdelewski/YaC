@@ -38,6 +38,9 @@ Intermarium bloc.
   coups, minority loyalty, domestic policies.
 - **Diplomacy**: treaties, AI hostility versus deterrence, war preparations
   and ultimatums, historical AI events conditional on Poland's choices.
+- **Industry**: mines, power plants, steelworks, refineries, armament,
+  tank and aircraft works in specific provinces; coal, ore, oil, steel, fuel
+  and power balances; war production capacity, blockade and evacuation.
 - **War**: field armies you compose, place and command on the map (hold,
   fighting retreat, move, attack) or leave to the general staff; enemy
   thrusts and intelligence, encirclement, weekly combat rounds, allies,

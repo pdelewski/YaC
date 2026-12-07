@@ -63,7 +63,8 @@ func (c *Campaign) outputFactor(n *Nation) float64 {
 	if n.IsPlayer {
 		war = 1 - c.occupiedShare()
 		if len(c.Wars) > 0 {
-			war *= 0.9 // mobilised labour, disrupted transport
+			war *= 0.9                          // mobilised labour, disrupted transport
+			war *= 1 - 0.25*c.Industry.Shortage // factories without steel or power
 		}
 	}
 	return n.Utilization * c.tradeFactor() * c.effectiveCycle(n) * inflPenalty * war
@@ -104,7 +105,8 @@ func (c *Campaign) economyTick() {
 	for _, a := range c.activeAgreements(AgreementConcession) {
 		rep.ConcessionCost += a.Terms.Amount * a.Terms.InterestRate / 12
 	}
-	rep.Revenue = tax - rep.CustomsLoss - rep.ConcessionCost
+	rep.RawTrade = c.rawTradeBalance()
+	rep.Revenue = tax - rep.CustomsLoss - rep.ConcessionCost + rep.RawTrade
 	rep.DebtService = c.DebtServiceLast
 
 	// --- Spending ---------------------------------------------------------
