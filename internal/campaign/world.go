@@ -78,6 +78,9 @@ func (c *Campaign) aiMilitaryShareNow(id string) float64 {
 	if c.controller(id) != id {
 		return 0
 	}
+	if !c.polish() && c.AtWar(id) && c.profile(id).Great {
+		return 0.14 // total war against the player
+	}
 	if c.aiAtWar(id) {
 		switch id {
 		case "GER", "SOV":
@@ -105,7 +108,28 @@ func (c *Campaign) aiMilitaryShareNow(id string) float64 {
 		}
 		return 0.01
 	}
-	return aiMilitaryShare(id, c.Date)
+	return c.armsRace(id, aiMilitaryShare(id, c.Date))
+}
+
+// armsRace: a power facing a much stronger player rearms (only when
+// Poland is not the player: the Polish campaign is calibrated without it).
+func (c *Campaign) armsRace(id string, share float64) float64 {
+	if c.polish() || id == c.me() {
+		return share
+	}
+	pr := c.profile(id)
+	if !pr.Great && !pr.Neighbour {
+		return share
+	}
+	n := c.Nations[id]
+	if n.Relations >= 30 && !(c.me() == "GER" && c.Flags[FlagNazi]) {
+		return share
+	}
+	ratio := c.warPowerNow() / math.Max(n.MilitaryStock, 1)
+	if ratio <= 1 {
+		return share
+	}
+	return math.Min(share*math.Min(1+0.6*(ratio-1), 2.5), math.Max(share, 0.10))
 }
 
 // aiGrowth adds historical spurts, war damage and the post-war boom.

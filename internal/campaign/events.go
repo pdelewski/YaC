@@ -641,12 +641,14 @@ func (c *Campaign) checkEvents() {
 		if ev.textFn != nil {
 			text = ev.textFn(c)
 		}
-		text = c.localise(text)
+		if ev.Only == "" {
+			text = c.localise(text) // a nation's own events speak of Poland as Poland
+		}
 		if !c.polish() && ev.AIText != "" {
 			text = ev.AIText
 		}
 		choices := c.eventChoices(ev)
-		if !c.polish() {
+		if !c.polish() && ev.Only == "" {
 			local := make([]EventChoice, len(choices))
 			for i, ch := range choices {
 				local[i] = ch

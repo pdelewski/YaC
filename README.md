@@ -39,8 +39,14 @@ choose whether to honour the guarantee to Poland, the USSR whether to
 march into Poland under the secret protocol, the US whether to go to war
 after Pearl Harbor. Soviet Russia has its own events (the NEP, Lenin's
 succession, the Five-Year Plan, the purge, Ribbentrop in Moscow) and
-goals. The other nations have common goals for now. Poland's campaign,
-with its events, tutorial and walkthroughs, is unchanged.
+goals. So does Germany, where every step to war is the player's own
+decision: the Ruhr and the hyperinflation of 1923, the Rentenmark,
+Locarno, Hindenburg's choice (Hitler, Schleicher's generals or the
+Republic), conscription, the Rhineland, Austria, the Sudetenland, Prague,
+the pact with Stalin, Case White, Case Yellow and Barbarossa. Attacking a
+country brings in those who guaranteed it; the secret protocol divides a
+beaten Poland. The other nations have common goals for now. Poland's
+campaign, with its events, tutorial and walkthroughs, is unchanged.
 
 - **Economy**: production function, budget, inflation and money printing,
   currency reform, credit rating, business cycle including the Depression.
@@ -117,10 +123,14 @@ with its events, tutorial and walkthroughs, is unchanged.
   with what to do and why. About 40 highlights explain the game. ◀ ▶ (or the
   arrow keys, or clicking the element the arrow points at) move one step,
   « » one month, ⏮ ⏭ between highlights; **Auto** plays on and stops at each
-  highlight; **Play from here** hands the game over to you. Two walkthroughs:
-  *The careful player* (1921–1941) and *The Polish bomb* (1921–1942: science
-  first, uranium from Czechoslovakia, the bomb in 1939, used in 1940). A step
-  can be linked directly: `/campaign/?walk=12&plan=nuclear`.
+  highlight; **Play from here** hands the game over to you. Three walkthroughs:
+  *The careful player* (1921–1941), *The Polish bomb* (1921–1942: science
+  first, uranium from Czechoslovakia, the bomb in 1939, used in 1940) and
+  *Germany: the road to Barbarossa* (1921–1942, played as Germany: the
+  hyperinflation, Hitler, rearmament, Austria, Munich, Prague, the pact,
+  Poland and France, then on 22 June 1941 three army groups formed on the
+  map and sent east, to the mud and the winter before Moscow). A step can
+  be linked directly: `/campaign/?walk=12&plan=nuclear`.
 - **Atomic bomb**: the Nuclear Weapon technology gives one bomb; more are
   built in the Military tab (300 mln zł, 6 months). In war, a bomber squadron
   drops one on an enemy army or capital (War tab): two bombs, or one on the
@@ -129,7 +139,7 @@ with its events, tutorial and walkthroughs, is unchanged.
 
 Design and status: [docs/POLAND_1921_PLAN.md](docs/POLAND_1921_PLAN.md).
 Tests: `go test ./internal/campaign`. After changing the game rules,
-check the walkthroughs with `go run ./cmd/walkthrough [-plan nuclear]` (the log of
+check the walkthroughs with `go run ./cmd/walkthrough [-plan nuclear|barbarossa]` (the log of
 the recorded game; `-steps` lists the highlights). The server records it in memory on the
 first request, so it always follows the current rules. The map is rebuilt with
 `scripts/fetch_mapdata.sh` and `go run ./cmd/mapbuild` from public-domain

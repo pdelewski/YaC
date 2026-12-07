@@ -653,8 +653,8 @@ government-in-exile play after capitulation.
   - `initNationArmies` places the armies; `newMilitaryFor` scales the
     1921 forces.
 - Events: `World` events happen to everyone. The `NotFor` actors decide
-  for themselves; for example the German player has no Hitler event, so no
-  Nazi Germany. When someone else is played, a world event uses `AIText`
+  for themselves; for example the German player gets its own Hitler event
+  (`ger_hitler`) instead of the world one. When someone else is played, a world event uses `AIText`
   and `AICond` where given, and offers its choices only if `AnyChoice`.
   `Only` marks one nation's events (`sovietEvents`). Event texts and log
   lines are localised: "Poland", "Polish" and "Warsaw" become the player's
@@ -678,6 +678,43 @@ government-in-exile play after capitulation.
   - The US player is offered entry into the war after Pearl Harbor.
 - Strategic bombing of a large country only reaches the industry within
   two provinces of enemy-held land (`exposedIndustry`).
+- Germany played (`germany.go`): `germanEvents` (`Only: "GER"`) make each
+  step the player's: the Ruhr (passive resistance prints the strike pay:
+  `PrintingAvg` drives the hyperinflation), the Rentenmark and the Dawes
+  loan, Locarno, Hindenburg's choice (Hitler sets `FlagNazi` and a
+  dictatorship; Schleicher `ger_revision`), conscription, the Rhineland,
+  the Axis (a pact, not an alliance: Mussolini promises nothing), Austria,
+  the Sudetenland, Prague (Czech arms, a British guarantee of Poland), the
+  pact with Stalin, Case White, Case Yellow (the Ardennes cut France's army
+  by a third) and Barbarossa. The AI scripts never start Germany's wars
+  (`invadePoland` and the turn west skip a German player); `germanGoals`.
+- When the player attacks a country, its great-power allies and guarantors
+  declare war (`victimAlliesJoin`; smaller allies half the time).
+- `partitionPoland`: the peace with a beaten Poland, with the protocol
+  signed, gives the east (`sovietSphere`) to the USSR and the rest to
+  Germany, ends the Soviet war with Poland, and Poland ceases to exist.
+- Outside the Polish campaign (which is calibrated without these):
+  - land held at a peace is kept if it is joined to home through land the
+    player holds (`heldFromHome`);
+  - powers facing a much stronger player rearm (`armsRace`, up to 10% of
+    GDP), and a great power at war with the player goes to total war (14%);
+  - the AI-run USSR lives through the Great Terror (`sov_purge_ai`: −15%,
+    and a Red Army fighting at 0.8 until mid-1942);
+  - strategic surprise: in the first three months of a war the player
+    starts, the enemy fights at 0.75, and for six months its air force
+    counts half (destroyed on the ground);
+  - armour and motorised troops offset the vastness of large provinces
+    (`mobileShare`), and Russian seasons slow attacks on Soviet land: mud
+    0.7 (Oct–Nov), winter 0.5 (Dec–Feb), thaw 0.8 (Mar–Apr).
+- The German walkthrough (`walkgermany.go`, plan `barbarossa`): the
+  recorder takes a `nation`; Germany's budget (Versailles' 10% for the army,
+  then 25–50% under Hitler, 65% at war), investments, production queue,
+  peace rules (no indemnity, Poland only with the partition, no compromise
+  with the USSR), directives, and in June 1941 three army groups formed at
+  East Prussia, Warsaw and Lublin, each sent at a Soviet province, then
+  handed to the general staff. The recorder counts log lines absolutely
+  (`logTotal`), so the monthly overviews stay right after the game trims
+  its log.
 - UI:
   - New game: a nation chooser (`derived.playable`).
   - `state.player` and `derived.player`; the title, the home view

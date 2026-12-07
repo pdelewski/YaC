@@ -57,6 +57,8 @@ func init() {
 		ev.AICond = worldConds[ev.ID]
 	}
 	events = append(events, sovietEvents...)
+	events = append(events, germanEvents...)
+	events = append(events, aiTerror)
 	eventByID = map[string]*Event{}
 	for i := range events {
 		eventByID[events[i].ID] = &events[i]
@@ -140,7 +142,7 @@ const FlagPolandInvaded = "poland_invaded"
 // (with the USSR if the partition protocol was signed); France and Britain
 // honour their guarantees — or the player decides whether to.
 func (c *Campaign) invadePoland() {
-	if c.polish() || c.Flags[FlagPolandInvaded] || c.Date.Before(1939, 9) || !c.Flags[FlagNazi] ||
+	if c.polish() || c.me() == "GER" || c.Flags[FlagPolandInvaded] || c.Date.Before(1939, 9) || !c.Flags[FlagNazi] ||
 		c.controller("GER") != "GER" || c.controller("POL") != "POL" || c.allied("GER", "POL") || c.AtWar("POL") {
 		return
 	}
@@ -409,8 +411,11 @@ func (c *Campaign) goals() []Goal {
 	if c.polish() {
 		return Goals
 	}
-	if c.me() == "SOV" {
+	switch c.me() {
+	case "SOV":
 		return sovietGoals
+	case "GER":
+		return germanGoals
 	}
 	rival := map[string]string{"GER": "FRA", "FRA": "GER", "GBR": "USA", "USA": "GBR", "ITA": "FRA"}[c.me()]
 	return []Goal{
@@ -429,3 +434,15 @@ func (c *Campaign) goals() []Goal {
 			check: func(c *Campaign) bool { p := c.Player(); return p.GDP/p.Population >= 5000 }},
 	}
 }
+
+// aiTerror: the purge of the Red Army when the USSR is run by the computer
+// (outside the Polish campaign, which is calibrated without it).
+var aiTerror = Event{ID: "sov_purge_ai", World: true, NotFor: []string{"SOV"}, Title: "The Great Terror", Year: 1937, Month: 6,
+	Cond: func(c *Campaign) bool { return !c.polish() && c.controller("SOV") == "SOV" },
+	Text: "Marshal Tukhachevsky and the Soviet high command are shot as German spies. In two years the NKVD kills or imprisons three of five marshals " +
+		"and tens of thousands of officers. The Red Army is as large as ever — and leaderless.",
+	OnFire: func(c *Campaign) {
+		c.Nations["SOV"].MilitaryStock *= 0.85
+		c.Flags["purge"] = true
+	},
+	Choices: infoOnly}

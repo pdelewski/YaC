@@ -167,6 +167,9 @@ func (c *Campaign) airMonth() {
 			continue
 		}
 		ea := c.Nations[w.Enemy].MilitaryStock * c.airShare(w.Enemy)
+		if !c.polish() && w.Aggressor && w.Weeks < 24 {
+			ea *= 0.5 // surprise: the enemy's aircraft are destroyed on the ground, and it takes months to replace them
+		}
 		fronts = append(fronts, front{w, ea * 0.6, ea * 0.4})
 		totalEA += ea
 	}

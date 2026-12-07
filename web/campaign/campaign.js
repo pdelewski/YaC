@@ -1550,6 +1550,7 @@ async function showWalkStep(i) {
     // Highlights and clicks open their tab; month overviews leave the player where they are looking.
     if (st.tab && (highlight || cl || st.kind === 'turn')) showTab(st.tab);
     if (st.map_mode) document.querySelector(`.map-toolbar [data-mode="${st.map_mode}"]`)?.click();
+    if (st.view) await mapReady; // after the re-centring a change of nation queues
     if (st.view === 'home') $('map-home').click();
     if (st.view === 'europe') $('map-europe').click();
     if (st.region && cl?.target !== '#map-canvas') { // the province opens with the click on the map

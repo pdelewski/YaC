@@ -453,6 +453,15 @@ func (c *Campaign) enemyEdge(w *War) float64 {
 	if w.Enemy == "GER" && c.Flags[FlagNazi] {
 		e *= 1.15 // mechanised doctrine
 	}
+	if c.me() == "GER" && c.Flags[FlagNazi] {
+		e /= 1.15 // our mechanised doctrine
+	}
+	if !c.polish() && w.Aggressor && w.Weeks < 12 {
+		e *= 0.75 // strategic surprise: the enemy is caught unprepared
+	}
+	if w.Enemy == "SOV" && c.Flags["purge"] && c.me() != "SOV" && c.Date.Before(1942, 7) {
+		e *= 0.8 // a Red Army without its commanders
+	}
 	return e
 }
 
@@ -817,7 +826,51 @@ func (c *Campaign) attackStrength(as []*Army, w *War) float64 {
 // provinces swallow armies.
 func (c *Campaign) attackOdds(as []*Army, w *War, t int, depth map[int]int) (att, def float64) {
 	att = c.attackStrength(as, w) * math.Pow(0.8, math.Max(0, float64(depth[t]-1)))
-	return att, c.enemyHoldStrength(w, t) * c.spaceFactor(t)
+	space := c.spaceFactor(t)
+	if !c.polish() {
+		space = 1 + (space-1)*(1-mobileShare(c, as)) // panzers cross the space infantry cannot
+		att *= c.russianSeasons(t)
+	}
+	return att, c.enemyHoldStrength(w, t) * space
+}
+
+// russianSeasons: the autumn mud and the winter in Russia slow every
+// attack there.
+func (c *Campaign) russianSeasons(t int) float64 {
+	if c.Regions[t].Owner != "SOV" {
+		return 1
+	}
+	switch c.Date.Month {
+	case 10, 11:
+		return 0.7 // rasputitsa
+	case 12, 1, 2:
+		return 0.5 // the Russian winter
+	case 3, 4:
+		return 0.8 // the spring thaw
+	}
+	return 1
+}
+
+// mobileShare: the part of the armies' strength that is armour or motorised.
+func mobileShare(c *Campaign, as []*Army) float64 {
+	mob, all := 0.0, 0.0
+	for _, a := range as {
+		for id, n := range a.Units {
+			ut := unitTypeByID[id]
+			if ut == nil || ut.Branch == "navy" {
+				continue
+			}
+			v := n * ut.Power
+			all += v
+			if id == "armour" || id == "motorised" || id == "mbt" {
+				mob += v
+			}
+		}
+	}
+	if all == 0 {
+		return 0
+	}
+	return mob / all
 }
 
 // depthFromPoland: steps from every region to land Poland held before the

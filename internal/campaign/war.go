@@ -406,6 +406,7 @@ func (c *Campaign) goToWar(id string) {
 	c.changeRelations("GBR", -10, -5)
 	c.changeRelations("USA", -5, -3)
 	c.startWar(id, true)
+	c.victimAlliesJoin(id)
 }
 
 // borders reports a land border with id (works without map data, too).
@@ -732,7 +733,7 @@ func (c *Campaign) offerPeace(w *War, terms string) {
 		text = fmt.Sprintf("%s gives up: all occupied land is returned and it pays Poland reparations of %.0f mln zł.", e.Name, c.reparations(w))
 	}
 	c.PendingEvents = append(c.PendingEvents, PendingEvent{
-		ID: "peace:" + w.Enemy, Title: "Peace offer from " + e.Name, Date: c.Date.String(), Text: text,
+		ID: "peace:" + w.Enemy, Title: "Peace offer from " + e.Name, Date: c.Date.String(), Text: c.localise(text),
 		Choices: []EventChoice{{Label: "Accept", Effect: terms}, {Label: "Fight on", Effect: ""}},
 	})
 	if still := c.alliesStillFighting(w); len(still) > 0 {
@@ -873,6 +874,9 @@ func (c *Campaign) makePeace(w *War, terms string) {
 	c.removeWar(w)
 	c.Tension[w.Enemy] = 0
 	c.changeRelations(w.Enemy, 30, 10)
+	if w.Enemy == "POL" && (terms == "annex" || terms == "uti_possidetis") {
+		c.partitionPoland()
+	}
 	if c.Free && len(gained) > 0 {
 		c.checkTotalConquest(w.Enemy)
 	}
@@ -986,7 +990,7 @@ func (c *Campaign) checkUltimatums() {
 			text = "Germany demands Danzig and the Pomeranian corridor. " + text
 		}
 		c.PendingEvents = append(c.PendingEvents, PendingEvent{
-			ID: "ultimatum:" + id, Title: "Ultimatum from " + e.Name, Date: c.Date.String(), Text: text,
+			ID: "ultimatum:" + id, Title: "Ultimatum from " + e.Name, Date: c.Date.String(), Text: c.localise(text),
 			Choices: []EventChoice{
 				{Label: "Refuse — we will fight", Effect: "War"},
 				{Label: "Give in", Effect: "Cede the provinces; stability −20. The demands may not end here."},
@@ -1156,6 +1160,9 @@ func (c *Campaign) returnRegion(r int) {
 func (c *Campaign) annexable(r int) bool {
 	if c.Free {
 		return true // free history: what is held at the peace is kept
+	}
+	if !c.polish() {
+		return c.heldFromHome(r) // the front line, if it is joined to home
 	}
 	for _, nb := range c.Regions[r].Neighbours {
 		if c.Regions[nb].Owner == c.me() || c.Annexed[nb] && c.regionController(nb) == c.me() {

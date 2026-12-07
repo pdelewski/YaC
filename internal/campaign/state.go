@@ -138,6 +138,8 @@ type Campaign struct {
 	Log             []LogEntry     `json:"log"`
 	History         []HistoryPoint `json:"history"`
 	NextID          int            `json:"next_id"`
+
+	logTotal int // lines ever logged (the log keeps only the last ones)
 }
 
 // Player returns the player's nation.
@@ -162,6 +164,7 @@ func (c *Campaign) logf(category, format string, args ...interface{}) {
 		Category: category,
 		Text:     fmt.Sprintf(format, args...),
 	})
+	c.logTotal++
 	const maxLog = 600
 	if len(c.Log) > maxLog {
 		c.Log = c.Log[len(c.Log)-maxLog:]

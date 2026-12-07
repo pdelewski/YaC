@@ -64,6 +64,8 @@ type walkPlan struct {
 	science  float64 // the science share of the peacetime budget
 	nuclear  bool    // races for the atomic bomb and uses it
 	until    Date    // the recording stops here (or at the end of the game)
+	nation   string  // the nation played ("": Poland)
+	Nation   string  `json:"nation"`
 }
 
 var walkPlans = []*walkPlan{
@@ -73,6 +75,9 @@ var walkPlans = []*walkPlan{
 	{ID: "nuclear", Title: "The Polish bomb, 1921–1945",
 		Summary: "The same careful start, but science comes first: Poland banks research for fission, buys uranium from Czechoslovakia, builds the atomic bomb in 1939 — and uses it when war comes.",
 		choices: eventChoices, research: nuclearResearch, science: 0.18, nuclear: true, until: Date{1942, 1}},
+	{ID: "barbarossa", Title: "Germany: the road to Barbarossa, 1921–1941", Nation: "GER",
+		Summary: "Germany played: the Ruhr and the Rentenmark, Hitler, rearmament, Austria and Munich, the pact with Stalin, Poland and France — and on 22 June 1941 the attack on the Soviet Union, army group by army group.",
+		choices: germanChoices, research: germanResearch, science: 0.05, until: Date{1942, 4}, nation: "GER"},
 }
 
 // nuclearResearch: the prerequisites of the bomb first, then the bomb.
@@ -99,7 +104,11 @@ func RecordWalkthrough(m *worldmap.Map, plan string, story io.Writer) (*WalkReco
 	if s == nil {
 		return nil, &ActionError{"No such walkthrough: " + plan}
 	}
-	c := NewCampaign(WalkthroughSeed)
+	nation := s.nation
+	if nation == "" {
+		nation = PlayerNation
+	}
+	c := NewCampaignAs(WalkthroughSeed, nation)
 	c.initProvinces(m)
 	r := &recorder{c: c, s: s, rec: &WalkRecording{}, story: story, done: map[string]bool{}}
 	for !c.GameOver && c.Date.Before(s.until.Year, s.until.Month) {
@@ -174,6 +183,20 @@ func (r *recorder) addStep(st WalkStep, snap []byte) int {
 	return len(r.rec.Steps) - 1
 }
 
+// logSince: the log lines from absolute position from to to (the game
+// keeps only the last lines of its log; positions count every line).
+func (r *recorder) logSince(from, to int) []LogEntry {
+	off := r.c.logTotal - len(r.c.Log)
+	from, to = from-off, to-off
+	if from < 0 {
+		from = 0
+	}
+	if to < from {
+		return nil
+	}
+	return r.c.Log[from:to]
+}
+
 func (r *recorder) logf(format string, a ...interface{}) {
 	fmt.Fprintf(r.story, format+"\n", a...)
 }
@@ -188,8 +211,12 @@ func (r *recorder) decided(format string, a ...interface{}) {
 // click records one click: pre is the game just before it, place names the
 // part of the screen (the step's title).
 func (r *recorder) click(pre []byte, place, tab, region string, cl WalkClick) {
+	view := map[bool]string{true: "home"}[region != ""]
+	if view != "" && r.ger() && r.c.AtWar("SOV") {
+		view = "europe" // the Eastern front is beyond Germany's home view
+	}
 	r.addStep(WalkStep{Kind: "click", ID: fmt.Sprintf("click-%d", len(r.rec.Steps)+1), Title: place, Tab: tab,
-		Region: region, View: map[bool]string{true: "home"}[region != ""], Click: &cl}, pre)
+		Region: region, View: view, Click: &cl}, pre)
 }
 
 // month plays one month: an overview, the clicks, then the end of the turn.
@@ -197,9 +224,13 @@ func (r *recorder) month() error {
 	c := r.c
 	r.turn++
 	r.todo = nil
-	r.turnStart = len(c.Log)
+	r.turnStart = c.logTotal
 	first := len(r.rec.Steps)
-	r.steps1()
+	if r.ger() {
+		r.germanSteps()
+	} else {
+		r.steps1()
+	}
 	if r.s.nuclear {
 		r.nuclearSteps()
 	}
@@ -242,16 +273,16 @@ func (r *recorder) month() error {
 			cl.Index, cl.Count = k, n
 		}
 	}
-	r.lastEnd = len(c.Log)
+	r.lastEnd = c.logTotal
 	if err := c.EndTurn(); err != nil && err != ErrGameOver {
 		return err
 	}
-	for _, l := range c.Log[r.seen:] {
+	for _, l := range r.logSince(r.seen, c.logTotal) {
 		if l.Category != "economy" {
 			r.logf("  %s %-10s %s", l.Date, l.Category, l.Text)
 		}
 	}
-	r.seen = len(c.Log)
+	r.seen = c.logTotal
 	if c.Date.Month == 1 || len(c.Wars) > 0 {
 		p := c.Player()
 		r.logf("%s GDP %.0f infl %.0f%% stab %.0f treas %.0f army %.0f GER %.0f SOV %.0f printed %.0f align %s",
@@ -275,7 +306,7 @@ func (r *recorder) overview() int {
 	var home, abroad []string
 	formations := 0
 	if r.turn > 1 {
-		for _, l := range c.Log[r.lastEnd:r.turnStart] {
+		for _, l := range r.logSince(r.lastEnd, r.turnStart) {
 			switch {
 			case l.Category == "economy" || strings.Contains(l.Text, "has lapsed") || strings.Contains(l.Text, "fully repaid"):
 			case strings.HasPrefix(l.Text, "New formation ready"):
@@ -306,9 +337,9 @@ func (r *recorder) overview() int {
 		b.WriteString("</ul>")
 	}
 	if r.turn > 1 && len(home) == 0 {
-		b.WriteString("<p><b>In Poland</b>: a quiet month.</p>")
+		b.WriteString("<p><b>In " + c.playerName() + "</b>: a quiet month.</p>")
 	}
-	list("In Poland", home)
+	list("In "+c.playerName(), home)
 	list("Abroad", abroad)
 	r.abroad(&b)
 	tab := "map"
@@ -324,7 +355,7 @@ func (r *recorder) overview() int {
 func (r *recorder) abroad(b *strings.Builder) {
 	c := r.c
 	now := map[string]nationMark{}
-	for _, id := range watched {
+	for _, id := range r.watched() {
 		if n := c.Nations[id]; n != nil {
 			now[id] = nationMark{n.MilitaryStock, n.Relations, c.Tension[id]}
 		}
@@ -347,7 +378,7 @@ func (r *recorder) abroad(b *strings.Builder) {
 		b.WriteString("</ul>")
 	}
 	b.WriteString(`<table class="walk-abroad"><tr><th></th><th>Army</th><th>Arms budget</th><th>Relations</th><th>War preparation</th></tr>`)
-	for _, id := range watched {
+	for _, id := range r.watched() {
 		n, m := c.Nations[id], now[id]
 		if n == nil || c.controller(id) != id {
 			continue
@@ -381,7 +412,7 @@ func (r *recorder) abroad(b *strings.Builder) {
 			war = fmt.Sprintf("%.0f / 100%s", m.tension, delta(m.tension, old.tension, false, true))
 		}
 		if c.AtWar(id) {
-			war = `<span class="neg">at war with Poland</span>`
+			war = `<span class="neg">at war with ` + c.playerName() + `</span>`
 		}
 		fmt.Fprintf(b, `<tr title="%s"><td>%s</td><td>%s%s</td><td>%.1f%% GDP</td><td>%.0f%s</td><td>%s</td></tr>`,
 			htmlEsc(n.Agenda), htmlEsc(n.Name), fmtNum(m.army), delta(m.army, old.army, true, id != "FRA" && id != "ROU" && id != "LVA" && id != "GBR"),
@@ -463,7 +494,7 @@ func (r *recorder) events() {
 		if !ok {
 			ch = 0
 		}
-		why := eventWhy[pe.ID]
+		why := r.eventWhy(pe.ID)
 		if strings.HasPrefix(pe.ID, "peace:") {
 			ch = 0
 			why = "The enemy offers peace and our allies are no longer fighting: we take it."
@@ -471,6 +502,9 @@ func (r *recorder) events() {
 				ch = 1 // do not abandon allies
 				why = "Our allies are still fighting: a separate peace would break the alliance and leave us alone later."
 			}
+		}
+		if strings.HasPrefix(pe.ID, "peace:") && r.ger() {
+			ch, why = r.germanPeace(pe)
 		}
 		if strings.HasPrefix(pe.ID, "ultimatum:") {
 			ch = 0 // refuse
@@ -519,6 +553,11 @@ var budgetSliders = []budgetSlider{
 
 // budget keeps the books balanced: no printing once the złoty exists.
 func (r *recorder) budget() {
+	if r.ger() {
+		r.germanBudget()
+		r.policies()
+		return
+	}
 	c := r.c
 	p := c.Player()
 	y := c.Date.Year
@@ -683,7 +722,7 @@ func (r *recorder) policies() {
 func (r *recorder) money() {
 	c := r.c
 	p := c.Player()
-	if c.Date.Year == 1921 && !r.done["walk_loan"] {
+	if c.Date.Year == 1921 && !r.done["walk_loan"] && !r.ger() {
 		for _, partner := range []string{"USA", "GBR", "FRA"} {
 			pre := r.capture()
 			res, err := c.Propose(ProposalRequest{Partner: partner, Type: AgreementLoan, Terms: Terms{Amount: 400,
@@ -722,7 +761,7 @@ func (r *recorder) money() {
 	for _, pr := range append([]*Proposal(nil), c.Proposals...) {
 		t := pr.Terms
 		if pr.Type == AgreementLoan && t.InterestRate <= 0.06 && !t.has(CondAdviser) && !t.has(CondCollateral) {
-			if pr.Partner == "FRA" && t.Amount >= 300 && c.Date.Year >= 1936 {
+			if pr.Partner == "FRA" && t.Amount >= 300 && c.Date.Year >= 1936 && !r.ger() {
 				r.snap("credit", "A French credit", "agreements", "", "#offers", fmt.Sprintf(`
 <p>Offers from abroad wait here for an answer. France, worried by German rearmament, offers %.0f mln zł at %.1f%% for %d years.</p>
 <p>Cheap credit from an ally is worth taking: it goes into the army and the COP factories. The recorded player accepts loans at up to 6%% without humiliating conditions (a foreign adviser or pledged monopolies).</p>`, t.Amount, t.InterestRate*100, t.DurationMonths/12))
@@ -744,7 +783,9 @@ func (r *recorder) money() {
 	}
 	if !p.CurrencyReformed {
 		if ok, _ := c.CanReformCurrency(); ok {
-			r.snap("reform", "The złoty", "map", "", "#reform-box", textReform(c))
+			if !r.ger() {
+				r.snap("reform", "The złoty", "map", "", "#reform-box", textReform(c))
+			}
 			pre := r.capture()
 			if err := c.ReformCurrency(); err == nil {
 				r.click(pre, "Economy (left panel)", "", "", WalkClick{Target: "#reform-box button", Action: "Click <b>Introduce the złoty</b>",
@@ -813,7 +854,7 @@ func (r *recorder) projects() {
 	if c.Date.Before(1923, 1) || len(c.Wars) > 0 {
 		return
 	}
-	for _, pr := range walkProjects {
+	for _, pr := range r.projectList() {
 		if r.done["walk_project_"+pr[0]+pr[1]] {
 			continue
 		}
@@ -859,6 +900,12 @@ func (r *recorder) military() {
 	if c.Date.Year >= 1936 {
 		units = []string{"armour", "fighter", "infantry", "anti"}
 	}
+	rivals := fmt.Sprintf("Germany's army is %s, ours %s.", fmtNum(c.Nations["GER"].MilitaryStock), fmtNum(c.warPowerNow()))
+	if r.ger() {
+		want, units = r.germanQueue()
+		rivals = fmt.Sprintf("Our army is %s; France's %s, the Red Army's %s.", fmtNum(c.warPowerNow()),
+			fmtNum(c.Nations["FRA"].MilitaryStock), fmtNum(c.Nations["SOV"].MilitaryStock))
+	}
 	var ordered []string
 	for _, u := range units {
 		if len(c.Military.Queue) >= want {
@@ -870,8 +917,8 @@ func (r *recorder) military() {
 			ordered = append(ordered, ut.Name)
 			r.click(pre, "Military tab", "military", "", WalkClick{Target: fmt.Sprintf(`#tab-military [data-build="%s"][data-n="1"]`, u),
 				Action: "Click <b>+1</b> next to <b>" + ut.Name + "</b>",
-				Why: fmt.Sprintf("A %s costs %.0f mln zł and %.1f a month to keep. We keep %d orders in the queue so the arms factories never stand idle; Germany's army is %s, ours %s.",
-					strings.ToLower(ut.Name), ut.Cost, ut.Upkeep, want, fmtNum(c.Nations["GER"].MilitaryStock), fmtNum(c.warPowerNow()))})
+				Why: fmt.Sprintf("A %s costs %.0f mln zł and %.1f a month to keep. We keep %d orders in the queue so the arms factories never stand idle. %s",
+					strings.ToLower(ut.Name), ut.Cost, ut.Upkeep, want, rivals)})
 		}
 	}
 	if len(ordered) > 0 {
@@ -896,14 +943,13 @@ func (r *recorder) diplomacy() {
 		return
 	}
 	labels := map[string]string{TreatyAlliance: "Alliance", TreatyGuarantee: "Guarantee", TreatyNAP: "Pact"}
-	for _, d := range [][2]string{{"ROU", TreatyAlliance}, {"FRA", TreatyAlliance}, {"GBR", TreatyGuarantee},
-		{"SOV", TreatyNAP}, {"LVA", TreatyAlliance}, {"CZE", TreatyAlliance}} {
+	for _, d := range r.treatyList() {
 		pre := r.capture()
 		if res, err := c.ProposeTreaty(d[0], d[1]); err == nil && res.Accepted {
 			name := c.Nations[d[0]].Name
 			r.click(pre, "Diplomacy tab", "world", "", WalkClick{Target: fmt.Sprintf(`#tab-world [data-treaty="%s"][data-partner="%s"]`, d[1], d[0]),
 				Action: fmt.Sprintf("In the row of <b>%s</b>, click <b>%s</b>", name, labels[d[1]]),
-				Why:    treatyWhy[d[0]] + " A green button means the partner is likely to accept. Alliances are the cheapest deterrence there is."})
+				Why:    r.treatyWhy(d[0]) + " A green button means the partner is likely to accept. Alliances are the cheapest deterrence there is."})
 			r.decided("%s with %s.", labels[d[1]], name)
 		}
 	}
@@ -911,6 +957,10 @@ func (r *recorder) diplomacy() {
 
 // war: the general staff fights; the player sets the directives.
 func (r *recorder) war() {
+	if r.ger() {
+		r.germanWar()
+		return
+	}
 	c := r.c
 	for _, w := range c.Wars {
 		posture := "defend"
@@ -940,6 +990,10 @@ func (r *recorder) war() {
 
 // final records the end of the campaign.
 func (r *recorder) final() {
+	if r.ger() {
+		r.snap("end", "The end of the walkthrough", "map", "political", "#btn-report", r.germanEnd())
+		return
+	}
 	if r.s.nuclear {
 		r.snap("end", "The end of the walkthrough", "map", "political", "#btn-report", textEndNuclear(r.c, r.bombDate))
 		return

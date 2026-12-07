@@ -14,6 +14,10 @@ func pctf(v float64) string { return fmt.Sprintf("%.0f%%", v*100) }
 // eventStep records a step for the events worth explaining, with the event
 // window open.
 func (r *recorder) eventStep(pe PendingEvent) {
+	if r.ger() {
+		r.germanEventStep(pe)
+		return
+	}
 	c := r.c
 	ch := r.s.choices[pe.ID]
 	if ch >= len(pe.Choices) {

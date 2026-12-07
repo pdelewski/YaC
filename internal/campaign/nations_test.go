@@ -124,3 +124,79 @@ func TestLocalise(t *testing.T) {
 		t.Errorf("Poland's own text changed: %q", got)
 	}
 }
+
+// Played as Germany: invading Poland brings in Britain and France, the
+// protocol divides Poland, and every German war is the player's decision.
+func TestGermanInvasionOfPoland(t *testing.T) {
+	c := nationCampaign(t, "GER")
+	c.Date = Date{1939, 9}
+	c.Flags[FlagNazi], c.Flags[FlagPartitionPact] = true, true
+	c.addTreaty(TreatyGuarantee, "GBR", "POL", "British guarantee of Poland", "GER")
+	c.addTreaty(TreatyNAP, "GER", "SOV", "Molotov–Ribbentrop Pact", "")
+	if err := c.DeclareWar("POL"); err != nil {
+		t.Fatal(err)
+	}
+	if !c.AtWar("FRA") || !c.AtWar("GBR") {
+		t.Fatalf("France and Britain should declare war: FRA %v GBR %v", c.AtWar("FRA"), c.AtWar("GBR"))
+	}
+	c.makePeace(c.war("POL"), "annex")
+	if c.controller("POL") != "GER" {
+		t.Fatal("Poland should be partitioned")
+	}
+	for i, r := range c.Regions {
+		switch r.Name {
+		case "Warsaw Voivodeship":
+			if c.regionController(i) != "GER" {
+				t.Errorf("Warsaw held by %s", c.regionController(i))
+			}
+		case "Lwów Voivodeship":
+			if c.regionController(i) != "SOV" {
+				t.Errorf("Lwów held by %s", c.regionController(i))
+			}
+		}
+	}
+	for _, w := range c.AIWars {
+		if contains(w.SideB, "POL") {
+			t.Errorf("%s goes on after the partition", w.Name)
+		}
+	}
+	// No AI script starts Germany's wars for it.
+	playUntil(t, c, 1941, 8, map[string]int{"ger_barbarossa": 1, "ger_gelb": 2})
+	if c.aiWarBetween("GER", "SOV") != nil || c.AtWar("SOV") {
+		t.Error("Barbarossa started without the player")
+	}
+}
+
+// The German walkthrough reaches Barbarossa and the war in the East.
+func TestGermanWalkthrough(t *testing.T) {
+	h := &Handler{world: loadWorld(t)}
+	w, err := h.walkRecording("barbarossa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, s := range w.Steps {
+		if s.Kind == "click" && (s.Click == nil || s.Click.Why == "" || s.Click.Action == "") {
+			t.Errorf("step %d: click without action or reason", s.N)
+		}
+		if s.Kind != "click" && strings.TrimSpace(s.Text) == "" {
+			t.Errorf("step %d %s: no text", s.N, s.ID)
+		}
+		seen[s.ID] = true
+	}
+	for _, id := range []string{"start", "ger_ruhr", "ger_hitler", "ger_anschluss", "ger_weiss", "ger_gelb", "ger_barbarossa", "barbarossa-map", "winter", "end"} {
+		if !seen[id] {
+			t.Errorf("missing step %s", id)
+		}
+	}
+	c, err := w.load(len(w.Steps))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.me() != "GER" || c.GameOver || !c.AtWar("SOV") {
+		t.Fatalf("at the end: player %s, game over %v, at war with the USSR %v", c.me(), c.GameOver, c.AtWar("SOV"))
+	}
+	if !c.controlsRegion("Kiev") || c.controller("POL") != "GER" {
+		t.Errorf("Kiev held %v, Poland controlled by %s", c.controlsRegion("Kiev"), c.controller("POL"))
+	}
+}
