@@ -362,6 +362,25 @@ var events = []Event{
 			{Label: "Decline", Effect: "Germany −20",
 				apply: func(c *Campaign) { c.changeRelations("GER", -20, -10) }},
 		}},
+	{ID: "france_attacked", Title: "Germany attacks France", Year: 1939, Month: 9, Watch: true,
+		Cond: func(c *Campaign) bool {
+			return c.aiWarBetween("GER", "FRA") != nil && c.allied(PlayerNation, "FRA") && !c.AtWar("GER") && !c.allied(PlayerNation, "GER")
+		},
+		Text: "The Wehrmacht has turned west and pours into the Low Countries and France. The Franco-Polish alliance obliges Poland to strike from the east — now, while most of the German army faces the Maginot Line. Stay out, and Poland may face Germany alone later.",
+		Choices: []EventChoice{
+			{Label: "Honour the alliance — attack Germany", Effect: "War with Germany, fighting alongside France and Britain",
+				apply: func(c *Campaign) { c.joinWestAgainstGermany() }},
+			{Label: "Stay out of the war", Effect: "The French alliance ends; France and Britain −40",
+				apply: func(c *Campaign) {
+					if t := c.treaty(PlayerNation, "FRA", TreatyAlliance); t != nil {
+						c.removeTreaty(t)
+					}
+					c.changeRelations("FRA", -40, -30)
+					c.changeRelations("GBR", -40, -20)
+					c.changeRelations("GER", 10, 5)
+					c.logf("diplomacy", "Poland stays out of the war; France calls it betrayal and the alliance is dead.")
+				}},
+		}},
 	{ID: "potsdam", Title: "The peace conference", Year: 1940, Month: 1, Watch: true,
 		Cond: func(c *Campaign) bool { return c.Flags[FlagGermanyDefeated] && c.Flags[FlagFoughtGermany] },
 		Text: "Germany is defeated. The victors redraw the map of Central Europe, and Poland, which fought from the first day, presents its claims.",
@@ -379,7 +398,9 @@ var events = []Event{
 				}},
 		}},
 	{ID: "reckoning", Title: "Judgement of the victors", Year: 1940, Month: 1, Watch: true,
-		Cond: func(c *Campaign) bool { return c.Flags[FlagGermanyDefeated] && c.Flags[FlagGermanAligned] },
+		Cond: func(c *Campaign) bool {
+			return c.Flags[FlagGermanyDefeated] && c.Flags[FlagGermanAligned] && !c.Flags[FlagFoughtGermany]
+		},
 		Text: "Germany is defeated — and Poland stood at its side. The victors meet to decide what becomes of Hitler's ally. Moscow wants back every acre Poland took from it; London and Washington will let Poland survive, disarmed and chastened.",
 		OnFire: func(c *Campaign) {
 			c.Flags[FlagGermanAligned] = false

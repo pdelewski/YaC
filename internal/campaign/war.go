@@ -50,9 +50,10 @@ type War struct {
 	MonthTaken []string `json:"month_taken"`
 	MonthFreed []string `json:"month_freed"`
 	// The map war: the enemy's main thrusts this month and last week's attacks.
-	Thrusts []int           `json:"thrusts,omitempty"`
-	Attacks [][2]int        `json:"attacks,omitempty"`
-	forces  map[int]float64 // enemy forces by region this week
+	PeaceOffered int             `json:"peace_offered,omitempty"` // week of the last enemy peace offer
+	Thrusts      []int           `json:"thrusts,omitempty"`
+	Attacks      [][2]int        `json:"attacks,omitempty"`
+	forces       map[int]float64 // enemy forces by region this week
 }
 
 // warPower is the army in the field once reservists are mobilised.
@@ -230,7 +231,13 @@ func (c *Campaign) enemyCommitment(w *War) float64 {
 		if an == nil || powerProfiles[a].Neighbour && a != "GER" && a != "SOV" {
 			continue // small neighbours fight on the Polish front
 		}
-		other += c.reliability(a) * math.Min(1.5, an.MilitaryStock/math.Max(e.MilitaryStock, 1))
+		weight := c.reliability(a) * math.Min(1.5, an.MilitaryStock/math.Max(e.MilitaryStock, 1))
+		if c.aiWarBetween(w.Enemy, a) != nil {
+			// Actually fighting on its own front: the enemy must man it in
+			// earnest, whatever the ally's size.
+			weight = 0.25 + math.Min(1.5, an.MilitaryStock/math.Max(e.MilitaryStock, 1))
+		}
+		other += weight
 	}
 	return clamp(0.9-0.8*other, 0.35, 0.9)
 }
@@ -693,6 +700,11 @@ func (c *Campaign) offerPeace(w *War, terms string) {
 		ID: "peace:" + w.Enemy, Title: "Peace offer from " + e.Name, Date: c.Date.String(), Text: text,
 		Choices: []EventChoice{{Label: "Accept", Effect: terms}, {Label: "Fight on", Effect: ""}},
 	})
+	if still := c.alliesStillFighting(w); len(still) > 0 {
+		pe := &c.PendingEvents[len(c.PendingEvents)-1]
+		pe.Text += fmt.Sprintf(" A separate peace would abandon %s, still at war with %s: the alliance would not survive it.",
+			strings.Join(still, " and "), e.Name)
+	}
 }
 
 func (c *Campaign) resolvePeaceEvent(id string, choice int) error {
@@ -792,6 +804,17 @@ func (c *Campaign) makePeace(w *War, terms string) {
 		c.annexRegion(c.regionByName(n))
 	}
 	sort.Strings(returned)
+	for _, name := range c.alliesStillFighting(w) {
+		for _, a := range w.Allies {
+			if c.Nations[a].Name == name {
+				if t := c.treaty(PlayerNation, a, TreatyAlliance); t != nil {
+					c.removeTreaty(t)
+				}
+				c.changeRelations(a, -40, -30)
+				c.logf("diplomacy", "%s will not forgive the separate peace: the alliance is over.", name)
+			}
+		}
+	}
 	c.removeWar(w)
 	c.Tension[w.Enemy] = 0
 	c.changeRelations(w.Enemy, 30, 10)
@@ -987,6 +1010,37 @@ func (c *Campaign) Fronts() []FrontView {
 		out = append(out, f)
 	}
 	return out
+}
+
+// alliesStillFighting: Polish allies at war with w's enemy on their own.
+func (c *Campaign) alliesStillFighting(w *War) []string {
+	var out []string
+	for _, a := range w.Allies {
+		if c.controller(a) == a && c.aiWarBetween(w.Enemy, a) != nil && c.allied(PlayerNation, a) {
+			out = append(out, c.Nations[a].Name)
+		}
+	}
+	return out
+}
+
+// joinWestAgainstGermany: Poland honours its alliance and attacks Germany
+// while it is at war in the west.
+func (c *Campaign) joinWestAgainstGermany() {
+	aw := c.aiWarBetween("GER", "FRA")
+	w := c.startWar("GER", true)
+	w.Aggressor = false // a war of alliance, not of conquest: the guarantees hold
+	if aw != nil {
+		for _, a := range aw.SideB {
+			if a != PlayerNation && c.controller(a) == a && !contains(w.Allies, a) {
+				w.Allies = append(w.Allies, a)
+			}
+		}
+	}
+	c.Flags[FlagFoughtGermany] = true
+	c.Player().Stability = clamp(c.Player().Stability+5, 0, 100)
+	c.changeRelations("FRA", 15, 10)
+	c.changeRelations("GBR", 15, 10)
+	c.logf("war", "WAR: Poland honours its alliance with France and attacks Germany.")
 }
 
 // acceptReckoning: Poland, Germany's defeated ally, submits to the victors.

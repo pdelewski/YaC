@@ -509,6 +509,10 @@ func (c *Campaign) regionDefence() (map[int]float64, map[int]map[string]float64)
 	return total, contrib
 }
 
+// enemyReserve: the share of the enemy's committed army held back to meet
+// Polish attacks wherever they come.
+const enemyReserve = 0.2
+
 // deployEnemy spreads the enemy's committed army over its provinces facing
 // Poland, concentrating on the month's main thrusts.
 func (c *Campaign) deployEnemy(w *War, def map[int]float64, rng *rand.Rand, newMonth bool) {
@@ -563,7 +567,7 @@ func (c *Campaign) deployEnemy(w *War, def map[int]float64, rng *rand.Rand, newM
 	}
 	committed := e.MilitaryStock * c.enemyCommitment(w)
 	for _, t := range theirs {
-		w.forces[t] = committed * weights[t] / sum
+		w.forces[t] = committed * (1 - enemyReserve) * weights[t] / sum
 	}
 }
 
@@ -683,7 +687,7 @@ func (c *Campaign) planOffensive(auto []*Army, need map[int]float64) {
 	}
 	depth := c.depthFromPoland()
 	for _, w := range c.Wars {
-		if w.Posture != "attack" || c.warPowerNow()+c.alliedFrontSupport(w) < 1.2*w.EnemyFront {
+		if w.Posture != "attack" || c.polFront(w) < 1.2*w.EnemyFront {
 			continue
 		}
 		bestT, bestR, bestScore := 0, 0, 0.0
@@ -829,7 +833,8 @@ func (c *Campaign) spaceFactor(r int) float64 {
 
 // enemyHoldStrength is the defence of an enemy-held province.
 func (c *Campaign) enemyHoldStrength(w *War, t int) float64 {
-	return w.forces[t]*c.enemyEdge(w)*c.Regions[t].Defence*1.1 + 1
+	reserve := c.Nations[w.Enemy].MilitaryStock * c.enemyCommitment(w) * enemyReserve
+	return (w.forces[t]+reserve)*c.enemyEdge(w)*c.Regions[t].Defence*1.1 + 1
 }
 
 // moveArmies advances armies under move orders.
@@ -966,7 +971,7 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		edge := c.enemyEdge(w)
 		// An enemy weaker overall stays on the defensive and only strikes
 		// where Polish lines are thin; so does one attacked by Poland.
-		threshold := 1.1 + 0.6*clamp(1.3-w.EnemyFront/math.Max(c.warPowerNow(), 1), 0, 1)
+		threshold := 1.1 + 0.6*clamp(1.3-w.EnemyFront/math.Max(c.polFront(w)-c.alliedFrontSupport(w), 1), 0, 1)
 		if w.Aggressor {
 			threshold = math.Max(threshold, 1.5)
 		}
@@ -1010,7 +1015,7 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 	// Like the enemy's, Polish breakthroughs are limited by overall superiority.
 	polLimits, polTaken := map[string]int{}, map[string]int{}
 	for _, w := range c.Wars {
-		overall := (c.warPowerNow() + c.alliedFrontSupport(w)) / math.Max(w.EnemyFront, 1)
+		overall := c.polFront(w) / math.Max(w.EnemyFront, 1)
 		polLimits[w.Enemy] = 1
 		if overall > 2 {
 			polLimits[w.Enemy] += int(rng.Float64() + (overall-2)/3)
@@ -1120,13 +1125,14 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		}
 	}
 	// How many breakthroughs an enemy achieves in a week depends on its
-	// overall superiority over Poland and its allies (one province a week at
-	// 3:1); local superiority decides where.
+	// overall superiority over Poland and its allies; local superiority
+	// decides where.
 	sort.SliceStable(falls, func(i, j int) bool { return falls[i].ratio > falls[j].ratio })
 	taken, limits := map[string]int{}, map[string]int{}
 	for _, w := range c.Wars {
-		overall := w.EnemyFront / math.Max(c.warPowerNow()+c.alliedFrontSupport(w), 1)
-		limits[w.Enemy] = int(overall/3 + rng.Float64())
+		overall := w.EnemyFront / math.Max(c.polFront(w), 1)
+		// Near parity the front stalls; at 3:1 about one province a week.
+		limits[w.Enemy] = int(math.Max(0, (overall-0.8)/2.2) + rng.Float64())
 	}
 	for _, f := range falls {
 		if taken[f.enemy] >= limits[f.enemy] {
@@ -1160,7 +1166,7 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		}
 		// Comparable figures: the whole army and the allies' help against the
 		// enemy's committed forces (defensive bonuses come on top locally).
-		w.PolFront = c.warPowerNow() + c.alliedFrontSupport(w)
+		w.PolFront = c.polFront(w)
 		e := c.Nations[w.Enemy]
 		w.EnemyFront = e.MilitaryStock * c.enemyCommitment(w) * c.enemyEdge(w)
 		ratio := w.EnemyFront / math.Max(w.PolFront, 1)
@@ -1169,6 +1175,19 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		c.Player().Stability = clamp(c.Player().Stability-0.4*polLossByWar[w.Enemy]/math.Max(w.PolStart, 1)*100, 0, 100)
 		c.checkExhaustion(w, ratio)
 	}
+}
+
+// polFront: the Polish army's share facing w's enemy (split between fronts
+// by the enemy forces on each) plus the allies' help there.
+func (c *Campaign) polFront(w *War) float64 {
+	share, total := 1.0, 0.0
+	for _, o := range c.Wars {
+		total += o.EnemyFront
+	}
+	if len(c.Wars) > 1 && total > 0 {
+		share = w.EnemyFront / total
+	}
+	return c.warPowerNow()*share + c.alliedFrontSupport(w)
 }
 
 // balanceText describes the enemy/Polish force ratio.
@@ -1199,11 +1218,22 @@ func (c *Campaign) checkExhaustion(w *War, ratio float64) {
 			held += c.Regions[r].Value
 		}
 	}
+	if w.PeaceOffered > 0 && w.Weeks-w.PeaceOffered < 8 {
+		return // a refused offer is not repeated at once
+	}
+	// A power gives up land only when it is beaten, not merely because a
+	// province has been lost.
+	beaten := w.Weeks >= 8 && (ratio < 0.7 || e.MilitaryStock < w.EnemyStart*0.6)
+	terms := ""
 	switch {
-	case held > 0.08 || e.MilitaryStock < w.EnemyStart*0.3:
-		c.offerPeace(w, "annex")
+	case e.MilitaryStock < w.EnemyStart*0.3 || held > 0.25 || held > 0.08 && beaten:
+		terms = "annex"
 	case e.MilitaryStock < w.EnemyStart*0.5 || (w.Weeks > 26 && ratio < 0.9):
-		c.offerPeace(w, "white")
+		terms = "white"
+	}
+	if terms != "" {
+		w.PeaceOffered = w.Weeks
+		c.offerPeace(w, terms)
 	}
 }
 

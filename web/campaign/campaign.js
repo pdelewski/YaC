@@ -148,6 +148,7 @@ function renderBudgetForm(b) {
         html += slider('share-' + k, label, draft.shares[k] * 100, 0, 80, 1,
             `${num(share * 100)}% · ${num(spending * share, 1)} mln/mo`);
     }
+    html += budgetProjection(draft, b);
     html += `<div class="budget-buttons">
         <button id="btn-budget-apply" class="ok" ${budgetDraft ? '' : 'disabled'}>Apply budget</button>
         <button id="btn-budget-reset" ${budgetDraft ? '' : 'disabled'}>Reset</button></div>
@@ -170,6 +171,22 @@ function renderBudgetForm(b) {
         render();
     };
     $('btn-budget-reset').onclick = () => { budgetDraft = null; render(); };
+}
+
+// budgetProjection estimates next month's balance under the draft budget.
+function budgetProjection(draft, b) {
+    const r = state.last_budget;
+    const p = state.nations.POL;
+    const revenue = (r.revenue || 0) + (r.tax_revenue || 0) * (draft.tax_rate / Math.max(b.tax_rate, 0.01) - 1);
+    const spending = Math.max(0, revenue) * draft.spending_ratio;
+    const balance = revenue - spending - (r.projects || 0) - (r.debt_service || 0);
+    const months = balance < 0 ? (p.treasury || 0) / -balance : Infinity;
+    let verdict;
+    if (balance >= 0) verdict = `<span class="pos">surplus ${num(balance, 1)} mln/mo</span>`;
+    else if (months >= 12) verdict = `deficit ${num(-balance, 1)} mln/mo — the treasury lasts over a year`;
+    else if (months >= 1) verdict = `<span class="neg">deficit ${num(-balance, 1)} mln/mo — treasury empty in ${num(months)} months, then printing</span>`;
+    else verdict = `<span class="neg">deficit ${num(-balance, 1)} mln/mo will be printed — inflation will rise</span>`;
+    return `<div class="note">Projected (with projects and debt service): ${verdict}</div>`;
 }
 
 function slider(key, label, value, min, max, step, shown) {

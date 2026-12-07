@@ -209,7 +209,12 @@ func (c *Campaign) worldTick() {
 			continue
 		}
 		ratio := a / b
-		w.Progress += clamp(9*(ratio-1), -12, 12) + (rng.Float64()-0.5)*4
+		delta := clamp(9*(ratio-1), -12, 12) + (rng.Float64()-0.5)*4
+		// Russia's depth: a war against the USSR goes slowly for the attacker.
+		if delta > 0 && contains(w.SideB, "SOV") || delta < 0 && contains(w.SideA, "SOV") {
+			delta *= 0.5
+		}
+		w.Progress += delta
 		// Attrition, spread over members by size.
 		c.attrition(w.SideA, b*0.02, a)
 		c.attrition(w.SideB, a*0.02, b)

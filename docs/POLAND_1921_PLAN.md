@@ -456,6 +456,23 @@ in phase 8.
     without the West.
   - Printing money and collateral seizures are reported once (and every
     January), not every month.
+- Second round:
+  - "Germany attacks France": a French ally may strike Germany while the
+    Wehrmacht is in the west, or stay out and lose the alliance. Allies
+    actually at war with the enemy pull its forces away in earnest
+    (0.25 + relative size, regardless of reliability).
+  - Peace: a beaten enemy cedes land only when it is losing (8+ weeks and
+    outnumbered or bled), not because it has lost one province; a refused
+    offer returns after 8 weeks. A separate peace while allies fight on
+    ends those alliances (the offer says so).
+  - The enemy keeps 20% of its committed army as a mobile reserve that
+    stiffens any province Poland attacks; near parity the front stalls
+    (breakthroughs follow (ratio − 0.8)/2.2 a week).
+  - With two fronts, the Polish army is split between them by the enemy
+    forces on each, in the report and in the combat odds.
+  - Russia's depth: AI wars against the USSR progress at half speed.
+  - The budget panel projects next month's balance with projects and debt
+    service, and says when the treasury runs dry and printing begins.
 
 ### Industry — plants, resources, war production
 - `industry.go`: twelve plant types built level by level as province

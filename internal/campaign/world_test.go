@@ -30,7 +30,8 @@ func TestGermanAllianceWorldWar(t *testing.T) {
 
 func TestSovietAlliancePostwar(t *testing.T) {
 	c := mapCampaign(t)
-	choices := map[string]int{"danzig_demands": 1, "hitler": 2}
+	// Fight on: a separate peace with Germany would end the alliances.
+	choices := map[string]int{"danzig_demands": 1, "hitler": 2, "peace:GER": 1}
 	playUntil(t, c, 1938, 11, choices)
 	c.Nations["SOV"].Relations = 90
 	c.Flags[FlagSovietInfluence] = true
