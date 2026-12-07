@@ -60,7 +60,7 @@ func (h *Handler) walkRecording(plan string) (*WalkRecording, error) {
 // walkthrough lists the walkthroughs, and the steps of the one asked for
 // (?plan=id).
 func (h *Handler) walkthrough(r *http.Request) (interface{}, error) {
-	out := map[string]interface{}{"plans": walkPlans}
+	out := map[string]interface{}{"plans": walkPlans, "starts": walkStarts}
 	plan := r.URL.Query().Get("plan")
 	if plan == "" {
 		return out, nil
@@ -73,14 +73,62 @@ func (h *Handler) walkthrough(r *http.Request) (interface{}, error) {
 	return out, nil
 }
 
-// walkthroughLoad replaces the game with the snapshot of a step.
+// WalkStart is a turning point of a recorded campaign to play on from:
+// the game as the recorded player left it at the step with this title.
+type WalkStart struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Nation  string `json:"nation"`
+	Summary string `json:"summary"`
+	plan    string
+	date    string
+	step    string // the title of the step
+}
+
+var walkStarts = []WalkStart{
+	{ID: "barbarossa", Title: "Germany, June 1941: Barbarossa", Nation: "GER",
+		Summary: "Poland partitioned, France beaten, Britain at peace. The decision to attack the Soviet Union is yours — and then the army groups, the weeks and the battles.",
+		plan:    "barbarossa", date: "Jun 1941", step: "Operation Barbarossa"},
+}
+
+// startStep: the step of a turning point.
+func (w *WalkRecording) startStep(s WalkStart) int {
+	for _, st := range w.Steps {
+		if st.Date == s.date && st.Title == s.step {
+			return st.N
+		}
+	}
+	return 0
+}
+
+// walkthroughLoad replaces the game with the snapshot of a step, or of a
+// turning point (start).
 func (h *Handler) walkthroughLoad(r *http.Request) (interface{}, error) {
 	var req struct {
-		Plan string `json:"plan"`
-		Step int    `json:"step"`
+		Plan  string `json:"plan"`
+		Step  int    `json:"step"`
+		Start string `json:"start"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
+	}
+	if req.Start != "" {
+		found := false
+		for _, s := range walkStarts {
+			if s.ID == req.Start {
+				req.Plan, found = s.plan, true
+				w, err := h.walkRecording(s.plan)
+				if err != nil {
+					return nil, err
+				}
+				if req.Step = w.startStep(s); req.Step == 0 {
+					return nil, &ActionError{"The turning point was not reached in the recording."}
+				}
+			}
+		}
+		if !found {
+			return nil, &ActionError{"No such starting point: " + req.Start}
+		}
 	}
 	w, err := h.walkRecording(req.Plan)
 	if err != nil {

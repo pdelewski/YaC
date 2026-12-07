@@ -174,6 +174,23 @@ func TestGermanWalkthrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Every turning point can be started from, with its decision waiting.
+	for _, st := range walkStarts {
+		if st.plan != "barbarossa" {
+			continue
+		}
+		n := w.startStep(st)
+		if n == 0 {
+			t.Fatalf("turning point %s not found", st.ID)
+		}
+		c, err := w.load(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.me() != st.Nation || c.Date.String() != st.date || len(c.PendingEvents) == 0 || c.PendingEvents[0].ID != "ger_barbarossa" {
+			t.Errorf("turning point %s: %s %s, pending %v", st.ID, c.me(), c.Date, c.PendingEvents)
+		}
+	}
 	seen := map[string]bool{}
 	for _, s := range w.Steps {
 		if s.Kind == "click" && (s.Click == nil || s.Click.Why == "" || s.Click.Action == "") {

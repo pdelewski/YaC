@@ -2257,6 +2257,21 @@ function bindTopbar() {
         $('newgame-nations').innerHTML = list.map((n) => `<label class="nation-pick"><input type="radio" name="nation" value="${n.id}"
             ${n.id === me() ? 'checked' : ''}><b>${esc(n.name)}</b><span title="${esc(n.intro || '')}">${esc(NATION_TAGLINE[n.id] || '')}</span></label>`).join('');
         $('newgame').classList.remove('hidden');
+        api('/walkthrough').then((r) => {
+            const starts = r.starts || [];
+            $('newgame-starts').innerHTML = starts.length ? `<h3>Or start at a turning point</h3>
+                <p class="note">The game as a recorded campaign left it; from there it is yours.</p>
+                <div class="plan-cards">${starts.map((s) => `<button class="plan-card" data-start="${s.id}"><b>${esc(s.title)}</b>
+                <span>${esc(s.summary)}</span></button>`).join('')}</div>` : '';
+            $('newgame-starts').querySelectorAll('[data-start]').forEach((b) => b.onclick = async () => {
+                $('newgame').classList.add('hidden');
+                budgetDraft = null;
+                closeWalkthrough();
+                toast('Preparing the turning point: the campaign is played up to it (a few seconds, the first time only)…');
+                const data = await act('/walkthrough/load', { start: b.dataset.start });
+                if (data) { toast(`${b.querySelector('b').textContent}: the game is yours.`); showTab('map'); }
+            });
+        }).catch(() => { $('newgame-starts').innerHTML = ''; });
     };
     $('newgame-cancel').onclick = () => $('newgame').classList.add('hidden');
     document.querySelectorAll('#newgame [data-free]').forEach((b) => b.onclick = async () => {
