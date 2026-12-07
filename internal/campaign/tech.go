@@ -248,7 +248,7 @@ func (c *Campaign) TechStatus(t *Tech) (available bool, reason string) {
 			return false, "requires " + techByID[p].Name
 		}
 	}
-	if t.GateYear > 0 && c.Date.Before(t.GateYear, t.GateMonth) {
+	if t.GateYear > 0 && c.Date.Before(t.GateYear, t.GateMonth) && !c.Free {
 		return false, "not yet known to science (" + Date{t.GateYear, t.GateMonth}.String() + ")"
 	}
 	if strings.HasPrefix(t.Requires, "trade:") {

@@ -278,3 +278,10 @@ tr.selected td { background: rgba(255,213,74,0.08); }
 body.bigmap main { grid-template-columns: 1fr; }
 body.bigmap #left, body.bigmap #right { display: none; }
 #map-big.active { border-color: var(--accent); color: var(--accent); }
+.plan-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.plan-card { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 12px; background: rgba(255,255,255,0.03);
+    border: 1px solid var(--line); border-radius: 5px; color: inherit; font: inherit; cursor: pointer; }
+.plan-card:hover { border-color: var(--accent); background: rgba(255,213,74,0.07); }
+.plan-card b { color: var(--accent); font-size: 15px; }
+.plan-card span { font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.free-badge { font-size: 11px; color: #1a140e; background: var(--accent); border-radius: 3px; padding: 1px 5px; vertical-align: middle; }

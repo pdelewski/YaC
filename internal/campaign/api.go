@@ -70,6 +70,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		"/api/campaign/report":            h.report,
 		"/api/campaign/war/front":         h.warFront,
 		"/api/campaign/war/declare":       h.warDeclare,
+		"/api/campaign/war/join":          h.warJoin,
 		"/api/campaign/war/peace":         h.warPeace,
 		"/api/campaign/war/nuke":          h.warNuke,
 		"/api/campaign/military/nuke":     h.militaryNuke,
@@ -325,6 +326,7 @@ func (h *Handler) get(r *http.Request) (interface{}, error) { return h.view(), n
 func (h *Handler) newGame(r *http.Request) (interface{}, error) {
 	var req struct {
 		Seed int64 `json:"seed"`
+		Free bool  `json:"free"`
 	}
 	if r.Method == http.MethodPost && r.ContentLength > 0 {
 		if err := decode(r, &req); err != nil {
@@ -335,6 +337,10 @@ func (h *Handler) newGame(r *http.Request) (interface{}, error) {
 		req.Seed = time.Now().UnixNano()
 	}
 	h.c = h.newCampaign(req.Seed)
+	if req.Free {
+		h.c.Free = true
+		h.c.logf("world", "Free history: any nation can be fought, any war joined, every conquest kept; science is limited only by what Poland researches.")
+	}
 	return h.view(), nil
 }
 
@@ -660,6 +666,20 @@ func (h *Handler) warDeclare(r *http.Request) (interface{}, error) {
 		return nil, err
 	}
 	if err := h.c.DeclareWar(req.Partner); err != nil {
+		return nil, err
+	}
+	return h.view(), nil
+}
+
+func (h *Handler) warJoin(r *http.Request) (interface{}, error) {
+	var req struct {
+		War   string `json:"war"`
+		SideA bool   `json:"side_a"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := h.c.JoinAIWar(req.War, req.SideA); err != nil {
 		return nil, err
 	}
 	return h.view(), nil

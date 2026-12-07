@@ -523,6 +523,28 @@ government-in-exile play after capitulation.
   after 1949) strikes back: GDP −15%, stability −25. Bombed regions carry a ☢
   marker on the map. The 1945 Trinity event acknowledges a Polish bomb.
 
+### Free history
+
+- `Campaign.Free` (`POST /api/campaign/new {free: true}`; the New dialog
+  offers Historical or Free history). The walkthroughs stay historical.
+- `DeclareWar` needs no border; `annexable` is always true, so a peace keeps
+  every province held; `checkTotalConquest` ends a nation all of whose land
+  is Polish (`Control[id] = POL`). `TechStatus` ignores world-knowledge dates.
+- A war with no land front (`War.Distant`, set at the start and each month)
+  is fought by `distantMonth` (`free.go`): Polish reach (destroyers,
+  submarines, bombers, fighters, missiles, weighted; plus allied powers)
+  against the enemy's reachable share (Britain 30%, USA 20%, great powers
+  12%, others 6%). The weaker side loses ships and aircraft, both raid
+  trade (GDP), Poland loses stability; `Pressure` accumulates
+  3·ln(ratio)+1.5 a month. The enemy commits nothing to land fronts. After
+  six months it offers reparations (pressure > 30), an indemnity
+  (< −30, 4% of Polish GDP) or, after nine, a white peace.
+- New peace terms for every war: `indemnity` (Poland pays) and
+  `reparations` (the enemy pays).
+- `JoinAIWar(war, sideA)` (`POST /api/campaign/war/join`): Poland declares
+  war on every independent nation on the other side; the chosen side are
+  its allies in those wars.
+
 ### Living map
 
 - `web/campaign/mapfx.js`: `MapFx`, a transparent canvas (`#map-fx`) over

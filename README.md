@@ -52,6 +52,13 @@ Intermarium bloc.
 - **Industry**: mines, power plants, steelworks, refineries, armament,
   tank and aircraft works in specific provinces; coal, ore, oil, steel, fuel
   and power balances; war production capacity, blockade and evacuation.
+- **Free history** (chosen at *New*): any what-if. Declare war on any
+  nation — one without a land front (the USA, Britain, Sweden…) is fought
+  at sea, in the air and with money, and ends in a white peace, an
+  indemnity Poland pays or reparations it receives; join any war between
+  the powers on either side; keep every province held at the peace (a
+  nation that loses all its land ceases to exist); research anything once
+  its prerequisites are done, without the world's discovery dates.
 - **War**: field armies you compose, place and command on the map (hold,
   fighting retreat, move, attack) or leave to the general staff; enemy
   thrusts and intelligence, encirclement, weekly combat rounds, allies,

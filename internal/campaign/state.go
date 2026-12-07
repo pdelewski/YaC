@@ -78,7 +78,10 @@ type HistoryPoint struct {
 
 // Campaign is the complete, serialisable state of a game.
 type Campaign struct {
-	Seed        int64              `json:"seed"`
+	Seed int64 `json:"seed"`
+	// Free history: war with any nation, joining any war between the
+	// powers, keeping every conquest, research without world-knowledge dates.
+	Free        bool               `json:"free,omitempty"`
 	Turn        int                `json:"turn"`
 	Date        Date               `json:"date"`
 	Nations     map[string]*Nation `json:"nations"`

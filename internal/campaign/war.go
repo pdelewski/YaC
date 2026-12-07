@@ -56,6 +56,11 @@ type War struct {
 	Thrusts      []int           `json:"thrusts,omitempty"`
 	Attacks      [][2]int        `json:"attacks,omitempty"`
 	forces       map[int]float64 // enemy forces by region this week
+	// A war without a land front (free history): fought at sea, in the air
+	// and with money; Pressure > 0 when Poland is winning it.
+	Distant  bool    `json:"distant,omitempty"`
+	Pressure float64 `json:"pressure,omitempty"`
+	Months   int     `json:"months,omitempty"`
 }
 
 // warPower is the army in the field once reservists are mobilised.
@@ -226,6 +231,9 @@ func (c *Campaign) frontRegions(id string) (ours, theirs []int) {
 
 // enemyCommitment is the share of the enemy's army facing Poland.
 func (c *Campaign) enemyCommitment(w *War) float64 {
+	if w.Distant {
+		return 0 // no land front: its armies do not face Poland's
+	}
 	e := c.Nations[w.Enemy]
 	other := 0.0
 	for _, a := range w.Allies {
@@ -301,6 +309,10 @@ func (c *Campaign) startWar(id string, aggressor bool) *War {
 			o.Allocation *= 1 - w.Allocation
 		}
 	}
+	if len(c.Regions) > 0 {
+		ours, theirs := c.frontRegions(id)
+		w.Distant = len(ours) == 0 && len(theirs) == 0
+	}
 	c.Wars = append(c.Wars, w)
 	c.normaliseAllocations()
 	if c.WarHistory == nil {
@@ -365,9 +377,15 @@ func (c *Campaign) DeclareWar(id string) error {
 		return &ActionError{"Denounce the alliance first."}
 	}
 	front, _ := c.frontRegions(id)
-	if len(front) == 0 && !c.borders(id) {
+	if len(front) == 0 && !c.borders(id) && !c.Free {
 		return &ActionError{"Poland has no border with " + e.Name + "."}
 	}
+	c.goToWar(id)
+	return nil
+}
+
+// goToWar: Poland starts a war with id, breaking any pact with it.
+func (c *Campaign) goToWar(id string) {
 	if t := c.treaty(PlayerNation, id, TreatyNAP); t != nil {
 		c.removeTreaty(t)
 		for _, o := range c.NationOrder {
@@ -381,7 +399,6 @@ func (c *Campaign) DeclareWar(id string) error {
 	c.changeRelations("GBR", -10, -5)
 	c.changeRelations("USA", -5, -3)
 	c.startWar(id, true)
-	return nil
 }
 
 // borders reports a land border with id (works without map data, too).
@@ -468,6 +485,11 @@ func (c *Campaign) warTick() {
 			}
 		}
 		c.checkCapitulation()
+	}
+	for _, w := range append([]*War(nil), c.Wars...) {
+		if !c.GameOver {
+			c.distantMonth(w, rng)
+		}
 	}
 	c.Military.Power = c.militaryPower()
 	c.Player().MilitaryStock = c.Military.Power
@@ -697,6 +719,10 @@ func (c *Campaign) offerPeace(w *War, terms string) {
 		text = fmt.Sprintf("%s offers peace on the present front line: each side keeps what it holds.", e.Name)
 	case "annex":
 		text = fmt.Sprintf("%s is beaten and sues for peace: Poland keeps the land it has taken and gets back what it lost.", e.Name)
+	case "indemnity":
+		text = fmt.Sprintf("%s dictates peace: all occupied land is returned and Poland pays an indemnity of %.0f mln zł.", e.Name, c.indemnity(w))
+	case "reparations":
+		text = fmt.Sprintf("%s gives up: all occupied land is returned and it pays Poland reparations of %.0f mln zł.", e.Name, c.reparations(w))
 	}
 	c.PendingEvents = append(c.PendingEvents, PendingEvent{
 		ID: "peace:" + w.Enemy, Title: "Peace offer from " + e.Name, Date: c.Date.String(), Text: text,
@@ -742,6 +768,9 @@ func (c *Campaign) warScore(w *War) float64 {
 			s -= 8
 		}
 	}
+	if w.Distant {
+		return w.Pressure
+	}
 	s += 60 * (w.EnemyLoss/math.Max(w.EnemyStart, 1) - w.PolLoss/math.Max(w.PolStart, 1))
 	if w.Weeks > 0 {
 		s += 20 * clamp(1-w.EnemyFront/math.Max(w.PolFront, 1), -2, 1)
@@ -757,8 +786,12 @@ func (c *Campaign) ProposePeace(enemy, terms string) (*DiplomacyResult, error) {
 		return nil, &ActionError{"Not at war with that nation."}
 	}
 	score := c.warScore(w)
-	need := map[string]float64{"white": 5, "uti_possidetis": -15, "annex": 35}[terms]
-	if _, ok := map[string]bool{"white": true, "uti_possidetis": true, "annex": true}[terms]; !ok {
+	need, ok := map[string]float64{"white": 5, "uti_possidetis": -15, "annex": 35, "indemnity": -30, "reparations": 45}[terms]
+	if w.Distant {
+		// No land changes hands; money does.
+		need, ok = map[string]float64{"white": 5, "indemnity": math.Inf(-1), "reparations": 30}[terms]
+	}
+	if !ok {
 		return nil, &ActionError{"Unknown peace terms."}
 	}
 	if w.Weeks < 2 {
@@ -784,22 +817,35 @@ func (c *Campaign) makePeace(w *War, terms string) {
 		}
 		switch {
 		case o == w.Enemy && reg.Owner == PlayerNation:
-			if terms == "uti_possidetis" {
+			if terms == "uti_possidetis" { // indemnity and reparations return land like a white peace
 				ceded = append(ceded, reg.Name)
 				c.cedeProvince(r, w.Enemy)
 			} else {
 				delete(c.RegionControl, r)
 			}
 		case o == PlayerNation && reg.Owner == w.Enemy:
-			if terms == "white" || !c.annexable(r) {
+			if terms != "annex" && terms != "uti_possidetis" || !c.annexable(r) {
 				delete(c.RegionControl, r)
-				if terms != "white" {
+				if terms == "annex" || terms == "uti_possidetis" {
 					returned = append(returned, reg.Name)
 				}
 			} else {
 				gained = append(gained, reg.Name)
 			}
 		}
+	}
+	money := ""
+	switch terms {
+	case "indemnity":
+		amt := c.indemnity(w)
+		p.Treasury -= amt // what the treasury lacks is printed
+		money = fmt.Sprintf(". Poland pays an indemnity of %.0f mln zł", amt)
+		p.Stability -= 8
+	case "reparations":
+		amt := c.reparations(w)
+		p.Treasury += amt
+		e.GDP -= amt
+		money = fmt.Sprintf(". %s pays %.0f mln zł in reparations", e.Name, amt)
 	}
 	sort.Strings(gained)
 	for _, n := range gained {
@@ -820,6 +866,9 @@ func (c *Campaign) makePeace(w *War, terms string) {
 	c.removeWar(w)
 	c.Tension[w.Enemy] = 0
 	c.changeRelations(w.Enemy, 30, 10)
+	if c.Free && len(gained) > 0 {
+		c.checkTotalConquest(w.Enemy)
+	}
 	msg := fmt.Sprintf("Peace with %s", e.Name)
 	if len(gained) > 0 {
 		msg += ". Poland gains " + strings.Join(gained, ", ")
@@ -833,7 +882,7 @@ func (c *Campaign) makePeace(w *War, terms string) {
 		msg += ". Too far from Poland to hold, " + strings.Join(returned, ", ") + " go back"
 	}
 	p.Stability = clamp(p.Stability+5, 0, 100)
-	c.logf("war", "%s.", msg)
+	c.logf("war", "%s%s.", msg, money)
 }
 
 func (c *Campaign) removeWar(w *War) {
@@ -1095,6 +1144,9 @@ func (c *Campaign) returnRegion(r int) {
 // annexable: a treaty can make Polish only land bordering Poland as it
 // stood before the war (1921 territory or earlier annexations).
 func (c *Campaign) annexable(r int) bool {
+	if c.Free {
+		return true // free history: what is held at the peace is kept
+	}
 	for _, nb := range c.Regions[r].Neighbours {
 		if c.Regions[nb].Owner == PlayerNation || c.Annexed[nb] && c.regionController(nb) == PlayerNation {
 			return true

@@ -1,0 +1,209 @@
+package campaign
+
+import (
+	"fmt"
+	"math"
+	"math/rand"
+	"strings"
+)
+
+// Free history: the player may fight any nation, join any war between the
+// powers and keep every conquest. A war with a nation that has no land
+// front with Poland is fought at sea, in the air and with money.
+
+// reachWeight: how much a unit counts in a war without a land front.
+var reachWeight = map[string]float64{
+	"destroyer": 1, "submarine": 1, "bomber": 1, "fighter": 0.4, "jet_fighter": 0.5,
+	"helicopter": 0.2, "missile": 1.2,
+}
+
+// polishReach: Polish forces that can strike a distant enemy, plus the help
+// of allied powers fighting it.
+func (c *Campaign) polishReach(w *War) float64 {
+	p := 0.0
+	for id, n := range c.Military.Units {
+		if ut := unitTypeByID[id]; ut != nil && reachWeight[id] > 0 {
+			p += n * ut.Power * c.unitQuality(ut) * reachWeight[id]
+		}
+	}
+	for _, a := range w.Allies {
+		if an := c.Nations[a]; an != nil && c.controller(a) == a {
+			p += an.MilitaryStock * enemyReachShare(a) * 0.5
+		}
+	}
+	return p
+}
+
+// enemyReachShare: the part of a nation's forces that can fight far away.
+func enemyReachShare(id string) float64 {
+	switch {
+	case id == "GBR":
+		return 0.3 // the Royal Navy
+	case id == "USA":
+		return 0.2
+	case powerProfiles[id].Great:
+		return 0.12
+	}
+	return 0.06
+}
+
+func (c *Campaign) enemyReach(w *War) float64 {
+	e := c.Nations[w.Enemy]
+	return e.MilitaryStock * enemyReachShare(w.Enemy)
+}
+
+// distantMonth: a month of a war without a land front. Fleets and air
+// forces fight; each side raids the other's trade; the side that cannot
+// reach the other tires of a war it cannot win.
+func (c *Campaign) distantMonth(w *War, rng *rand.Rand) {
+	if len(c.Regions) > 0 {
+		ours, theirs := c.frontRegions(w.Enemy)
+		w.Distant = len(ours) == 0 && len(theirs) == 0
+	}
+	if !w.Distant {
+		return
+	}
+	e, p := c.Nations[w.Enemy], c.Player()
+	w.Months++
+	pol, enemy := c.polishReach(w), c.enemyReach(w)
+	ratio := pol / math.Max(enemy, 1)
+	luck := 0.8 + 0.4*rng.Float64()
+
+	// Sea and air battles: losses fall on the fleet and the air force.
+	frac := 0.04 * clamp(1/math.Max(ratio, 0.01), 0.3, 3) / luck
+	lost := 0.0
+	for id, n := range c.Military.Units {
+		if ut := unitTypeByID[id]; ut != nil && reachWeight[id] > 0 {
+			d := n * frac
+			c.Military.Units[id] = n - d
+			lost += d * ut.Power * c.unitQuality(ut)
+		}
+	}
+	w.PolLoss += lost
+	dealt := math.Min(pol*0.06*luck, e.MilitaryStock*0.05)
+	e.MilitaryStock = math.Max(0, e.MilitaryStock-dealt)
+	w.EnemyLoss += dealt
+
+	// Trade war: raids on shipping and, later, bombing.
+	era := 0.5
+	if !c.Date.Before(1936, 1) {
+		era = 1
+	}
+	e.GDP *= 1 - 0.004*clamp(ratio, 0, 3)
+	p.GDP *= 1 - 0.006*clamp(1/math.Max(ratio, 0.01), 0, 3)*era
+	p.Stability = clamp(p.Stability-0.5, 0, 100)
+
+	// Pressure: who is winning; distance tires both sides.
+	w.Pressure += clamp(3*math.Log(math.Max(ratio, 0.01)), -6, 6) + 1.5
+	w.PolFront, w.EnemyFront = pol, enemy
+	w.Report = fmt.Sprintf("no land front; at sea and in the air our %.0f vs their %.0f (%s)", pol, enemy, balanceText(enemy/math.Max(pol, 1)))
+
+	if c.hasPendingPeace(w.Enemy) || w.Months < 6 || w.PeaceOffered > 0 && w.Weeks-w.PeaceOffered < 12 {
+		return
+	}
+	terms := ""
+	switch {
+	case w.Pressure > 30:
+		terms = "reparations"
+	case w.Pressure < -30:
+		terms = "indemnity"
+	case w.Months >= 9:
+		terms = "white"
+	}
+	if terms != "" {
+		w.PeaceOffered = w.Weeks
+		c.offerPeace(w, terms)
+	}
+}
+
+// indemnity: what a beaten Poland pays, 4% of a year's GDP.
+func (c *Campaign) indemnity(w *War) float64 {
+	return math.Round(c.Player().GDP * 0.04)
+}
+
+// reparations: what a beaten enemy pays Poland.
+func (c *Campaign) reparations(w *War) float64 {
+	return math.Round(math.Min(c.Player().GDP*0.04, c.Nations[w.Enemy].GDP*0.03))
+}
+
+// checkTotalConquest: a nation all of whose land Poland holds at the peace
+// ceases to exist as an independent state.
+func (c *Campaign) checkTotalConquest(id string) {
+	n, have := 0, false
+	for r, reg := range c.Regions {
+		if reg.Owner != id {
+			continue
+		}
+		have = true
+		if c.regionController(r) == id {
+			n++
+		}
+	}
+	if !have || n > 0 || c.controller(id) != id {
+		return
+	}
+	e := c.Nations[id]
+	for _, t := range append([]*Treaty(nil), c.Treaties...) {
+		if t.Has(id) {
+			c.removeTreaty(t)
+		}
+	}
+	c.Control[id] = PlayerNation
+	e.MilitaryStock = 0
+	c.Tension[id] = 0
+	c.logf("world", "%s ceases to exist as an independent state: all its land is Polish.", e.Name)
+}
+
+// JoinAIWar: Poland enters a war between other powers on one side.
+func (c *Campaign) JoinAIWar(warID string, sideA bool) error {
+	if !c.Free {
+		return &ActionError{"Joining the wars of others is part of free history (start a new game with it)."}
+	}
+	var aw *AIWar
+	for _, x := range c.AIWars {
+		if x.ID == warID {
+			aw = x
+		}
+	}
+	if aw == nil {
+		return &ActionError{"No such war."}
+	}
+	side, opp := aw.SideA, aw.SideB
+	if !sideA {
+		side, opp = aw.SideB, aw.SideA
+	}
+	var targets []string
+	for _, id := range opp {
+		if id == PlayerNation || c.controller(id) != id || c.AtWar(id) {
+			continue
+		}
+		if c.allied(PlayerNation, id) {
+			return &ActionError{"Poland is allied with " + c.Nations[id].Name + ": denounce the alliance first."}
+		}
+		targets = append(targets, id)
+	}
+	if len(targets) == 0 {
+		return &ActionError{"Poland is already fighting everyone on that side."}
+	}
+	var names []string
+	for _, id := range side {
+		names = append(names, nationLabel(c, id))
+	}
+	c.logf("war", "Poland enters the %s on the side of %s.", aw.Name, strings.Join(names, ", "))
+	for _, id := range targets {
+		c.goToWar(id)
+		if w := c.war(id); w != nil {
+			for _, a := range side {
+				if c.controller(a) == a && !contains(w.Allies, a) {
+					w.Allies = append(w.Allies, a)
+				}
+			}
+		}
+	}
+	for _, a := range side {
+		if c.controller(a) == a {
+			c.changeRelations(a, 20, 10)
+		}
+	}
+	return nil
+}

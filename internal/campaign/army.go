@@ -1208,7 +1208,7 @@ func (c *Campaign) warPowerNow() float64 {
 
 // checkExhaustion: the enemy offers peace when it is losing badly.
 func (c *Campaign) checkExhaustion(w *War, ratio float64) {
-	if c.hasPendingPeace(w.Enemy) {
+	if w.Distant || c.hasPendingPeace(w.Enemy) {
 		return
 	}
 	e := c.Nations[w.Enemy]

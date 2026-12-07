@@ -70,6 +70,7 @@ function render() {
     syncMapFx();
     const p = state.nations.POL;
     $('date').textContent = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][state.date.month - 1]} ${state.date.year}`;
+    $('date').insertAdjacentHTML('beforeend', state.free ? ' <span class="free-badge" title="Free history: war with anyone, any war joined, every conquest kept, no research dates">free history</span>' : '');
     renderIndicators(p);
     renderEconomy(p);
     if (!budgetDraft) renderBudgetForm(p.budget);
@@ -518,6 +519,8 @@ const PEACE_TERMS = {
     white: ['White peace', 'Status quo ante: all occupied land is returned.'],
     uti_possidetis: ['Peace on the front line', 'Each side keeps what it holds (Poland cedes occupied provinces).'],
     annex: ['Victor\'s peace', 'Poland keeps the land it has taken and gets back what it lost.'],
+    indemnity: ['Pay an indemnity', 'White peace, and Poland pays 4% of a year\'s GDP: the way out of a war that cannot be won.'],
+    reparations: ['Demand reparations', 'White peace, and the enemy pays Poland: for a war Poland is winning.'],
 };
 
 // ---------- industry ----------
@@ -776,12 +779,27 @@ function renderWar() {
     } else {
         html += `<div class="card"><div class="row"><div><b>Mobilised army: ${num(d.war_power)}</b></div>
             <div>Occupied: <span class="${d.occupied > 0 ? 'neg' : ''}">${pct(d.occupied)}</span> of the economy</div></div>
-            <div class="note">Each month is fought as four weekly rounds, province by province. The enemy concentrates on one or two
+            <div class="note ${d.fronts.every((f) => f.distant) ? 'hidden' : ''}">Each month is fought as four weekly rounds, province by province. The enemy concentrates on one or two
             main thrusts (red diamonds with a light outline on the map); it breaks through where its local superiority is greatest,
             and how often depends on its overall superiority. Armies in a fallen province fall back — or are destroyed if surrounded.</div></div>`;
     }
     for (const f of d.fronts) {
         const ratio = f.enemy_front / Math.max(f.pol_front, 1);
+        if (f.distant) {
+            html += `<div class="card"><div class="row"><div class="title">${esc(f.name)} <span class="muted">since ${esc(f.start)}, month ${f.months || 0}</span></div>
+                <div>Pressure <span class="${f.pressure >= 0 ? 'pos' : 'neg'}">${num(f.pressure)}</span></div></div>
+                <div>Allies: ${f.allies && f.allies.length ? f.allies.map(nationName).join(', ') : '<span class="muted">none</span>'}</div>
+                <div><b>No land front.</b> The war is fought at sea, in the air and with money: destroyers, submarines, bombers,
+                fighters and missiles against the part of ${esc(f.enemy_name)}'s forces that can reach Poland.</div>
+                ${f.months ? `<div>At sea and in the air: ours <b>${num(f.pol_front)}</b> vs theirs <b>${num(f.enemy_front)}</b>
+                 (<span class="${ratio > 1.05 ? 'neg' : 'pos'}">${ratio >= 1.05 ? `enemy ${num(ratio, 1)}× stronger` : ratio <= 0.95 ? `we are ${num(1 / Math.max(ratio, 0.01), 1)}× stronger` : 'even'}</span>)
+                 · losses: ours ${num(f.pol_loss)}, theirs ${num(f.enemy_loss)}</div>` : '<div class="muted">The fighting begins with the next month.</div>'}
+                <div class="note">Each month the weaker side loses ships and aircraft, both raid each other's trade, and the war costs stability.
+                Pressure above 30 makes the enemy pay reparations; below −30 it dictates an indemnity; in between both tire of it.</div>
+                <div class="budget-buttons">${['white', 'indemnity', 'reparations'].map((k) =>
+                    `<button class="small" data-peace="${f.enemy}" data-terms="${k}" title="${esc(PEACE_TERMS[k][1])}">Offer: ${PEACE_TERMS[k][0]}</button>`).join('')}</div></div>`;
+            continue;
+        }
         html += `<div class="card"><div class="row"><div class="title">${esc(f.name)} <span class="muted">since ${esc(f.start)}, week ${f.weeks}</span></div>
             <div>War score <span class="${f.score >= 0 ? 'pos' : 'neg'}">${num(f.score)}</span></div></div>
             <div>Allies: ${f.allies && f.allies.length ? f.allies.map(nationName).join(', ') : '<span class="muted">none</span>'}
@@ -811,11 +829,22 @@ function renderWar() {
     html += renderArmies();
     // Declaring war.
     const targets = state.nation_order.filter((id) => id !== 'POL' && !(state.control || {})[id] &&
-        !d.fronts.some((f) => f.enemy === id) && ['GER', 'SOV', 'LTU', 'CZE', 'ROU', 'LVA', 'HUN'].includes(id));
+        !d.fronts.some((f) => f.enemy === id) && (state.free || ['GER', 'SOV', 'LTU', 'CZE', 'ROU', 'LVA', 'HUN'].includes(id)));
+    // Free history: the wars between the powers can be joined.
+    if (state.free && (state.ai_wars || []).length) {
+        html += `<h3>Wars between the powers</h3>`;
+        for (const w of state.ai_wars) {
+            const side = (ids) => ids.map(nationName).join(', ');
+            html += `<div class="card"><b>${esc(w.name)}</b> <span class="muted">since ${esc(w.start)}</span>
+                <div>${esc(side(w.side_a))} <span class="muted">against</span> ${esc(side(w.side_b))}</div>
+                <div class="budget-buttons"><button class="small danger" data-join="${w.id}" data-side="a">Join ${esc(nationName(w.side_a[0]))}'s side</button>
+                <button class="small danger" data-join="${w.id}" data-side="b">Join ${esc(nationName(w.side_b[0]))}'s side</button></div></div>`;
+        }
+    }
     html += `<h3>Declare war</h3><div class="budget-buttons">${targets.map((id) =>
         `<button class="small danger" data-declare="${id}">${esc(nationName(id))}</button>`).join('')}</div>
         <div class="note">Starting a war breaks any pact (everyone trusts Poland less), costs stability and is not covered by guarantees.
-        Allies decide for themselves whether to join.</div>`;
+        Allies decide for themselves whether to join.${state.free ? ' Free history: any nation can be attacked; with no land front the war is fought at sea, in the air and with money.' : ''}</div>`;
 
     const tab = $('tab-war');
     const scroll = tab.scrollTop;
@@ -837,6 +866,9 @@ function renderWar() {
             act('/war/nuke', { enemy: id, region: parseInt(sel.value, 10) });
         }
     });
+    tab.querySelectorAll('[data-join]').forEach((b) => b.onclick = () =>
+        confirm(`${b.textContent} — Poland declares war on everyone on the other side?`) &&
+        act('/war/join', { war: b.dataset.join, side_a: b.dataset.side === 'a' }));
     tab.querySelectorAll('[data-declare]').forEach((b) => b.onclick = () =>
         confirm(`Declare war on ${b.textContent}?`) && act('/war/declare', { partner: b.dataset.declare }));
     syncWarMap();
@@ -1648,13 +1680,14 @@ function bindTopbar() {
     $('btn-help').onclick = () => startTutorial(true);
     $('report-close').onclick = () => $('report').classList.add('hidden');
     $('btn-end-year').onclick = () => act('/endturn', { months: 12 });
-    $('btn-new').onclick = async () => {
-        if (confirm('Start a new campaign from January 1921? Unsaved progress is lost.')) {
-            budgetDraft = null;
-            await act('/new', {});
-            $('propose-result').innerHTML = '';
-        }
-    };
+    $('btn-new').onclick = () => $('newgame').classList.remove('hidden');
+    $('newgame-cancel').onclick = () => $('newgame').classList.add('hidden');
+    document.querySelectorAll('#newgame [data-free]').forEach((b) => b.onclick = async () => {
+        $('newgame').classList.add('hidden');
+        budgetDraft = null;
+        await act('/new', { free: b.dataset.free === '1' });
+        $('propose-result').innerHTML = '';
+    });
     $('btn-save').onclick = async () => {
         const r = await act('/save', {});
         if (r) toast(`Saved as ${r.filename}`);
