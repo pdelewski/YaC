@@ -395,7 +395,7 @@ in phase 8.
   report with verdict, score, benchmarks against history, gains and losses.
 - UI: Report screen (also on game over), first-time tutorial (10 steps,
   replay with "?"), log colours for war, world and goal entries.
-- Passive calibration (seed 1): GDP 16.0k (1921) → 27.6k (1929) →
+- Passive calibration (seed 3): GDP 16.0k (1921) → 27.6k (1929) →
   23.0k (1933) → 32.3k (1938); Germany attacks in August–September 1939
   and the USSR two weeks later; Poland falls within about six weeks.
 
