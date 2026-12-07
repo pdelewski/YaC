@@ -82,7 +82,7 @@ func (r *recorder) steps1() {
 	switch {
 	case d.Year == 1921 && d.Month == 1:
 		r.snapAt(WalkStep{ID: "start", Title: "Poland, January 1921", Tab: "map", MapMode: "political", View: "home", Text: `
-<p>This walkthrough is one whole campaign, recorded step by step. Each step loads the real game at that moment — you can look around every tab, and press <b>Play from here</b> to take over.</p>
+<p>This walkthrough is one whole campaign, recorded turn by turn: every month shows what happened and what the player decided, and highlights like this one explain the game. Each step loads the real game at that moment — look around every tab, and press <b>Play from here</b> to take over.</p>
 <p>The screen: the <b>top bar</b> shows the date and the key indicators; the <b>left panel</b> the economy and the budget; the <b>centre</b> the map and the tabs; the <b>right panel</b> the monthly report. One turn is one month: <b>End month ▶</b>.</p>
 <p>Poland has just won the war with Soviet Russia. It is stitched together from three empires, with three railway systems and a currency in free fall. The counters marked 1A, 2A and 3A on the map are the three field armies of 1920.</p>`})
 		r.snapAt(WalkStep{ID: "budget", Title: "The budget", Tab: "map", Focus: "#left", Text: fmt.Sprintf(`

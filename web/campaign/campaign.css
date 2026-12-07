@@ -236,3 +236,8 @@ tr.selected td { background: rgba(255,213,74,0.08); }
 .walk-text ul { margin: 0 0 8px; padding-left: 18px; }
 .walk-buttons { display: flex; gap: 6px; margin-top: 8px; }
 .walk-buttons #walk-play { margin-left: auto; }
+.walk-ind { color: var(--muted); font-size: 12px; }
+.walk.highlight { border-color: var(--accent); }
+.walk.turn { border-color: var(--border, #5a4a2a); }
+.walk .badge { color: var(--accent); margin-left: 6px; }
+#walk-auto.on { background: var(--accent); color: #1a1408; }

@@ -1086,49 +1086,92 @@ function startTutorial(force) {
 
 // ---------- walkthrough ----------
 
-const walk = { steps: null, i: 0 };
+const walk = { steps: null, turns: 0, i: 0, timer: null, busy: false };
 
 // startWalkthrough opens the recorded campaign (at step n, from a ?walk=n link).
 async function startWalkthrough(n) {
-    if (!walk.steps) {
-        try { walk.steps = (await api('/walkthrough')).steps; } catch (e) { toast(e.message); return; }
-    }
-    if (!walk.steps.length) { toast('The walkthrough is empty.'); return; }
     if (!n && !confirm('The walkthrough replaces the current game with the recorded one. Save first if you want to keep it. Continue?')) return;
     $('walk').classList.remove('hidden');
+    if (!walk.steps) {
+        $('walk-step').textContent = 'Walkthrough';
+        $('walk-title').textContent = 'Recording the campaign…';
+        $('walk-text').innerHTML = '<p>The game is being played from 1921, turn by turn. This takes a few seconds, the first time only.</p>';
+        try {
+            const r = await api('/walkthrough');
+            walk.steps = r.steps;
+            walk.turns = r.turns;
+        } catch (e) { toast(e.message); closeWalkthrough(); return; }
+    }
+    if (!walk.steps.length) { toast('The walkthrough is empty.'); closeWalkthrough(); return; }
     showWalkStep((n || 1) - 1);
 }
 
 async function showWalkStep(i) {
+    if (walk.busy) return;
     walk.i = Math.max(0, Math.min(walk.steps.length - 1, i));
     const st = walk.steps[walk.i];
+    walk.busy = true;
     let data;
-    try { data = await api('/walkthrough/load', { step: st.n }); } catch (e) { toast(e.message); return; }
+    try { data = await api('/walkthrough/load', { step: st.n }); } catch (e) { toast(e.message); walk.busy = false; stopWalkAuto(); return; }
+    walk.busy = false;
     budgetDraft = null;
     renderEvent.dismissed = false;
     selectedRegion = 0;
     setState(data);
-    showTab(st.tab || 'map');
-    if (st.map_mode) document.querySelector(`.map-toolbar [data-mode="${st.map_mode}"]`)?.click();
-    if (st.view === 'home') $('map-home').click();
-    if (st.view === 'europe') $('map-europe').click();
-    if (st.region) await mapReady;
-    if (st.region && mapView?.m) {
-        const r = mapView.m.regions.findIndex((x) => x.name === st.region);
-        if (r >= 0) { selectedRegion = r; renderProvincePanel(); }
+    const highlight = st.kind === 'highlight';
+    // Highlights show their tab; plain turns leave the player where they are looking.
+    if (highlight) {
+        showTab(st.tab || 'map');
+        if (st.map_mode) document.querySelector(`.map-toolbar [data-mode="${st.map_mode}"]`)?.click();
+        if (st.view === 'home') $('map-home').click();
+        if (st.view === 'europe') $('map-europe').click();
+        if (st.region) await mapReady;
+        if (st.region && mapView?.m) {
+            const r = mapView.m.regions.findIndex((x) => x.name === st.region);
+            if (r >= 0) { selectedRegion = r; renderProvincePanel(); }
+        }
     }
     document.querySelectorAll('.tutorial-target').forEach((el) => el.classList.remove('tutorial-target'));
     if (st.focus) document.querySelector(st.focus)?.classList.add('tutorial-target');
-    $('walk-step').textContent = `Walkthrough · ${walk.i + 1} / ${walk.steps.length} · ${st.date}`;
+    $('walk').classList.toggle('highlight', highlight);
+    $('walk').classList.toggle('turn', !highlight);
+    $('walk-step').innerHTML = `Walkthrough · turn ${st.turn} / ${walk.turns} · ${esc(st.date)}${highlight ? '<span class="badge">★ highlight</span>' : ''}`;
     $('walk-title').textContent = st.title;
     $('walk-text').innerHTML = st.text; // recorded commentary, written by the game's authors
     $('walk-text').scrollTop = 0;
+    const last = walk.i === walk.steps.length - 1;
     $('walk-prev').disabled = walk.i === 0;
-    $('walk-next').disabled = walk.i === walk.steps.length - 1;
+    $('walk-prev-hl').disabled = walk.i === 0;
+    $('walk-next').disabled = last;
+    $('walk-next-hl').disabled = last;
     $('walk-play').disabled = !!state.game_over;
+    if (walk.timer && (highlight || last)) stopWalkAuto(); // pause to read
+}
+
+// walkJump moves to the previous or next highlight.
+function walkJump(dir) {
+    let i = walk.i + dir;
+    while (i > 0 && i < walk.steps.length - 1 && walk.steps[i].kind !== 'highlight') i += dir;
+    showWalkStep(i);
+}
+
+function toggleWalkAuto() {
+    if (walk.timer) { stopWalkAuto(); return; }
+    $('walk-auto').classList.add('on');
+    $('walk-auto').textContent = 'Pause';
+    if (walk.steps[walk.i].kind === 'highlight' || walk.i === walk.steps.length - 1) showWalkStep(walk.i + 1);
+    walk.timer = setInterval(() => { if (!walk.busy) showWalkStep(walk.i + 1); }, 1800);
+}
+
+function stopWalkAuto() {
+    clearInterval(walk.timer);
+    walk.timer = null;
+    $('walk-auto').classList.remove('on');
+    $('walk-auto').textContent = 'Auto';
 }
 
 function closeWalkthrough() {
+    stopWalkAuto();
     $('walk').classList.add('hidden');
     document.querySelectorAll('.tutorial-target').forEach((el) => el.classList.remove('tutorial-target'));
 }
@@ -1325,8 +1368,11 @@ function bindTopbar() {
     $('btn-end-turn').onclick = () => act('/endturn', { months: 1 });
     $('btn-report').onclick = showReport;
     $('btn-walk').onclick = () => startWalkthrough();
-    $('walk-prev').onclick = () => showWalkStep(walk.i - 1);
-    $('walk-next').onclick = () => showWalkStep(walk.i + 1);
+    $('walk-prev').onclick = () => { stopWalkAuto(); showWalkStep(walk.i - 1); };
+    $('walk-next').onclick = () => { stopWalkAuto(); showWalkStep(walk.i + 1); };
+    $('walk-prev-hl').onclick = () => { stopWalkAuto(); walkJump(-1); };
+    $('walk-next-hl').onclick = () => { stopWalkAuto(); walkJump(1); };
+    $('walk-auto').onclick = toggleWalkAuto;
     $('walk-close').onclick = closeWalkthrough;
     $('walk-play').onclick = closeWalkthrough;
     $('btn-help').onclick = () => startTutorial(true);
@@ -1361,6 +1407,10 @@ function bindTopbar() {
     });
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && selectedArmy) chooseArmy(null);
+        if (!$('walk').classList.contains('hidden') && walk.steps && e.target === document.body) {
+            if (e.key === 'ArrowRight') { stopWalkAuto(); showWalkStep(walk.i + 1); e.preventDefault(); return; }
+            if (e.key === 'ArrowLeft') { stopWalkAuto(); showWalkStep(walk.i - 1); e.preventDefault(); return; }
+        }
         if (e.key === 'Enter' && e.target === document.body && !state?.pending_events.length) act('/endturn', { months: 1 });
     });
 }

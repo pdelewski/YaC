@@ -3,7 +3,6 @@ package campaign
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,17 +10,20 @@ import (
 )
 
 func TestWalkthroughRecordAndLoad(t *testing.T) {
-	dir := t.TempDir()
-	if err := RecordWalkthrough(loadWorld(t), dir, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	h := &Handler{walkPath: dir}
-	steps, err := h.walkSteps()
+	h := &Handler{world: loadWorld(t)}
+	w, err := h.walkRecording()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(steps) < 30 {
-		t.Fatalf("only %d steps", len(steps))
+	steps := w.Steps
+	turns := 0
+	for _, s := range steps {
+		if s.Kind == "turn" {
+			turns++
+		}
+	}
+	if turns != w.Turns || turns < 200 || len(steps)-turns < 30 {
+		t.Fatalf("%d steps, %d turns (%d recorded), %d highlights", len(steps), turns, w.Turns, len(steps)-turns)
 	}
 	seen := map[string]bool{}
 	for _, s := range steps {

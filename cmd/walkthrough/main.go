@@ -1,11 +1,13 @@
-// Command walkthrough records the guided campaign played in the walkthrough.
+// Command walkthrough plays the campaign recorded in the game's walkthrough
+// and prints its log and steps, to check the recording after rule changes.
+// (The server records the walkthrough itself on first use.)
 //
-//	go run ./cmd/walkthrough [-story story.txt]
+//	go run ./cmd/walkthrough [-steps]
 package main
 
 import (
 	"flag"
-	"io"
+	"fmt"
 	"log"
 	"os"
 
@@ -15,23 +17,35 @@ import (
 
 func main() {
 	mapPath := flag.String("map", "web/campaign/data/world.json", "world map")
-	out := flag.String("out", "web/campaign/data/walkthrough", "output directory")
-	storyPath := flag.String("story", "", "write the game log here")
+	steps := flag.Bool("steps", false, "list the steps instead of the game log")
 	flag.Parse()
 	m, err := worldmap.Load(*mapPath)
 	if err != nil {
 		log.Fatal(err)
 	}
-	var story io.Writer = io.Discard
-	if *storyPath != "" {
-		f, err := os.Create(*storyPath)
-		if err != nil {
-			log.Fatal(err)
-		}
-		defer f.Close()
-		story = f
+	story := os.Stdout
+	if *steps {
+		story = nil
 	}
-	if err := campaign.RecordWalkthrough(m, *out, story); err != nil {
+	var rec *campaign.WalkRecording
+	if story != nil {
+		rec, err = campaign.RecordWalkthrough(m, story)
+	} else {
+		rec, err = campaign.RecordWalkthrough(m, discard{})
+	}
+	if err != nil {
 		log.Fatal(err)
 	}
+	if *steps {
+		for _, s := range rec.Steps {
+			if s.Kind == "highlight" {
+				fmt.Printf("%3d  %-9s turn %3d  %s\n", s.N, s.Date, s.Turn, s.Title)
+			}
+		}
+		fmt.Printf("%d steps, %d turns\n", len(rec.Steps), rec.Turns)
+	}
 }
+
+type discard struct{}
+
+func (discard) Write(p []byte) (int, error) { return len(p), nil }

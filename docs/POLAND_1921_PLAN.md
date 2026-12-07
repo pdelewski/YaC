@@ -515,12 +515,18 @@ government-in-exile play after capitulation.
   kept within 10% of revenue, cheap allied credit, alliances with France,
   Romania and Latvia, refusing Germany in 1938 and honouring the French
   alliance in 1940. Poland holds out on two fronts until France falls.
-- At 38 moments it stores a gzipped snapshot of the game and a commentary
+- Every month is a step: a turn frame with the indicators, the last month's
+  news and the player's decisions. About 40 highlights carry a commentary
   (`walknarration.go`; numbers are taken from the game, so the text follows
-  the recording). Files: `web/campaign/data/walkthrough/`.
-- API: `GET /api/campaign/walkthrough` (steps), `POST
+  the recording). The game state of each step is kept as gzipped JSON in
+  memory (about 290 steps).
+- The server records the game on the first request (about a second); there
+  are no files, so the recording always follows the current rules
+  (deterministic: seed 7).
+- API: `GET /api/campaign/walkthrough` (steps and turns), `POST
   /api/campaign/walkthrough/load {step}` (replaces the game with the
-  snapshot). The UI panel shows the commentary over the game, switches tab,
-  map mode and view, opens a province and highlights the element discussed;
-  event windows stay open so the choice can be seen.
-- The recording is deterministic; re-record after changing the rules.
+  snapshot). The UI panel shows the turn and commentary over the game; on
+  highlights it switches tab, map mode and view, opens a province and
+  highlights the element discussed. Buttons: turn back/forward (arrow keys),
+  previous/next highlight, Auto (a month every 1.8 s, stopping at
+  highlights) and Play from here.

@@ -20,14 +20,14 @@ type Handler struct {
 	mu        sync.Mutex
 	c         *Campaign
 	savesPath string
-	walkPath  string // recorded walkthrough
+	walk      *WalkRecording // recorded on first use
 	world     *worldmap.Map
 }
 
 // NewHandler creates a handler storing saves in savesPath. The world map is
 // loaded from mapPath; without it the campaign runs without provinces.
 func NewHandler(savesPath, mapPath string) *Handler {
-	h := &Handler{savesPath: savesPath, walkPath: filepath.Join(filepath.Dir(mapPath), "walkthrough")}
+	h := &Handler{savesPath: savesPath}
 	if m, err := worldmap.Load(mapPath); err != nil {
 		log.Printf("campaign: world map not loaded (%v); provinces disabled", err)
 	} else {

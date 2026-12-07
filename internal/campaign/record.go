@@ -7,70 +7,90 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"os"
-	"path/filepath"
-	"sort"
 	"strings"
 
 	"civilization/internal/worldmap"
 )
 
 // The walkthrough is one campaign played by a scripted, careful player and
-// recorded as a series of snapshots with a commentary. RecordWalkthrough
-// plays it; the API loads the snapshots step by step.
+// recorded turn by turn: a snapshot of every month with the player's
+// decisions, and commented highlights in between. RecordWalkthrough plays
+// it in memory; the API loads the snapshots one by one.
 
 // WalkthroughSeed is the seed of the recorded campaign.
 const WalkthroughSeed = 7
 
-// recorder plays the walkthrough campaign.
-type recorder struct {
-	c     *Campaign
-	dir   string
-	steps []WalkStep
-	story io.Writer
-	seen  int
-	done  map[string]bool
+// WalkRecording is a recorded walkthrough.
+type WalkRecording struct {
+	Steps []WalkStep
+	Turns int
+	snaps [][]byte // gzipped JSON of the campaign, one per step
 }
 
-// RecordWalkthrough plays the walkthrough campaign and writes its snapshots
-// and steps.json to dir. The story (log) goes to story.
-func RecordWalkthrough(m *worldmap.Map, dir string, story io.Writer) error {
+// recorder plays the walkthrough campaign.
+type recorder struct {
+	c          *Campaign
+	rec        *WalkRecording
+	story      io.Writer
+	seen       int // log lines already written to the story
+	turnStart  int // log length when this turn began (last month's report follows lastEnd)
+	lastEnd    int // log length before the last EndTurn
+	turn       int
+	actions    []string // the player's decisions this turn
+	lastBudget string
+	done       map[string]bool
+}
+
+// RecordWalkthrough plays the walkthrough campaign; the game's log goes to
+// story.
+func RecordWalkthrough(m *worldmap.Map, story io.Writer) (*WalkRecording, error) {
 	c := NewCampaign(WalkthroughSeed)
 	c.initProvinces(m)
-	r := &recorder{c: c, dir: dir, story: story, done: map[string]bool{}}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	old, _ := filepath.Glob(filepath.Join(dir, "step-*.json.gz"))
-	for _, f := range old {
-		os.Remove(f)
-	}
+	r := &recorder{c: c, rec: &WalkRecording{}, story: story, done: map[string]bool{}}
 	for !c.GameOver && c.Date.Before(1946, 1) {
 		if err := r.month(); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	r.final()
-	data, err := json.MarshalIndent(r.steps, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, "steps.json"), data, 0o644)
+	r.rec.Turns = r.turn
+	return r.rec, nil
 }
 
-// snap records the current state as a step.
+// load returns the campaign as it was at step n (1-based).
+func (w *WalkRecording) load(n int) (*Campaign, error) {
+	if n < 1 || n > len(w.snaps) {
+		return nil, &ActionError{"No such step."}
+	}
+	z, err := gzip.NewReader(bytes.NewReader(w.snaps[n-1]))
+	if err != nil {
+		return nil, err
+	}
+	data, err := io.ReadAll(z)
+	if err != nil {
+		return nil, err
+	}
+	c := &Campaign{}
+	if err := json.Unmarshal(data, c); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// snap records the current state as a highlight with a commentary.
 func (r *recorder) snap(id, title, tab, mapMode, focus, text string) {
 	r.snapAt(WalkStep{ID: id, Title: title, Tab: tab, MapMode: mapMode, Focus: focus, Text: text})
 }
 
 // snapAt records the current state as the given step.
 func (r *recorder) snapAt(st WalkStep) {
-	id := st.ID
-	if r.done[id] {
-		return
+	if st.Kind == "" {
+		st.Kind = "highlight"
+		if r.done[st.ID] {
+			return
+		}
+		r.done[st.ID] = true
 	}
-	r.done[id] = true
-	n := len(r.steps) + 1
 	data, err := json.Marshal(r.c)
 	if err != nil {
 		panic(err)
@@ -79,23 +99,32 @@ func (r *recorder) snapAt(st WalkStep) {
 	w := gzip.NewWriter(&z)
 	w.Write(data)
 	w.Close()
-	file := fmt.Sprintf("step-%02d.json.gz", n)
-	if err := os.WriteFile(filepath.Join(r.dir, file), z.Bytes(), 0o644); err != nil {
-		panic(err)
-	}
-	st.N, st.Date, st.File = n, r.c.Date.String(), file
+	r.rec.snaps = append(r.rec.snaps, z.Bytes())
+	st.N, st.Date, st.Turn = len(r.rec.snaps), r.c.Date.String(), r.turn
 	st.Text = strings.TrimSpace(st.Text)
-	r.steps = append(r.steps, st)
-	fmt.Fprintf(r.story, "\n=== STEP %d %s (%s) ===\n", n, id, r.c.Date)
+	r.rec.Steps = append(r.rec.Steps, st)
+	if st.Kind == "highlight" {
+		fmt.Fprintf(r.story, "\n=== STEP %d %s (%s) ===\n", st.N, st.ID, r.c.Date)
+	}
 }
 
 func (r *recorder) logf(format string, a ...interface{}) {
 	fmt.Fprintf(r.story, format+"\n", a...)
 }
 
-// month plays one month: decisions, then the end of the turn.
+// act notes a decision of the player for this turn's summary.
+func (r *recorder) act(format string, a ...interface{}) {
+	s := fmt.Sprintf(format, a...)
+	r.actions = append(r.actions, s)
+	r.logf("  > %s", s)
+}
+
+// month plays one month: decisions, a snapshot, then the end of the turn.
 func (r *recorder) month() error {
 	c := r.c
+	r.turn++
+	r.actions = nil
+	r.turnStart = len(c.Log)
 	r.events()
 	r.budget()
 	r.money()
@@ -106,6 +135,8 @@ func (r *recorder) month() error {
 	r.war()
 	r.steps1()
 	r.events()
+	r.turnFrame()
+	r.lastEnd = len(c.Log)
 	if err := c.EndTurn(); err != nil && err != ErrGameOver {
 		return err
 	}
@@ -125,6 +156,77 @@ func (r *recorder) month() error {
 		}
 	}
 	return nil
+}
+
+// turnFrame records the month: what happened last month and what the
+// player decided.
+func (r *recorder) turnFrame() {
+	c := r.c
+	p := c.Player()
+	var b strings.Builder
+	fmt.Fprintf(&b, `<p class="walk-ind">GDP %s mln zł · inflation %s · stability %.0f · treasury %s · army %s</p>`,
+		fmtNum(p.GDP), pctf(p.Inflation), p.Stability, fmtNum(p.Treasury), fmtNum(c.warPowerNow()))
+	var news []string
+	formations := 0
+	if r.turn > 1 {
+		for _, l := range c.Log[r.lastEnd:r.turnStart] {
+			switch {
+			case l.Category == "economy" || strings.Contains(l.Text, "has lapsed") || strings.Contains(l.Text, "fully repaid"):
+			case strings.HasPrefix(l.Text, "New formation ready"):
+				formations++
+			default:
+				news = append(news, l.Text)
+			}
+		}
+	}
+	if formations > 0 {
+		news = append(news, fmt.Sprintf("%d new formation(s) joined the army.", formations))
+	}
+	if len(news) > 0 {
+		b.WriteString("<p><b>Last month</b></p><ul>")
+		for i, n := range news {
+			if i == 10 {
+				fmt.Fprintf(&b, "<li>… and %d more in the Monthly report.</li>", len(news)-10)
+				break
+			}
+			b.WriteString("<li>" + htmlEsc(n) + "</li>")
+		}
+		b.WriteString("</ul>")
+	} else if r.turn > 1 {
+		b.WriteString("<p>A quiet month.</p>")
+	}
+	if len(r.actions) > 0 {
+		b.WriteString("<p><b>Decisions this month</b></p><ul>")
+		for _, a := range r.actions {
+			b.WriteString("<li>" + htmlEsc(a) + "</li>")
+		}
+		b.WriteString("</ul>")
+	} else {
+		b.WriteString("<p>No new decisions: the budget and orders stay as they are. <b>End month</b>.</p>")
+	}
+	tab := "map"
+	if len(c.Wars) > 0 {
+		tab = "war"
+	}
+	r.snapAt(WalkStep{Kind: "turn", ID: fmt.Sprintf("turn-%d", r.turn), Title: "Turn " + fmt.Sprint(r.turn) + " · " + c.Date.String(),
+		Tab: tab, Text: b.String()})
+}
+
+func fmtNum(v float64) string {
+	s := fmt.Sprintf("%.0f", v)
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	if neg {
+		s = "-" + s
+	}
+	return s
+}
+
+func htmlEsc(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }
 
 // eventChoices: the recorded player's answers.
@@ -164,7 +266,7 @@ func (r *recorder) events() {
 		if ch >= len(pe.Choices) {
 			ch = 0
 		}
-		r.logf("  EVENT %s -> %s", pe.ID, pe.Choices[ch].Label)
+		r.act("%s: %s", pe.Title, pe.Choices[ch].Label)
 		if err := c.ResolveEvent(pe.ID, ch); err != nil {
 			r.logf("  event error: %v", err)
 			c.PendingEvents = c.PendingEvents[1:]
@@ -224,6 +326,15 @@ func (r *recorder) budget() {
 	if err := c.SetBudget(b); err != nil {
 		r.logf("  budget: %v", err)
 	}
+	sum := fmt.Sprintf("Budget: taxes %.0f%% of GDP, spending %.0f%% of revenue; military %.0f%%, industry %.0f%%, infrastructure %.0f%%, education %.0f%%, science %.0f%%, administration %.0f%%",
+		b.TaxRate*100, b.SpendingRatio*100, b.Shares.Military*100, b.Shares.Industry*100, b.Shares.Infrastructure*100,
+		b.Shares.Education*100, b.Shares.Science*100, b.Shares.Administration*100)
+	// Report a change of policy, not the monthly fine-tuning of spending.
+	key := fmt.Sprintf("%.0f %.0f %v", b.TaxRate*100, math.Round(b.SpendingRatio*20), b.Shares)
+	if key != r.lastBudget {
+		r.lastBudget = key
+		r.act("%s.", sum)
+	}
 	r.policies()
 }
 
@@ -234,7 +345,7 @@ func (r *recorder) policies() {
 	set := func(k, v string) {
 		if c.Politics.Policies[k] != v {
 			if err := c.SetPolicy(k, v); err == nil {
-				r.logf("  POLICY %s = %s", k, v)
+				r.act("Policy: %s → %s (a coalition demand).", strings.ReplaceAll(k, "_", " "), v)
 			}
 		}
 	}
@@ -262,13 +373,14 @@ func (r *recorder) money() {
 				InterestRate: 0.08, DurationMonths: 180, GraceMonths: 24, Conditions: []string{}}})
 			if err == nil && res.Outcome == "accepted" {
 				c.Flags["walk_loan"] = true
-				r.logf("  LOAN from %s accepted", partner)
+				r.act("Asked %s for a loan of 400 mln zł at 8%%: accepted.", c.Nations[partner].Name)
 				break
 			}
 			if err == nil && res.Outcome == "countered" && res.Proposal != nil && res.Proposal.Terms.InterestRate <= 0.10 {
 				if _, err := c.RespondToProposal(res.Proposal.ID, true); err == nil {
 					c.Flags["walk_loan"] = true
-					r.logf("  LOAN from %s accepted on counter-offer", partner)
+					r.act("Asked %s for a loan of 400 mln zł at 8%%; accepted its counter-offer (%.1f%%, %s).", c.Nations[partner].Name,
+						res.Proposal.Terms.InterestRate*100, strings.Join(res.Proposal.Terms.Conditions, ", "))
 					break
 				}
 			}
@@ -284,7 +396,7 @@ func (r *recorder) money() {
 <p>Cheap credit from an ally is worth taking: it goes into the army and the COP factories. The recorded player accepts loans at up to 6%% without humiliating conditions (a foreign adviser or pledged monopolies).</p>`, t.Amount, t.InterestRate*100, t.DurationMonths/12))
 			}
 			if _, err := c.RespondToProposal(pr.ID, true); err == nil {
-				r.logf("  ACCEPT loan %.0f from %s at %.1f%%", t.Amount, pr.Partner, t.InterestRate*100)
+				r.act("Accepted a loan from %s: %.0f mln zł at %.1f%% for %d years.", c.Nations[pr.Partner].Name, t.Amount, t.InterestRate*100, t.DurationMonths/12)
 			}
 		}
 	}
@@ -292,7 +404,7 @@ func (r *recorder) money() {
 		if ok, _ := c.CanReformCurrency(); ok {
 			r.snap("reform", "The złoty", "map", "", "#reform-box", textReform(c))
 			if err := c.ReformCurrency(); err == nil {
-				r.logf("  CURRENCY REFORM")
+				r.act("Currency reform: the złoty replaces the Polish mark.")
 			}
 		}
 	}
@@ -311,6 +423,7 @@ func (r *recorder) research() {
 		if t := techByID[id]; t != nil && !c.Tech.Researched[id] {
 			if ok, _ := c.TechStatus(t); ok {
 				c.SetResearch(id)
+				r.act("Research: %s.", t.Name)
 				return
 			}
 		}
@@ -319,6 +432,7 @@ func (r *recorder) research() {
 		t := &Techs[i]
 		if ok, _ := c.TechStatus(t); ok && !c.Tech.Researched[t.ID] {
 			c.SetResearch(t.ID)
+			r.act("Research: %s.", t.Name)
 			return
 		}
 	}
@@ -361,7 +475,7 @@ func (r *recorder) projects() {
 			return
 		}
 		c.Flags["walk_project_"+pr[0]+pr[1]] = true
-		r.logf("  BUILD %s in %s", pr[1], pr[0])
+		r.act("Construction: %s in %s (%.0f mln zł over %d months).", pt.Name, pr[0], pt.Cost, pt.Months)
 	}
 }
 
@@ -378,11 +492,17 @@ func (r *recorder) military() {
 	if c.Date.Year >= 1936 {
 		units = []string{"armour", "fighter", "infantry", "anti"}
 	}
+	var ordered []string
 	for _, u := range units {
 		if len(c.Military.Queue) >= want {
-			return
+			break
 		}
-		c.QueueUnit(u, 1)
+		if c.QueueUnit(u, 1) == nil {
+			ordered = append(ordered, unitTypeByID[u].Name)
+		}
+	}
+	if len(ordered) > 0 {
+		r.act("Production ordered: %s.", strings.Join(ordered, ", "))
 	}
 }
 
@@ -395,7 +515,7 @@ func (r *recorder) diplomacy() {
 	for _, d := range [][2]string{{"ROU", TreatyAlliance}, {"FRA", TreatyAlliance}, {"GBR", TreatyGuarantee},
 		{"SOV", TreatyNAP}, {"LVA", TreatyAlliance}, {"CZE", TreatyAlliance}} {
 		if res, err := c.ProposeTreaty(d[0], d[1]); err == nil && res.Accepted {
-			r.logf("  TREATY %s with %s", d[1], d[0])
+			r.act("Treaty signed: %s with %s.", d[1], c.Nations[d[0]].Name)
 		}
 	}
 }
@@ -410,6 +530,7 @@ func (r *recorder) war() {
 		}
 		if w.Posture != posture {
 			c.SetFront(w.Enemy, posture, 0)
+			r.act("%s: general staff directive → %s.", w.Name, strings.SplitN(Postures[posture], ":", 2)[0])
 		}
 	}
 }
@@ -418,15 +539,3 @@ func (r *recorder) war() {
 func (r *recorder) final() {
 	r.snap("end", "The end of the campaign", "map", "political", "#btn-report", textEnd(r.c))
 }
-
-// sortedNames lists map keys in order (for stable commentary).
-func sortedNames(m map[string]bool) []string {
-	var out []string
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
-var _ = math.Max
