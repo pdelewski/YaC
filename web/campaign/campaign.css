@@ -249,3 +249,17 @@ tr.selected td { background: rgba(255,213,74,0.08); }
 .walk-abroad td { padding: 1px 4px 1px 0; white-space: nowrap; }
 .walk-abroad .pos { color: #7fbf6a; }
 .walk-abroad .neg { color: #e06a5a; }
+.walk-action { font-size: 15px; margin: 6px 0; }
+.walk-plan { padding-left: 20px; margin: 4px 0; }
+.walk-arrow { position: fixed; z-index: 45; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end;
+    transform: translate(-100%, -50%); }
+.walk-arrow.hidden { display: none; }
+.walk-arrow svg { fill: #f2c14e; stroke: #3a2a08; stroke-width: 3; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.7));
+    animation: walk-nudge 0.9s ease-in-out infinite; }
+.walk-arrow.from-right { transform: translate(0, -50%); align-items: flex-start; }
+.walk-arrow.from-right svg { transform: scaleX(-1); animation-name: walk-nudge-r; }
+.walk-arrow-label { background: #f2c14e; color: #1a1408; font-weight: bold; font-size: 13px; padding: 3px 8px; border-radius: 4px;
+    max-width: 280px; margin-bottom: 2px; box-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+.walk-arrow-label b { font-weight: 900; }
+@keyframes walk-nudge { 0%, 100% { transform: translateX(-8px); } 50% { transform: translateX(0); } }
+@keyframes walk-nudge-r { 0%, 100% { transform: scaleX(-1) translateX(-8px); } 50% { transform: scaleX(-1) translateX(0); } }

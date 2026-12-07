@@ -515,21 +515,27 @@ government-in-exile play after capitulation.
   kept within 10% of revenue, cheap allied credit, alliances with France,
   Romania and Latvia, refusing Germany in 1938 and honouring the French
   alliance in 1940. Poland holds out on two fronts until France falls.
-- Every month is a step: a turn frame with the indicators, the last month's
+- Every month opens with an overview step: the indicators, the last month's
   news in Poland and abroad, the wars between the powers, a table of the
   neighbours and great powers (army and its monthly change, arms budget,
-  relations, war preparation against Poland) and the player's clicks, each
-  with the place in the interface (budget sliders show only those moved). About 40 highlights carry a commentary
+  relations, war preparation against Poland) and the month's plan.
+- Every click of the player is a step (kind `click`) holding the game as it
+  was just before it, the CSS selector of the element, the action and the
+  reason; form fields to show filled in (`fill`) and the budget draft with
+  the sliders moved so far (`budget`). A budget change is one step per
+  slider plus Apply; a loan request is the form, Propose and Accept; a
+  project is the province on the map and the project button. The UI points a
+  golden arrow at the element (at the province itself on the map) and
+  treats a click on it as Next. About 40 highlights carry a commentary
   (`walknarration.go`; numbers are taken from the game, so the text follows
-  the recording). The game state of each step is kept as gzipped JSON in
-  memory (about 290 steps).
-- The server records the game on the first request (about a second); there
+  the recording). About 830 steps, kept as gzipped JSON in memory.
+- The server records the game on the first request (two or three seconds); there
   are no files, so the recording always follows the current rules
   (deterministic: seed 7).
 - API: `GET /api/campaign/walkthrough` (steps and turns), `POST
   /api/campaign/walkthrough/load {step}` (replaces the game with the
   snapshot). The UI panel shows the turn and commentary over the game; on
   highlights it switches tab, map mode and view, opens a province and
-  highlights the element discussed. Buttons: turn back/forward (arrow keys),
-  previous/next highlight, Auto (a month every 1.8 s, stopping at
-  highlights) and Play from here.
+  highlights the element discussed. Buttons: step back/forward (arrow keys),
+  previous/next month, previous/next highlight, Auto (a step every 2.5 s,
+  stopping at highlights) and Play from here.

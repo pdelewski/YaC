@@ -9,7 +9,7 @@ import (
 // with the player's decisions) or a highlight with a commentary.
 type WalkStep struct {
 	N       int    `json:"n"`
-	Kind    string `json:"kind"` // turn or highlight
+	Kind    string `json:"kind"` // turn (the month's overview), click or highlight
 	Turn    int    `json:"turn"`
 	ID      string `json:"id"`
 	Title   string `json:"title"`
@@ -20,6 +20,19 @@ type WalkStep struct {
 	Region  string `json:"region"`   // province to open on the map
 	View    string `json:"view"`     // map view: home or europe
 	Text    string `json:"text"`     // commentary (simple HTML)
+
+	Click *WalkClick `json:"click,omitempty"` // a click step: what to click and why
+}
+
+// WalkClick is one click of the recorded player.
+type WalkClick struct {
+	Target string            `json:"target"`           // CSS selector of the element to click
+	Action string            `json:"action"`           // what to do (simple HTML)
+	Why    string            `json:"why"`              // the reason (simple HTML)
+	Fill   map[string]string `json:"fill,omitempty"`   // form fields to show filled in: selector → value
+	Budget *Budget           `json:"budget,omitempty"` // the budget draft with the sliders moved so far
+	Index  int               `json:"index"`            // click k of n this month
+	Count  int               `json:"count"`
 }
 
 // walkRecording plays the walkthrough the first time it is asked for.

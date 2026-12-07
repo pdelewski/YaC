@@ -1086,7 +1086,7 @@ function startTutorial(force) {
 
 // ---------- walkthrough ----------
 
-const walk = { steps: null, turns: 0, i: 0, timer: null, busy: false };
+const walk = { steps: null, turns: 0, i: 0, timer: null, busy: false, arrowTimer: null };
 
 // startWalkthrough opens the recorded campaign (at step n, from a ?walk=n link).
 async function startWalkthrough(n) {
@@ -1095,7 +1095,7 @@ async function startWalkthrough(n) {
     if (!walk.steps) {
         $('walk-step').textContent = 'Walkthrough';
         $('walk-title').textContent = 'Recording the campaign…';
-        $('walk-text').innerHTML = '<p>The game is being played from 1921, turn by turn. This takes a few seconds, the first time only.</p>';
+        $('walk-text').innerHTML = '<p>The game is being played from 1921, click by click. This takes a few seconds, the first time only.</p>';
         try {
             const r = await api('/walkthrough');
             walk.steps = r.steps;
@@ -1103,6 +1103,8 @@ async function startWalkthrough(n) {
         } catch (e) { toast(e.message); closeWalkthrough(); return; }
     }
     if (!walk.steps.length) { toast('The walkthrough is empty.'); closeWalkthrough(); return; }
+    clearInterval(walk.arrowTimer);
+    walk.arrowTimer = setInterval(placeWalkArrow, 250);
     showWalkStep((n || 1) - 1);
 }
 
@@ -1111,6 +1113,7 @@ async function showWalkStep(i) {
     walk.i = Math.max(0, Math.min(walk.steps.length - 1, i));
     const st = walk.steps[walk.i];
     walk.busy = true;
+    $('walk-arrow').classList.add('hidden');
     let data;
     try { data = await api('/walkthrough/load', { step: st.n }); } catch (e) { toast(e.message); walk.busy = false; stopWalkAuto(); return; }
     walk.busy = false;
@@ -1119,39 +1122,87 @@ async function showWalkStep(i) {
     selectedRegion = 0;
     setState(data);
     const highlight = st.kind === 'highlight';
-    // Highlights show their tab; plain turns leave the player where they are looking.
-    if (highlight) {
-        showTab(st.tab || 'map');
-        if (st.map_mode) document.querySelector(`.map-toolbar [data-mode="${st.map_mode}"]`)?.click();
-        if (st.view === 'home') $('map-home').click();
-        if (st.view === 'europe') $('map-europe').click();
-        if (st.region) await mapReady;
-        if (st.region && mapView?.m) {
-            const r = mapView.m.regions.findIndex((x) => x.name === st.region);
-            if (r >= 0) { selectedRegion = r; renderProvincePanel(); }
+    const cl = st.click;
+    // Highlights and clicks open their tab; month overviews leave the player where they are looking.
+    if (st.tab && (highlight || cl || st.kind === 'turn')) showTab(st.tab);
+    if (st.map_mode) document.querySelector(`.map-toolbar [data-mode="${st.map_mode}"]`)?.click();
+    if (st.view === 'home') $('map-home').click();
+    if (st.view === 'europe') $('map-europe').click();
+    if (st.region && cl?.target !== '#map-canvas') { // the province opens with the click on the map
+        await mapReady;
+        const r = mapView?.m?.regions.findIndex((x) => x.name === st.region) ?? -1;
+        if (r >= 0) { selectedRegion = r; renderProvincePanel(); }
+    }
+    if (cl) {
+        if (cl.budget) { budgetDraft = JSON.parse(JSON.stringify(cl.budget)); renderBudgetForm(state.nations.POL.budget); }
+        for (const [sel, v] of Object.entries(cl.fill || {})) {
+            const el = document.querySelector(sel);
+            if (!el) continue;
+            el.value = v;
+            if (el.id && el.id.startsWith('p-')) el.onchange?.(); // the loan form's own layout; no request is sent
         }
+        document.querySelector(cl.target)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
     document.querySelectorAll('.tutorial-target').forEach((el) => el.classList.remove('tutorial-target'));
     if (st.focus) document.querySelector(st.focus)?.classList.add('tutorial-target');
     $('walk').classList.toggle('highlight', highlight);
     $('walk').classList.toggle('turn', !highlight);
-    $('walk-step').innerHTML = `Walkthrough · turn ${st.turn} / ${walk.turns} · ${esc(st.date)}${highlight ? '<span class="badge">★ highlight</span>' : ''}`;
+    const where = cl ? ` · click ${cl.index} / ${cl.count}` : '';
+    $('walk-step').innerHTML = `Turn ${st.turn} / ${walk.turns} · ${esc(st.date)}${where}${highlight ? '<span class="badge">★ highlight</span>' : ''}`;
     $('walk-title').textContent = st.title;
-    $('walk-text').innerHTML = st.text; // recorded commentary, written by the game's authors
+    // Recorded commentary, written by the game's authors.
+    $('walk-text').innerHTML = cl ? `<p class="walk-action">👉 ${cl.action}</p><p><b>Why:</b> ${cl.why}</p>` : st.text;
     $('walk-text').scrollTop = 0;
     const last = walk.i === walk.steps.length - 1;
     $('walk-prev').disabled = walk.i === 0;
     $('walk-prev-hl').disabled = walk.i === 0;
+    $('walk-prev-turn').disabled = walk.i === 0;
     $('walk-next').disabled = last;
     $('walk-next-hl').disabled = last;
+    $('walk-next-turn').disabled = last;
     $('walk-play').disabled = !!state.game_over;
+    placeWalkArrow();
     if (walk.timer && (highlight || last)) stopWalkAuto(); // pause to read
 }
 
-// walkJump moves to the previous or next highlight.
-function walkJump(dir) {
+// placeWalkArrow points the arrow at the element of a click step; it runs
+// on a timer, so it follows scrolling and re-rendering.
+function placeWalkArrow() {
+    const a = $('walk-arrow');
+    const st = walk.steps?.[walk.i];
+    const el = st?.click && !walk.busy && !$('walk').classList.contains('hidden') && document.querySelector(st.click.target);
+    if (!el || !el.getClientRects().length) { a.classList.add('hidden'); return; }
+    el.classList.add('tutorial-target');
+    let r = el.getBoundingClientRect();
+    if (el.id === 'map-canvas' && st.region && mapView?.m) {
+        // Point at the province itself.
+        const reg = mapView.m.regions.find((x) => x.name === st.region);
+        if (reg) {
+            const [sx, sy] = mapView.toScreen(reg.x, reg.y);
+            r = { left: r.left + sx, right: r.left + sx, top: r.top + sy, height: 0 };
+        }
+    }
+    const fromLeft = r.left > 320;
+    a.classList.toggle('from-right', !fromLeft);
+    a.style.top = `${r.top + Math.min(r.height, 60) / 2}px`;
+    a.style.left = `${fromLeft ? r.left - 6 : r.right + 6}px`;
+    const label = st.click.action;
+    if ($('walk-arrow-label').dataset.text !== label) {
+        $('walk-arrow-label').innerHTML = label;
+        $('walk-arrow-label').dataset.text = label;
+    }
+    a.classList.remove('hidden');
+}
+
+// walkJump moves to the previous or next step of a kind.
+function walkJump(dir, kind) {
     let i = walk.i + dir;
-    while (i > 0 && i < walk.steps.length - 1 && walk.steps[i].kind !== 'highlight') i += dir;
+    if (kind === 'turn' && dir < 0) {
+        // Back to the start of this month, or of the previous one.
+        while (i > 0 && walk.steps[i].kind !== 'turn') i--;
+    } else {
+        while (i > 0 && i < walk.steps.length - 1 && walk.steps[i].kind !== kind) i += dir;
+    }
     showWalkStep(i);
 }
 
@@ -1160,7 +1211,7 @@ function toggleWalkAuto() {
     $('walk-auto').classList.add('on');
     $('walk-auto').textContent = 'Pause';
     if (walk.steps[walk.i].kind === 'highlight' || walk.i === walk.steps.length - 1) showWalkStep(walk.i + 1);
-    walk.timer = setInterval(() => { if (!walk.busy) showWalkStep(walk.i + 1); }, 1800);
+    walk.timer = setInterval(() => { if (!walk.busy) showWalkStep(walk.i + 1); }, 2500);
 }
 
 function stopWalkAuto() {
@@ -1172,9 +1223,25 @@ function stopWalkAuto() {
 
 function closeWalkthrough() {
     stopWalkAuto();
+    clearInterval(walk.arrowTimer);
     $('walk').classList.add('hidden');
+    $('walk-arrow').classList.add('hidden');
     document.querySelectorAll('.tutorial-target').forEach((el) => el.classList.remove('tutorial-target'));
 }
+
+// Clicking the element the arrow points at is the same as Next: the
+// recording, not the click, moves the game on.
+document.addEventListener('click', (e) => {
+    const st = walk.steps?.[walk.i];
+    if (!st?.click || $('walk').classList.contains('hidden')) return;
+    const el = document.querySelector(st.click.target);
+    if (el && el.contains(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        stopWalkAuto();
+        showWalkStep(walk.i + 1);
+    }
+}, true);
 
 // ---------- charts ----------
 
@@ -1370,8 +1437,10 @@ function bindTopbar() {
     $('btn-walk').onclick = () => startWalkthrough();
     $('walk-prev').onclick = () => { stopWalkAuto(); showWalkStep(walk.i - 1); };
     $('walk-next').onclick = () => { stopWalkAuto(); showWalkStep(walk.i + 1); };
-    $('walk-prev-hl').onclick = () => { stopWalkAuto(); walkJump(-1); };
-    $('walk-next-hl').onclick = () => { stopWalkAuto(); walkJump(1); };
+    $('walk-prev-hl').onclick = () => { stopWalkAuto(); walkJump(-1, 'highlight'); };
+    $('walk-next-hl').onclick = () => { stopWalkAuto(); walkJump(1, 'highlight'); };
+    $('walk-prev-turn').onclick = () => { stopWalkAuto(); walkJump(-1, 'turn'); };
+    $('walk-next-turn').onclick = () => { stopWalkAuto(); walkJump(1, 'turn'); };
     $('walk-auto').onclick = toggleWalkAuto;
     $('walk-close').onclick = closeWalkthrough;
     $('walk-play').onclick = closeWalkthrough;

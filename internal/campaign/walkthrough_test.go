@@ -16,18 +16,26 @@ func TestWalkthroughRecordAndLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	steps := w.Steps
-	turns := 0
+	turns, clicks := 0, 0
 	for _, s := range steps {
-		if s.Kind == "turn" {
+		switch s.Kind {
+		case "turn":
 			turns++
+		case "click":
+			clicks++
 		}
 	}
-	if turns != w.Turns || turns < 200 || len(steps)-turns < 30 {
-		t.Fatalf("%d steps, %d turns (%d recorded), %d highlights", len(steps), turns, w.Turns, len(steps)-turns)
+	highlights := len(steps) - turns - clicks
+	if turns != w.Turns || turns < 200 || clicks < turns || highlights < 30 {
+		t.Fatalf("%d steps: %d turns (%d recorded), %d clicks, %d highlights", len(steps), turns, w.Turns, clicks, highlights)
 	}
 	seen := map[string]bool{}
 	for _, s := range steps {
-		if s.Text == "" || s.Title == "" || seen[s.ID] {
+		empty := s.Text == ""
+		if s.Kind == "click" {
+			empty = s.Click == nil || s.Click.Target == "" || s.Click.Action == "" || s.Click.Why == "" || s.Click.Index < 1
+		}
+		if empty || s.Title == "" || seen[s.ID] {
 			t.Errorf("step %d %q: empty or duplicate", s.N, s.ID)
 		}
 		seen[s.ID] = true

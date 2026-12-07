@@ -82,7 +82,8 @@ func (r *recorder) steps1() {
 	switch {
 	case d.Year == 1921 && d.Month == 1:
 		r.snapAt(WalkStep{ID: "start", Title: "Poland, January 1921", Tab: "map", MapMode: "political", View: "home", Text: `
-<p>This walkthrough is one whole campaign, recorded turn by turn: every month shows what happened and what the player decided, and highlights like this one explain the game. Each step loads the real game at that moment — look around every tab, and press <b>Play from here</b> to take over.</p>
+<p>This walkthrough is one whole campaign, recorded click by click. Every month starts with an overview — what happened in Poland and abroad, and the plan for the month — then a <b>golden arrow</b> shows each click the player makes, with the reason. Highlights like this one explain the game. Each step loads the real game at that moment: look around every tab, and press <b>Play from here</b> to take over.</p>
+<p>Use <b>▶</b> (or the → key) for the next step; clicking the element the arrow points at works too.</p>
 <p>The screen: the <b>top bar</b> shows the date and the key indicators; the <b>left panel</b> the economy and the budget; the <b>centre</b> the map and the tabs; the <b>right panel</b> the monthly report. One turn is one month: <b>End month ▶</b>.</p>
 <p>Poland has just won the war with Soviet Russia. It is stitched together from three empires, with three railway systems and a currency in free fall. The counters marked 1A, 2A and 3A on the map are the three field armies of 1920.</p>`})
 		r.snapAt(WalkStep{ID: "budget", Title: "The budget", Tab: "map", Focus: "#left", Text: fmt.Sprintf(`
@@ -90,22 +91,22 @@ func (r *recorder) steps1() {
 <ul><li><b>Tax rate</b> — a share of GDP. Higher taxes slow growth.</li>
 <li><b>Spending vs revenue</b> — above 100%% the deficit is paid from the treasury, then by printing money, which means inflation.</li>
 <li><b>Shares</b> — military, state investment in industry, infrastructure, education, science, administration.</li></ul>
-<p>We set taxes to 12%% of GDP and spend 95%% of revenue: no printing. Watch the <b>Last month</b> table below — the line <i>Money printed</i> should stay at zero.</p>`, pctf(p.Inflation))})
+<p>The budget of 1921 spends far more than it collects, and the difference is printed. Next, step by step, we raise taxes to 12%% of GDP and cut spending to 95%% of revenue: no more printing. Then watch the <b>Last month</b> table below — the line <i>Money printed</i> should stay at zero.</p>`, pctf(p.Inflation))})
 		r.snapAt(WalkStep{ID: "loan", Title: "A loan to stop inflation", Tab: "agreements", Text: `
-<p>A new currency needs reserves. We asked the United States for 400 mln zł at 8% — they made a <b>counter-offer</b>: 9% and a foreign financial adviser who vetoes deficit budgets. We accepted.</p>
+<p>A new currency needs reserves. We will ask the United States for 400 mln zł at 8% — watch for the <b>counter-offer</b>.</p>
 <p>In the Agreements tab you negotiate loans, trade treaties, foreign concessions and arms deals. Partners answer depending on Poland's credit rating, relations and their own interests. Three missed payments in a row mean default.</p>`})
 		r.snapAt(WalkStep{ID: "allies", Title: "Allies", Tab: "world", Text: `
-<p>We also signed alliances with France, Romania and Latvia (historically the French and Romanian alliances date from 1921).</p>
+<p>Next we sign alliances with Romania, France and Latvia (historically the French and Romanian alliances date from 1921).</p>
 <p>The Diplomacy tab shows every power's relations with Poland, its army and its <b>threat</b>: a hostile power much stronger than Poland's <i>deterrence</i> — our army plus reliable allies — prepares for war and finally sends an ultimatum. Alliances are the cheapest deterrence there is.</p>`})
 	case d.Year == 1923 && d.Month == 1:
 		r.snapAt(WalkStep{ID: "projects", Title: "Investing in the provinces", Tab: "map", MapMode: "political", View: "home",
 			Region: "Lublin Voivodeship", Text: `
 <p>With the złoty stable, we invest. Click any voivodeship to see its data and start projects: railways, schools, power plants, industry, mines, ports and fortifications. Projects are paid monthly on top of the budget.</p>
-<p>We started a railway in Lublin (the former Russian partition has the worst infrastructure), a school network in Wołyń and a power plant in Kielce. The recorded player keeps all projects below 10% of revenue so nothing is paid with printed money.</p>`})
+<p>We start with a railway in Lublin: the former Russian partition has the worst infrastructure. The recorded player keeps all projects below 10% of revenue so nothing is paid with printed money.</p>`})
 	case d.Year == 1924 && d.Month == 1:
 		r.snapAt(WalkStep{ID: "research", Title: "Research", Tab: "research", Text: `
 <p>Science spending produces research points. Technologies raise productivity, open new industries (automotive, aviation, synthetic fuel) and new weapons (tanks, anti-tank guns, radar). Some lead, much later, to the atom.</p>
-<p>We started with railway unification — the three partitions' railways become one network — then modern administration and electrification.</p>`})
+<p>We started with railway unification — the three partitions' railways become one network — then modern administration. Click a technology to research it; one at a time.</p>`})
 	case d.Year == 1928 && d.Month == 1:
 		r.snapAt(WalkStep{ID: "industry", Title: "Industry and raw materials", Tab: "industry", Text: `
 <p>The Industry tab is the economy's engine room. Plants turn raw materials (coal, ore, oil) into steel, fuel and power, and those into weapons. Every branch has a capacity that limits how many divisions, tanks and aircraft you can build a month.</p>

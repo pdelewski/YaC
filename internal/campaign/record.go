@@ -13,9 +13,11 @@ import (
 )
 
 // The walkthrough is one campaign played by a scripted, careful player and
-// recorded turn by turn: a snapshot of every month with the player's
-// decisions, and commented highlights in between. RecordWalkthrough plays
-// it in memory; the API loads the snapshots one by one.
+// recorded click by click, like a tutorial: each month opens with an
+// overview (news at home and abroad, the plan), then every click the player
+// makes is a step with the game as it was just before it, the element to
+// click and the reason; commented highlights come in between.
+// RecordWalkthrough plays it in memory; the API loads the snapshots.
 
 // WalkthroughSeed is the seed of the recorded campaign.
 const WalkthroughSeed = 7
@@ -24,26 +26,22 @@ const WalkthroughSeed = 7
 type WalkRecording struct {
 	Steps []WalkStep
 	Turns int
-	snaps [][]byte // gzipped JSON of the campaign, one per step
+	snaps [][]byte // gzipped JSON of the campaign, one per step (shared when unchanged)
 }
 
 // recorder plays the walkthrough campaign.
 type recorder struct {
-	c          *Campaign
-	rec        *WalkRecording
-	story      io.Writer
-	seen       int // log lines already written to the story
-	turnStart  int // log length when this turn began (last month's report follows lastEnd)
-	lastEnd    int // log length before the last EndTurn
-	turn       int
-	actions    []walkAction // the player's decisions this turn
-	budgetSet  *Budget      // the budget last applied
-	before     map[string]nationMark
-	done       map[string]bool
+	c         *Campaign
+	rec       *WalkRecording
+	story     io.Writer
+	seen      int // log lines already written to the story
+	turnStart int // log length when this turn began (last month's report follows lastEnd)
+	lastEnd   int // log length before the last EndTurn
+	turn      int
+	plan      []string // this month's decisions, for the overview
+	before    map[string]nationMark
+	done      map[string]bool // highlights recorded, loan taken, projects started
 }
-
-// walkAction is one decision: where the player clicks and what it does.
-type walkAction struct{ where, what string }
 
 // nationMark is a foreign country as it was at the end of the last turn.
 type nationMark struct{ army, relations, tension float64 }
@@ -87,6 +85,19 @@ func (w *WalkRecording) load(n int) (*Campaign, error) {
 	return c, nil
 }
 
+// capture is the game as it is now, gzipped.
+func (r *recorder) capture() []byte {
+	data, err := json.Marshal(r.c)
+	if err != nil {
+		panic(err)
+	}
+	var z bytes.Buffer
+	w, _ := gzip.NewWriterLevel(&z, gzip.BestSpeed)
+	w.Write(data)
+	w.Close()
+	return z.Bytes()
+}
+
 // snap records the current state as a highlight with a commentary.
 func (r *recorder) snap(id, title, tab, mapMode, focus, text string) {
 	r.snapAt(WalkStep{ID: id, Title: title, Tab: tab, MapMode: mapMode, Focus: focus, Text: text})
@@ -101,41 +112,48 @@ func (r *recorder) snapAt(st WalkStep) {
 		}
 		r.done[st.ID] = true
 	}
-	data, err := json.Marshal(r.c)
-	if err != nil {
-		panic(err)
-	}
-	var z bytes.Buffer
-	w := gzip.NewWriter(&z)
-	w.Write(data)
-	w.Close()
-	r.rec.snaps = append(r.rec.snaps, z.Bytes())
+	r.addStep(st, r.capture())
+}
+
+// addStep records a step with its snapshot.
+func (r *recorder) addStep(st WalkStep, snap []byte) int {
+	r.rec.snaps = append(r.rec.snaps, snap)
 	st.N, st.Date, st.Turn = len(r.rec.snaps), r.c.Date.String(), r.turn
 	st.Text = strings.TrimSpace(st.Text)
 	r.rec.Steps = append(r.rec.Steps, st)
 	if st.Kind == "highlight" {
 		fmt.Fprintf(r.story, "\n=== STEP %d %s (%s) ===\n", st.N, st.ID, r.c.Date)
 	}
+	return len(r.rec.Steps) - 1
 }
 
 func (r *recorder) logf(format string, a ...interface{}) {
 	fmt.Fprintf(r.story, format+"\n", a...)
 }
 
-// act notes a decision of the player for this turn's summary: where is the
-// place in the interface, what is the click.
-func (r *recorder) act(where, format string, a ...interface{}) {
+// decided notes a decision for the month's plan and the story.
+func (r *recorder) decided(format string, a ...interface{}) {
 	s := fmt.Sprintf(format, a...)
-	r.actions = append(r.actions, walkAction{where, s})
-	r.logf("  > [%s] %s", where, s)
+	r.plan = append(r.plan, s)
+	r.logf("  > %s", s)
 }
 
-// month plays one month: decisions, a snapshot, then the end of the turn.
+// click records one click: pre is the game just before it, place names the
+// part of the screen (the step's title).
+func (r *recorder) click(pre []byte, place, tab, region string, cl WalkClick) {
+	r.addStep(WalkStep{Kind: "click", ID: fmt.Sprintf("click-%d", len(r.rec.Steps)+1), Title: place, Tab: tab,
+		Region: region, View: map[bool]string{true: "home"}[region != ""], Click: &cl}, pre)
+}
+
+// month plays one month: an overview, the clicks, then the end of the turn.
 func (r *recorder) month() error {
 	c := r.c
 	r.turn++
-	r.actions = nil
+	r.plan = nil
 	r.turnStart = len(c.Log)
+	first := len(r.rec.Steps)
+	r.steps1()
+	ov := r.overview()
 	r.events()
 	r.budget()
 	r.money()
@@ -144,9 +162,33 @@ func (r *recorder) month() error {
 	r.military()
 	r.diplomacy()
 	r.war()
-	r.steps1()
 	r.events()
-	r.turnFrame()
+	why := "Nothing else needs changing this month. The game now plays the month out: the economy and the budget, research, production, and the moves of the other countries"
+	if len(c.Wars) > 0 {
+		why += ", and four weeks of fighting on every front"
+	}
+	r.click(r.capture(), "Top bar", "", "", WalkClick{Target: "#btn-end-turn", Action: "Click <b>End month ▶</b>",
+		Why: why + ". What happened is in the next month's report."})
+	// The overview lists the plan; the clicks know their place in it.
+	var b strings.Builder
+	b.WriteString(`<p><b>This month</b></p><ol class="walk-plan">`)
+	for _, a := range r.plan {
+		b.WriteString("<li>" + a + "</li>")
+	}
+	b.WriteString("<li>End the month.</li></ol>")
+	r.rec.Steps[ov].Text += b.String()
+	n, k := 0, 0
+	for _, st := range r.rec.Steps[first:] {
+		if st.Click != nil {
+			n++
+		}
+	}
+	for i := first; i < len(r.rec.Steps); i++ {
+		if cl := r.rec.Steps[i].Click; cl != nil {
+			k++
+			cl.Index, cl.Count = k, n
+		}
+	}
 	r.lastEnd = len(c.Log)
 	if err := c.EndTurn(); err != nil && err != ErrGameOver {
 		return err
@@ -169,9 +211,9 @@ func (r *recorder) month() error {
 	return nil
 }
 
-// turnFrame records the month: what happened in Poland and abroad, and
-// where the player clicks.
-func (r *recorder) turnFrame() {
+// overview records the start of the month: what happened in Poland and
+// abroad. The plan is added when the month's decisions are known.
+func (r *recorder) overview() int {
 	c := r.c
 	p := c.Player()
 	var b strings.Builder
@@ -216,20 +258,12 @@ func (r *recorder) turnFrame() {
 	list("In Poland", home)
 	list("Abroad", abroad)
 	r.abroad(&b)
-	b.WriteString(`<p><b>Your clicks this turn</b></p><ol class="walk-clicks">`)
-	for _, a := range r.actions {
-		b.WriteString("<li><span class=\"where\">" + htmlEsc(a.where) + "</span> " + a.what + "</li>")
-	}
-	if len(r.actions) == 0 {
-		b.WriteString("<li>Nothing to change: the budget and orders stay as they are.</li>")
-	}
-	b.WriteString(`<li><span class="where">Top bar</span> <b>End month ▶</b></li></ol>`)
 	tab := "map"
 	if len(c.Wars) > 0 {
 		tab = "war"
 	}
-	r.snapAt(WalkStep{Kind: "turn", ID: fmt.Sprintf("turn-%d", r.turn), Title: "Turn " + fmt.Sprint(r.turn) + " · " + c.Date.String(),
-		Tab: tab, Text: b.String()})
+	return r.addStep(WalkStep{Kind: "turn", ID: fmt.Sprintf("turn-%d", r.turn), Title: "Turn " + fmt.Sprint(r.turn) + " · " + c.Date.String(),
+		Tab: tab, Text: b.String()}, r.capture())
 }
 
 // abroad writes what the other countries did last month: their wars, their
@@ -355,6 +389,17 @@ var eventChoices = map[string]int{
 	"france_attacked": 0, // honour the alliance
 }
 
+// eventWhy explains the recorded player's answers.
+var eventWhy = map[string]string{
+	"riga":            "The army of 1920 costs more than the budget can pay; every soldier sent home works in the fields and factories.",
+	"gdynia":          "A Polish port makes trade independent of Danzig and German goodwill.",
+	"crash":           "Defending the złoty keeps the trust of lenders and savers; a devaluation would bring inflation back.",
+	"hitler":          "A preventive war would need allies that will not come; we watch and rearm.",
+	"munich":          "Taking a share of Czechoslovakia would make Poland Hitler's accomplice and cost us the West.",
+	"danzig_demands":  "Danzig and the corridor are Poland's access to the sea; giving in only invites the next demand.",
+	"france_attacked": "France is our only great-power ally: without it Poland would face Germany alone later.",
+}
+
 // events resolves pending events (after recording those with a step).
 func (r *recorder) events() {
 	c := r.c
@@ -365,14 +410,18 @@ func (r *recorder) events() {
 		if !ok {
 			ch = 0
 		}
+		why := eventWhy[pe.ID]
 		if strings.HasPrefix(pe.ID, "peace:") {
 			ch = 0
+			why = "The enemy offers peace and our allies are no longer fighting: we take it."
 			if w := c.war(strings.TrimPrefix(pe.ID, "peace:")); w != nil && len(c.alliesStillFighting(w)) > 0 {
 				ch = 1 // do not abandon allies
+				why = "Our allies are still fighting: a separate peace would break the alliance and leave us alone later."
 			}
 		}
 		if strings.HasPrefix(pe.ID, "ultimatum:") {
 			ch = 0 // refuse
+			why = "Giving in cedes land and invites the next demand."
 		}
 		if pe.ID == "coalition" {
 			ch = 0
@@ -380,12 +429,39 @@ func (r *recorder) events() {
 		if ch >= len(pe.Choices) {
 			ch = 0
 		}
-		r.act("Event window · "+pe.Title, "choose “%s”", pe.Choices[ch].Label)
+		if why == "" {
+			why = pe.Choices[ch].Effect
+		}
+		if why == "" {
+			why = "Every historical event waits for an answer before the month can end."
+		}
+		pre := r.capture()
+		r.decided("Event <i>%s</i>: %s.", htmlEsc(pe.Title), htmlEsc(pe.Choices[ch].Label))
 		if err := c.ResolveEvent(pe.ID, ch); err != nil {
 			r.logf("  event error: %v", err)
 			c.PendingEvents = c.PendingEvents[1:]
+			continue
 		}
+		r.click(pre, "Event: "+pe.Title, "", "", WalkClick{Target: fmt.Sprintf(`#modal-choices [data-choice="%d"]`, ch),
+			Action: "Choose <b>" + htmlEsc(pe.Choices[ch].Label) + "</b>", Why: htmlEsc(why)})
 	}
+}
+
+// budgetSlider is a budget slider: its key in the page and its label.
+type budgetSlider struct {
+	key, label string
+	get        func(b *Budget) *float64
+}
+
+var budgetSliders = []budgetSlider{
+	{"tax_rate", "Tax rate", func(b *Budget) *float64 { return &b.TaxRate }},
+	{"spending_ratio", "Spending vs revenue", func(b *Budget) *float64 { return &b.SpendingRatio }},
+	{"share-military", "Military", func(b *Budget) *float64 { return &b.Shares.Military }},
+	{"share-industry", "Industry", func(b *Budget) *float64 { return &b.Shares.Industry }},
+	{"share-infrastructure", "Infrastructure", func(b *Budget) *float64 { return &b.Shares.Infrastructure }},
+	{"share-education", "Education", func(b *Budget) *float64 { return &b.Shares.Education }},
+	{"share-science", "Science", func(b *Budget) *float64 { return &b.Shares.Science }},
+	{"share-administration", "Administration & social", func(b *Budget) *float64 { return &b.Shares.Administration }},
 }
 
 // budget keeps the books balanced: no printing once the złoty exists.
@@ -393,87 +469,116 @@ func (r *recorder) budget() {
 	c := r.c
 	p := c.Player()
 	y := c.Date.Year
+	war := len(c.Wars) > 0
+	why := map[string]string{}
 	mil := 0.22
+	why["share-military"] = "A peacetime army: enough to keep the divisions of 1920 fed and trained."
 	switch {
 	case y >= 1937:
 		mil = 0.40
+		why["share-military"] = "Germany is rearming fast: the army needs modern equipment — tanks, aircraft, anti-tank guns."
 	case y >= 1933:
 		mil = 0.32
+		why["share-military"] = "Hitler is in power: time to build an army."
 	}
 	tax := 0.12
+	why["tax_rate"] = "More revenue closes the deficit without printing money; 12% of GDP still leaves room for growth."
 	if y >= 1936 {
 		tax = 0.13
+		why["tax_rate"] = "Rearmament needs more revenue: one point of GDP more in taxes."
 	}
+	why["share-industry"] = "State investment in industry: mines, steelworks and factories that private capital will not build."
+	why["share-infrastructure"] = "Railways and roads join the three former partitions into one economy."
+	why["share-education"] = "Schools raise human capital: slow, but the most lasting growth there is."
+	why["share-science"] = "Science produces research points for new technologies."
+	why["share-administration"] = "What is left goes to administration and social spending — the shares always add up to 100%."
 	b := Budget{TaxRate: tax, SpendingRatio: 0.95, Shares: BudgetShares{Military: mil, Industry: 0.12,
 		Infrastructure: 0.14, Education: 0.14, Science: 0.06}}
-	if len(c.Wars) > 0 {
+	if war {
 		b = Budget{TaxRate: 0.17, SpendingRatio: 1.0, Shares: BudgetShares{Military: 0.62, Industry: 0.08,
 			Infrastructure: 0.08, Education: 0.06, Science: 0.04}}
+		why["tax_rate"] = "At war: taxes up to 17% of GDP — survival matters more than growth."
+		why["spending_ratio"] = "The treasury is empty: we spend what we collect. Printing money would bring inflation back in the middle of the war."
+		why["share-military"] = "62% to the army: the war is fought with what the budget buys."
+		for _, k := range []string{"share-industry", "share-infrastructure", "share-education", "share-science"} {
+			why[k] = "Cut to make room for the army."
+		}
 	}
 	// The coalition's demands on the budget.
 	gov := c.Politics.Government
 	if contains(gov, "endecja") && b.Shares.Military < 0.25 {
 		b.Shares.Military = 0.25
 		b.Shares.Industry -= 0.03
+		why["share-military"] = "The National Democrats in the government demand at least 25% for the army; a coalition whose demands are ignored falls."
+		why["share-industry"] = "Cut to pay for the army the National Democrats demand."
 	}
 	if contains(gov, "sanacja") && b.Shares.Military < 0.30 {
 		b.Shares.Industry -= 0.30 - b.Shares.Military
 		b.Shares.Military = 0.30
+		why["share-military"] = "Piłsudski's camp in the government demands at least 30% for the army."
+		why["share-industry"] = "Cut to pay for the army Piłsudski's camp demands."
 	}
 	if contains(gov, "pps") {
 		b.Shares.Infrastructure -= 0.04
 		b.Shares.Education -= 0.03
+		why["share-administration"] = "The Socialists in the government demand social spending: it comes out of infrastructure and education."
 	}
 	b.Shares.Administration = 1 - b.Shares.Military - b.Shares.Industry - b.Shares.Infrastructure - b.Shares.Education - b.Shares.Science
-	// Leave room for projects and debt service.
-	if rev := c.LastBudget.Revenue; rev > 0 && len(c.Wars) == 0 {
+	// Spending: leave room for projects and debt service.
+	if rev := c.LastBudget.Revenue; rev > 0 && !war {
 		room := (rev - c.projectSpending() - c.LastBudget.DebtService) / rev
+		why["spending_ratio"] = fmt.Sprintf("Revenue is %.0f mln zł a month; projects (%.0f) and debt service (%.0f) are paid on top, so the budget can spend about %.0f%% of revenue without a deficit.",
+			rev, c.projectSpending(), c.LastBudget.DebtService, room*100)
 		// Spend a surplus over a year, keeping a reserve of 150 mln zł.
 		if extra := p.Treasury - 150; extra > 0 {
 			room += extra / 12 / rev
+			why["spending_ratio"] += fmt.Sprintf(" The treasury holds %.0f mln zł above a reserve of 150: we spend that over a year.", extra)
 		}
 		b.SpendingRatio = clamp(room, 0.8, 1.3)
+	} else if !war {
+		why["spending_ratio"] = "Above 100% the deficit is paid by printing money — that is what drives inflation. 95% leaves a small surplus for the reserve."
 	}
-	if rev := c.LastBudget.Revenue; rev > 0 && len(c.Wars) > 0 && p.Treasury > 0 {
+	if rev := c.LastBudget.Revenue; rev > 0 && war && p.Treasury > 0 {
 		b.SpendingRatio = clamp(1+p.Treasury/6/rev, 1, 1.6) // the war chest goes to the army
+		why["spending_ratio"] = fmt.Sprintf("The war chest: the treasury's %.0f mln zł is spent on the army over six months.", p.Treasury)
 	}
-	if c.hasActiveCondition(CondAdviser) {
-		b.SpendingRatio = math.Min(b.SpendingRatio, 1) // the American adviser forbids deficits
+	if c.hasActiveCondition(CondAdviser) && b.SpendingRatio > 1 {
+		b.SpendingRatio = 1 // the American adviser forbids deficits
+		why["spending_ratio"] = "The American financial adviser forbids deficits: at most 100% of revenue."
+	}
+	cur := p.Budget
+	// Small moves of the spending slider are not worth a click.
+	if math.Abs(b.SpendingRatio-cur.SpendingRatio) < 0.05 && !(c.hasActiveCondition(CondAdviser) && cur.SpendingRatio > 1) {
+		b.SpendingRatio = cur.SpendingRatio
 	}
 	b.SpendingRatio = math.Round(b.SpendingRatio*100) / 100
-	if err := c.SetBudget(b); err != nil {
-		r.logf("  budget: %v", err)
-		return
-	}
-	// Report the sliders the player moves, not the ones left alone; the
-	// spending ratio is fine-tuned every month, so only a move of 5 points
-	// or more is shown.
-	old := r.budgetSet
-	var moved []string
-	slider := func(name string, from, to float64, step float64) {
-		if old == nil || math.Abs(from-to) >= step {
-			if old == nil {
-				moved = append(moved, fmt.Sprintf("%s %.0f%%", name, to*100))
-			} else {
-				moved = append(moved, fmt.Sprintf("%s %.0f%% → %.0f%%", name, from*100, to*100))
-			}
+	var moved []budgetSlider
+	for _, s := range budgetSliders {
+		if math.Abs(*s.get(&b)-*s.get(&cur)) >= 0.0005 {
+			moved = append(moved, s)
 		}
 	}
-	var o Budget
-	if old != nil {
-		o = *old
-	}
-	slider("Tax rate", o.TaxRate, b.TaxRate, 0.005)
-	slider("Spending vs revenue", o.SpendingRatio, b.SpendingRatio, 0.05)
-	slider("Military", o.Shares.Military, b.Shares.Military, 0.005)
-	slider("Industry", o.Shares.Industry, b.Shares.Industry, 0.005)
-	slider("Infrastructure", o.Shares.Infrastructure, b.Shares.Infrastructure, 0.005)
-	slider("Education", o.Shares.Education, b.Shares.Education, 0.005)
-	slider("Science", o.Shares.Science, b.Shares.Science, 0.005)
-	slider("Administration & social", o.Shares.Administration, b.Shares.Administration, 0.005)
 	if len(moved) > 0 {
-		r.budgetSet = &b
-		r.act("Budget panel (left)", "%s → <b>Apply budget</b>", strings.Join(moved, ", "))
+		pre := r.capture()
+		if err := c.SetBudget(b); err != nil {
+			r.logf("  budget: %v", err)
+		} else {
+			draft := cur
+			var sum []string
+			for _, s := range moved {
+				from, to := *s.get(&cur), *s.get(&b)
+				*s.get(&draft) = to
+				d := draft
+				r.click(pre, "Budget (left panel)", "", "", WalkClick{Target: fmt.Sprintf(`#budget-form input[data-key="%s"]`, s.key),
+					Action: fmt.Sprintf("Move <b>%s</b> from %.0f%% to %.0f%%", s.label, from*100, to*100),
+					Why:    htmlEsc(why[s.key]), Budget: &d})
+				sum = append(sum, fmt.Sprintf("%s %.0f%% → %.0f%%", strings.ToLower(s.label), from*100, to*100))
+			}
+			nb := b
+			r.click(pre, "Budget (left panel)", "", "", WalkClick{Target: "#btn-budget-apply", Action: "Click <b>Apply budget</b>",
+				Why: "The sliders only prepare a draft — the line <i>Projected</i> under them shows next month's balance. <b>Apply budget</b> makes it law from this month.", Budget: &nb})
+			r.decided("Budget: %s.", strings.Join(sum, ", "))
+		}
 	}
 	r.policies()
 }
@@ -482,24 +587,29 @@ func (r *recorder) budget() {
 func (r *recorder) policies() {
 	c := r.c
 	gov := c.Politics.Government
-	set := func(k, v string) {
+	set := func(k, v, who string) {
 		if c.Politics.Policies[k] != v {
+			pre := r.capture()
 			if err := c.SetPolicy(k, v); err == nil {
-				r.act("Politics tab", "%s: %s (a coalition demand)", strings.ReplaceAll(k, "_", " "), v)
+				name := strings.ReplaceAll(k, "_", " ")
+				r.click(pre, "Politics tab", "politics", "", WalkClick{Target: fmt.Sprintf(`#tab-politics [data-policy="%s"]`, k),
+					Action: fmt.Sprintf("Set <b>%s</b> to <b>%s</b>", name, v), Fill: map[string]string{fmt.Sprintf(`#tab-politics [data-policy="%s"]`, k): v},
+					Why: who + " in the government demand it. A coalition partner whose demands are ignored leaves, and the government falls."})
+				r.decided("Policy: %s → %s.", name, v)
 			}
 		}
 	}
 	if contains(gov, "peasant") && c.Politics.Policies["land_reform"] == "none" {
-		set("land_reform", "moderate")
+		set("land_reform", "moderate", "The Peasant Party")
 	}
 	if contains(gov, "pps") {
-		set("labour", "social")
+		set("labour", "social", "The Socialists")
 	}
 	if contains(gov, "endecja") && c.Politics.Policies["minorities"] == "autonomy" {
-		set("minorities", "tolerance")
+		set("minorities", "tolerance", "The National Democrats")
 	}
 	if contains(gov, "minorities") && c.Politics.Policies["minorities"] == "assimilation" {
-		set("minorities", "tolerance")
+		set("minorities", "tolerance", "The minorities' bloc")
 	}
 }
 
@@ -507,20 +617,36 @@ func (r *recorder) policies() {
 func (r *recorder) money() {
 	c := r.c
 	p := c.Player()
-	if c.Date.Year == 1921 && !c.Flags["walk_loan"] {
+	if c.Date.Year == 1921 && !r.done["walk_loan"] {
 		for _, partner := range []string{"USA", "GBR", "FRA"} {
+			pre := r.capture()
 			res, err := c.Propose(ProposalRequest{Partner: partner, Type: AgreementLoan, Terms: Terms{Amount: 400,
 				InterestRate: 0.08, DurationMonths: 180, GraceMonths: 24, Conditions: []string{}}})
-			if err == nil && res.Outcome == "accepted" {
-				c.Flags["walk_loan"] = true
-				r.act("Agreements tab", "Negotiate with %s → loan of 400 mln zł at 8%% for 15 years → <b>Propose</b>: accepted", c.Nations[partner].Name)
+			if err != nil || (res.Outcome != "accepted" && res.Outcome != "countered") {
+				continue
+			}
+			name := c.Nations[partner].Name
+			fill := map[string]string{"#p-partner": partner, "#p-type": "loan", "#p-amount": "400", "#p-rate": "8", "#p-years": "15", "#p-grace": "24"}
+			r.click(pre, "Agreements tab", "agreements", "", WalkClick{Target: "#propose-form", Fill: fill,
+				Action: fmt.Sprintf("Fill in the request: <b>%s</b>, loan, 400 mln zł, 8%%, 15 years, 24 months' grace", name),
+				Why:    "A new currency needs a reserve of at least 300 mln zł, and the treasury is empty. We ask a rich lender; the grace period means no repayments for two years."})
+			r.click(pre, "Agreements tab", "agreements", "", WalkClick{Target: "#btn-propose", Fill: fill, Action: "Click <b>Propose</b>",
+				Why: "The partner answers at once: it accepts, refuses or makes a counter-offer. Up to three rounds of talks a month."})
+			if res.Outcome == "accepted" {
+				r.done["walk_loan"] = true
+				r.decided("Loan from %s: 400 mln zł at 8%%.", name)
 				break
 			}
-			if err == nil && res.Outcome == "countered" && res.Proposal != nil && res.Proposal.Terms.InterestRate <= 0.10 {
+			if res.Proposal != nil && res.Proposal.Terms.InterestRate <= 0.10 {
+				pre2 := r.capture()
 				if _, err := c.RespondToProposal(res.Proposal.ID, true); err == nil {
-					c.Flags["walk_loan"] = true
-					r.act("Agreements tab", "Negotiate with %s → loan of 400 mln zł at 8%% → <b>Propose</b>; it counter-offers %.1f%% with %s → <b>Accept</b>", c.Nations[partner].Name,
-						res.Proposal.Terms.InterestRate*100, condNames(res.Proposal.Terms.Conditions))
+					r.done["walk_loan"] = true
+					t := res.Proposal.Terms
+					r.click(pre2, "Agreements tab", "agreements", "", WalkClick{Target: fmt.Sprintf(`#offers [data-accept="%s"]`, res.Proposal.ID),
+						Action: "Accept the counter-offer: click <b>Accept</b>",
+						Why: fmt.Sprintf("%s wants %.1f%% and %s. Expensive and humbling — but an adviser who vetoes deficits is exactly the discipline the new currency needs.",
+							name, t.InterestRate*100, condNames(t.Conditions))})
+					r.decided("Loan from %s: 400 mln zł at %.1f%% with %s.", name, t.InterestRate*100, condNames(t.Conditions))
 					break
 				}
 			}
@@ -535,16 +661,29 @@ func (r *recorder) money() {
 <p>Offers from abroad wait here for an answer. France, worried by German rearmament, offers %.0f mln zł at %.1f%% for %d years.</p>
 <p>Cheap credit from an ally is worth taking: it goes into the army and the COP factories. The recorded player accepts loans at up to 6%% without humiliating conditions (a foreign adviser or pledged monopolies).</p>`, t.Amount, t.InterestRate*100, t.DurationMonths/12))
 			}
+			pre := r.capture()
 			if _, err := c.RespondToProposal(pr.ID, true); err == nil {
-				r.act("Agreements tab · offers", "loan from %s, %.0f mln zł at %.1f%% for %d years → <b>Accept</b>", c.Nations[pr.Partner].Name, t.Amount, t.InterestRate*100, t.DurationMonths/12)
+				name := c.Nations[pr.Partner].Name
+				cond := ""
+				if len(t.Conditions) > 0 {
+					cond = " The condition, " + condNames(t.Conditions) + ", is one we can live with."
+				}
+				r.click(pre, "Agreements tab", "agreements", "", WalkClick{Target: fmt.Sprintf(`#offers [data-accept="%s"]`, pr.ID),
+					Action: fmt.Sprintf("Accept the loan from <b>%s</b>", name),
+					Why: fmt.Sprintf("%.0f mln zł at %.1f%% for %d years is cheap credit: it pays for investment and the army. Our rule: take loans at up to 6%% without an adviser or pledged monopolies.%s",
+						t.Amount, t.InterestRate*100, t.DurationMonths/12, cond)})
+				r.decided("Loan from %s: %.0f mln zł at %.1f%%.", name, t.Amount, t.InterestRate*100)
 			}
 		}
 	}
 	if !p.CurrencyReformed {
 		if ok, _ := c.CanReformCurrency(); ok {
 			r.snap("reform", "The złoty", "map", "", "#reform-box", textReform(c))
+			pre := r.capture()
 			if err := c.ReformCurrency(); err == nil {
-				r.act("Economy panel (left)", "<b>Introduce the złoty</b>")
+				r.click(pre, "Economy (left panel)", "", "", WalkClick{Target: "#reform-box button", Action: "Click <b>Introduce the złoty</b>",
+					Why: "Inflation is under control and the reserve is there: the złoty replaces the Polish mark. From now on, printing money would ruin it again."})
+				r.decided("Currency reform: the złoty.")
 			}
 		}
 	}
@@ -559,11 +698,19 @@ func (r *recorder) research() {
 	if c.Tech.Current != "" {
 		return
 	}
+	start := func(t *Tech, why string) {
+		pre := r.capture()
+		if err := c.SetResearch(t.ID); err != nil {
+			return
+		}
+		r.click(pre, "Research tab", "research", "", WalkClick{Target: fmt.Sprintf(`#tab-research [data-tech="%s"]`, t.ID),
+			Action: "Click <b>" + htmlEsc(t.Name) + "</b>", Why: htmlEsc(t.Description) + " " + why})
+		r.decided("Research: %s.", htmlEsc(t.Name))
+	}
 	for _, id := range walkResearch {
 		if t := techByID[id]; t != nil && !c.Tech.Researched[id] {
 			if ok, _ := c.TechStatus(t); ok {
-				c.SetResearch(id)
-				r.act("Research tab", "%s → <b>Research</b>", t.Name)
+				start(t, "The last research has finished; this is next on our plan.")
 				return
 			}
 		}
@@ -571,8 +718,7 @@ func (r *recorder) research() {
 	for i := range Techs {
 		t := &Techs[i]
 		if ok, _ := c.TechStatus(t); ok && !c.Tech.Researched[t.ID] {
-			c.SetResearch(t.ID)
-			r.act("Research tab", "%s → <b>Research</b>", t.Name)
+			start(t, "Our plan is done; the first technology available is better than none.")
 			return
 		}
 	}
@@ -594,12 +740,12 @@ func (r *recorder) projects() {
 		return
 	}
 	for _, pr := range walkProjects {
-		if c.Flags["walk_project_"+pr[0]+pr[1]] {
+		if r.done["walk_project_"+pr[0]+pr[1]] {
 			continue
 		}
 		pt := projectTypeByID[pr[1]]
 		if pt == nil {
-			c.Flags["walk_project_"+pr[0]+pr[1]] = true
+			r.done["walk_project_"+pr[0]+pr[1]] = true
 			continue
 		}
 		monthly := pt.Cost / float64(pt.Months)
@@ -607,15 +753,22 @@ func (r *recorder) projects() {
 		if !p.CurrencyReformed || c.projectSpending()+monthly > limit || len(c.Projects) >= 5 {
 			return
 		}
+		pre := r.capture()
 		if err := c.StartProject(c.regionByName(pr[0]), pr[1]); err != nil {
 			r.logf("  project %s %s: %v", pr[0], pr[1], err)
 			if strings.Contains(err.Error(), "already") || strings.Contains(err.Error(), "needs") || strings.Contains(err.Error(), "cannot") {
-				c.Flags["walk_project_"+pr[0]+pr[1]] = true
+				r.done["walk_project_"+pr[0]+pr[1]] = true
 			}
 			return
 		}
-		c.Flags["walk_project_"+pr[0]+pr[1]] = true
-		r.act("Map → click "+pr[0], "province panel → build %s (%.0f mln zł over %d months)", pt.Name, pt.Cost, pt.Months)
+		r.done["walk_project_"+pr[0]+pr[1]] = true
+		why := fmt.Sprintf("%s It costs %.0f mln zł a month for %d months. Our rule: all projects together stay under 10%% of revenue (%.0f mln zł a month), so nothing is paid with printed money.",
+			htmlEsc(pt.Description), monthly, pt.Months, limit)
+		r.click(pre, "Map → "+pr[0], "map", pr[0], WalkClick{Target: "#map-canvas", Action: "Click <b>" + pr[0] + "</b> on the map to open the province",
+			Why: "Projects are built province by province: the panel under the map shows the province and what can be built there."})
+		r.click(pre, "Province: "+pr[0], "map", pr[0], WalkClick{Target: fmt.Sprintf(`#province-panel [data-project="%s"]`, pr[1]),
+			Action: "Click <b>" + htmlEsc(pt.Name) + "</b>", Why: why})
+		r.decided("Build %s in %s.", htmlEsc(pt.Name), pr[0])
 	}
 }
 
@@ -637,13 +790,29 @@ func (r *recorder) military() {
 		if len(c.Military.Queue) >= want {
 			break
 		}
+		pre := r.capture()
 		if c.QueueUnit(u, 1) == nil {
-			ordered = append(ordered, unitTypeByID[u].Name)
+			ut := unitTypeByID[u]
+			ordered = append(ordered, ut.Name)
+			r.click(pre, "Military tab", "military", "", WalkClick{Target: fmt.Sprintf(`#tab-military [data-build="%s"][data-n="1"]`, u),
+				Action: "Click <b>+1</b> next to <b>" + ut.Name + "</b>",
+				Why: fmt.Sprintf("A %s costs %.0f mln zł and %.1f a month to keep. We keep %d orders in the queue so the arms factories never stand idle; Germany's army is %s, ours %s.",
+					strings.ToLower(ut.Name), ut.Cost, ut.Upkeep, want, fmtNum(c.Nations["GER"].MilitaryStock), fmtNum(c.warPowerNow()))})
 		}
 	}
 	if len(ordered) > 0 {
-		r.act("Military tab · production", "<b>+1</b> %s", strings.Join(ordered, ", <b>+1</b> "))
+		r.decided("Order %s.", strings.Join(ordered, ", "))
 	}
+}
+
+// treatyWhy explains the recorded player's treaties.
+var treatyWhy = map[string]string{
+	"ROU": "Romania shares our fear of Soviet Russia; the alliance of 1921 covers the south-east.",
+	"FRA": "France is the great power that wants a strong Poland to contain Germany.",
+	"GBR": "A British guarantee adds weight to deterrence: Germany must count on a war in the West.",
+	"SOV": "A non-aggression pact lowers the Soviet threat while we watch Germany.",
+	"LVA": "Latvia guards the north-east and shares our interest in staying independent.",
+	"CZE": "Czechoslovakia is the other French ally facing Germany.",
 }
 
 // diplomacy: alliances in the West and with the neighbours, once a year.
@@ -652,10 +821,16 @@ func (r *recorder) diplomacy() {
 	if c.Date.Month != 1 || len(c.Wars) > 0 {
 		return
 	}
+	labels := map[string]string{TreatyAlliance: "Alliance", TreatyGuarantee: "Guarantee", TreatyNAP: "Pact"}
 	for _, d := range [][2]string{{"ROU", TreatyAlliance}, {"FRA", TreatyAlliance}, {"GBR", TreatyGuarantee},
 		{"SOV", TreatyNAP}, {"LVA", TreatyAlliance}, {"CZE", TreatyAlliance}} {
+		pre := r.capture()
 		if res, err := c.ProposeTreaty(d[0], d[1]); err == nil && res.Accepted {
-			r.act("Diplomacy tab → "+c.Nations[d[0]].Name, "<b>Offer: %s</b> — accepted", d[1])
+			name := c.Nations[d[0]].Name
+			r.click(pre, "Diplomacy tab", "world", "", WalkClick{Target: fmt.Sprintf(`#tab-world [data-treaty="%s"][data-partner="%s"]`, d[1], d[0]),
+				Action: fmt.Sprintf("In the row of <b>%s</b>, click <b>%s</b>", name, labels[d[1]]),
+				Why:    treatyWhy[d[0]] + " A green button means the partner is likely to accept. Alliances are the cheapest deterrence there is."})
+			r.decided("%s with %s.", labels[d[1]], name)
 		}
 	}
 }
@@ -665,12 +840,26 @@ func (r *recorder) war() {
 	c := r.c
 	for _, w := range c.Wars {
 		posture := "defend"
+		why := fmt.Sprintf("Our forces on this front (%s) are weaker than the enemy's (%s): holding the line costs the attacker more than us.", fmtNum(w.PolFront), fmtNum(w.EnemyFront))
+		if w.PolFront >= w.EnemyFront {
+			why = fmt.Sprintf("Our forces on this front (%s) are not much stronger than the enemy's (%s): an offensive needs clear superiority, so we hold the line.", fmtNum(w.PolFront), fmtNum(w.EnemyFront))
+		}
 		if w.Enemy == "GER" && c.aiWarBetween("GER", "FRA") != nil && c.polFront(w) > 1.1*w.EnemyFront {
 			posture = "attack"
+			why = "France is fighting Germany and our front is stronger: time to attack while Germany is busy in the West."
 		}
 		if w.Posture != posture {
-			c.SetFront(w.Enemy, posture, 0)
-			r.act("War tab · "+w.Name, "directive → <b>%s</b>", strings.SplitN(Postures[posture], ":", 2)[0])
+			pre := r.capture()
+			if c.SetFront(w.Enemy, posture, 0) != nil {
+				continue
+			}
+			label := strings.SplitN(Postures[posture], ":", 2)[0]
+			sel := fmt.Sprintf(`#tab-war [data-posture="%s"]`, w.Enemy)
+			fill := map[string]string{sel: posture}
+			r.click(pre, "War tab · "+w.Name, "war", "", WalkClick{Target: sel, Fill: fill, Action: "Choose the directive <b>" + htmlEsc(label) + "</b>", Why: why})
+			r.click(pre, "War tab · "+w.Name, "war", "", WalkClick{Target: fmt.Sprintf(`#tab-war [data-front="%s"]`, w.Enemy), Fill: fill,
+				Action: "Click <b>Apply</b>", Why: "The directive applies to the armies left to the general staff on this front."})
+			r.decided("%s: directive %s.", w.Name, htmlEsc(label))
 		}
 	}
 }
