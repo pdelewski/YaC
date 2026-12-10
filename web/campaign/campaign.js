@@ -873,7 +873,10 @@ let openArmy = null; // army whose composition editor is open in the War tab
 
 function armyLabel(a) {
     const m = a.name.match(/^(\d+)/);
-    return m ? m[1] + 'A' : a.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
+    if (m) return m[1] + 'A';
+    // Initials, leaving out what is in brackets: "Wehrkreis I (East Prussia)" → "WI".
+    return a.name.replace(/\(.*?\)/g, ' ').split(/\s+/).filter((w) => /^[\p{L}\d]/u.test(w))
+        .map((w) => w[0]).join('').slice(0, 3).toUpperCase();
 }
 
 function regionName(r) {

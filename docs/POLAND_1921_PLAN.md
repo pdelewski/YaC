@@ -651,12 +651,21 @@ government-in-exile play after capitulation.
   and research become labelled bursts on the map and a clickable list in
   the corner; a click flies there (`WorldMapView.flyTo`, eased, 0.9 s).
 - ⛶ (`#map-big`) hides the side panels; the map takes the whole window.
-- Army counters (`drawArmies`, `armyPicture` in `map.js`): `armyMix` in
+- Army tokens (`drawArmies`, `shieldToken`, `armyPicture` in `map.js`):
+  a shield in the nation's colours (`TOKEN_COLOURS`) with the flag along
+  the top, standing on a pole planted in the province. `armyMix` in
   `campaign.js` groups an army's units by kind (infantry, cavalry, armour,
-  motorised, artillery, air) as shares of combat power; the largest is the
-  counter's picture, the next two are small pictures, all of them the bar
-  along the bottom. Unsupplied armies are hatched. The effects layer keeps
-  the counters clear of smoke.
+  motorised, artillery, air) as shares of combat power. The largest kind is
+  the white emblem on the shield, and the next two are small medallions at
+  its side. Under the shield are a name plate with the strength, a thin bar
+  of the mix, and the organisation bar (green, amber, red). A gold STAFF
+  tag marks armies under the general staff, a round badge shows the order,
+  and the selected army glows gold. Unsupplied armies turn khaki and are
+  hatched. Armies in one province stand side by side, spaced by their name
+  plates. The enemy's forces are crimson shields with a red halo at
+  spearheads. Fleets (`navalMedal`) are round navy medallions with the
+  ship, a small submarine badge and a name plate; enemy fleets are crimson.
+  The effects layer keeps the tokens clear of smoke.
 - The painted map (`buildPainted` in `map.js`), built once at the fine
   resolution (4 pixels a tile) with two smaller copies for zoomed-out views.
   Terrain colours are blended across tiles at noise-warped sample points,
