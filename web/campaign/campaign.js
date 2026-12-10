@@ -1346,7 +1346,7 @@ function syncWarMap() {
     const arrows = [];
     for (const f of state.derived.fronts) {
         for (const e of f.enemy_forces || []) {
-            mapView.enemyForces.push({ x: e.x, y: e.y, strength: e.strength, thrust: e.thrust,
+            mapView.enemyForces.push({ x: e.x, y: e.y, strength: e.strength, thrust: e.thrust, nation: f.enemy,
                 label: e.strength >= 1000 ? (e.strength / 1000).toFixed(1) + 'k' : Math.round(e.strength) });
         }
         for (const [from, to] of f.attacks || []) {

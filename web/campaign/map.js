@@ -141,6 +141,7 @@ class WorldMapView {
         this.markers = [];       // [{x, y, label, color}]
         this.ready = false;
         this.tiles = typeof TileGenerator !== 'undefined' ? new TileGenerator() : null;
+        UnitSprites.init(() => this.render());
         this.bindInput();
         new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
     }
@@ -1057,8 +1058,9 @@ class WorldMapView {
         const ctx = this.ctx;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const W = 58, H = 34;
         for (const f of this.enemyForces) {
+            const spr = UnitSprites.get(f.nation, 'infantry');
+            const W = spr ? 76 : 58, H = spr ? 40 : 34;
             const [px, py] = this.toScreen(f.x, f.y);
             const sx = Math.round(px - W / 2), sy = Math.round(py - H / 2);
             if (f.thrust) {
@@ -1075,8 +1077,14 @@ class WorldMapView {
                 ctx.strokeStyle = '#ffcf6a'; ctx.lineWidth = 1.6;
                 armyRound(ctx, sx - 2, sy - 2, W + 4, H + 4, 4); ctx.stroke();
             }
-            natoBox(ctx, 'infantry', sx + 10, sy + 6, W - 20, 15, '?');
-            stencilText(ctx, String(f.label ?? kNum(f.strength)).toUpperCase(), px, sy + H - 6, 9);
+            if (spr) {
+                drawSprite(ctx, spr, sx + 20, sy + 20, 30, 34);
+                natoBox(ctx, 'infantry', sx + 40, sy + 8, 28, 15, '?');
+                stencilText(ctx, String(f.label ?? kNum(f.strength)).toUpperCase(), sx + 54, sy + H - 7, 9);
+            } else {
+                natoBox(ctx, 'infantry', sx + 10, sy + 6, W - 20, 15, '?');
+                stencilText(ctx, String(f.label ?? kNum(f.strength)).toUpperCase(), px, sy + H - 6, 9);
+            }
         }
         ctx.textAlign = 'left';
     }
@@ -1126,7 +1134,9 @@ class WorldMapView {
                     ctx.restore();
                 }
                 // Left: the main troops in silhouette; right: the map symbol, "XXXX" = an army.
-                armyPicture(ctx, mix[0].kind, sx + 28, sy + 19, mix[0].kind === 'infantry' ? 0.85 : 0.9, STENCIL);
+                const spr = UnitSprites.get(this.me, mix[0].kind);
+                if (spr) drawSprite(ctx, spr, sx + 28, sy + 18, 38, 32);
+                else armyPicture(ctx, mix[0].kind, sx + 28, sy + 19, mix[0].kind === 'infantry' ? 0.85 : 0.9, STENCIL);
                 natoBox(ctx, mix[0].kind, sx + 49, sy + 10, 26, 15, 'XXXX');
                 // The next kinds: small symbols under the box.
                 mix.slice(1, 3).filter((m) => m.share >= 0.12).forEach((m, k) => natoBox(ctx, m.kind, sx + 49 + k * 15, sy + 28, 11, 7));
@@ -1471,6 +1481,46 @@ function nationToken(id, m, index) {
 function kNum(v) { return v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v)); }
 
 const STENCIL = '#f2ead2';
+
+// Painted unit sprites (img/units/<NATION>_<kind>.png, made by cmd/sprites),
+// listed in img/units/index.json; counters fall back to the silhouettes.
+const UnitSprites = {
+    have: null, imgs: {}, onload: null,
+    init(onload) {
+        this.onload = onload;
+        fetch('img/units/index.json').then((r) => (r.ok ? r.json() : [])).then((ids) => {
+            this.have = new Set(ids);
+            onload?.();
+        }).catch(() => { this.have = new Set(); });
+    },
+    // get: the sprite for a nation's kind of troops, once loaded (else null).
+    get(nation, kind) {
+        const id = `${nation}_${kind}`;
+        if (!this.have || !this.have.has(id)) return null;
+        let im = this.imgs[id];
+        if (!im) {
+            im = this.imgs[id] = new Image();
+            im.onload = () => this.onload?.();
+            im.src = `img/units/${id}.png`;
+        }
+        return im.complete && im.naturalWidth ? im : null;
+    },
+};
+
+// drawSprite fits a sprite into a box centred at (cx, cy), with a soft shadow.
+function drawSprite(ctx, im, cx, cy, bw, bh) {
+    const s = Math.min(bw / im.naturalWidth, bh / im.naturalHeight);
+    const w = im.naturalWidth * s, h = im.naturalHeight * s;
+    ctx.save();
+    const lg = ctx.createRadialGradient(cx, cy, 2, cx, cy, Math.max(bw, bh) * 0.6);
+    lg.addColorStop(0, 'rgba(255,248,225,0.22)'); lg.addColorStop(1, 'rgba(255,248,225,0)');
+    ctx.fillStyle = lg;
+    ctx.fillRect(cx - bw / 2 - 4, cy - bh / 2 - 4, bw + 8, bh + 8);
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 3; ctx.shadowOffsetY = 1.5;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(im, cx - w / 2, cy - h / 2, w, h);
+    ctx.restore();
+}
 const NAVY_TOKEN = ['#5d6f86', '#26344a'];
 
 // counterPlate: a wartime staff-map counter, the uniform's colour, with

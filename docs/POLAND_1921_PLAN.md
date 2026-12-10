@@ -673,6 +673,23 @@ government-in-exile play after capitulation.
   - Fleets are naval-grey counters with a warship profile; enemy fleets
     are crimson.
   The effects layer keeps the counters clear of smoke.
+- Painted unit sprites (`cmd/sprites`). Pictures for the counters are
+  generated with Google's Gemini image models ("Nano Banana"):
+  - Every subject shares one style prompt: a painted tabletop-miniature
+    look, side view facing right, on a flat magenta background.
+  - The tool removes the background (including the magenta fringe), trims
+    and scales each picture to a 128-pixel PNG in `web/campaign/img/units/`
+    (`<NATION>_<kind>.png`), and lists them in `index.json`. The originals
+    stay in `.cache/sprites` (not in git), and `-process` redoes the cut-out
+    without calling the API.
+  - The map (`UnitSprites`) loads only the listed sprites. An army counter
+    shows its nation's sprite for its main kind of troops, and enemy
+    counters show the enemy's infantry. Anything without a sprite falls
+    back to the drawn silhouette.
+  - The first set covers German, Soviet and Polish infantry and armour.
+  - Each picture is a paid API call (the key is read from
+    `GEMINI_API_KEY`). A style reference (`-ref`) makes the model copy
+    shapes from the reference, so precise subject descriptions work better.
 - The painted map (`buildPainted` in `map.js`), built once at the fine
   resolution (4 pixels a tile) with two smaller copies for zoomed-out views.
   Terrain colours are blended across tiles at noise-warped sample points,
