@@ -11,6 +11,60 @@ const TERRAIN_COLORS = {
     Desert: [217, 195, 138], Hills: [143, 122, 85], Mountains: [122, 112, 106], Forest: [47, 107, 53],
     Tundra: [154, 165, 150], Ice: [238, 242, 246], Jungle: [31, 90, 42], Marsh: [85, 112, 95],
 };
+// The painted map: warmer, livelier colours, and how high each terrain stands.
+const PAINT_COLORS = {
+    Grassland: [104, 152, 66], Plains: [172, 168, 98], Desert: [224, 198, 140], Hills: [146, 136, 92],
+    Mountains: [132, 122, 112], Forest: [50, 102, 52], Tundra: [158, 164, 140], Ice: [238, 242, 247],
+    Jungle: [34, 94, 48], Marsh: [88, 118, 92], Ocean: [104, 152, 66], Lake: [104, 152, 66],
+};
+const PAINT_HEIGHT = { Mountains: 1.0, Hills: 0.45, Ice: 0.25, Tundra: 0.12, Forest: 0.12, Jungle: 0.1, Desert: 0.08 };
+const SEA_SHALLOW = [86, 170, 186], SEA_DEEP = [20, 52, 98], LAKE = [70, 140, 180];
+
+// Value noise on a 256×256 lattice (deterministic).
+const NOISE = (() => {
+    const g = new Float32Array(256 * 256);
+    let s = 1234567;
+    for (let i = 0; i < g.length; i++) { s = (s * 1103515245 + 12345) >>> 0; g[i] = (s >>> 8) / 16777216; }
+    return g;
+})();
+function noise2(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    let fx = x - xi, fy = y - yi;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const x0 = xi & 255, y0 = yi & 255, x1 = (x0 + 1) & 255, y1 = (y0 + 1) & 255;
+    const a = NOISE[y0 * 256 + x0], b = NOISE[y0 * 256 + x1], c = NOISE[y1 * 256 + x0], d = NOISE[y1 * 256 + x1];
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+function fbm(x, y) { return 0.5 * noise2(x, y) + 0.3 * noise2(x * 2.03 + 17, y * 2.03 + 9) + 0.2 * noise2(x * 4.1 + 31, y * 4.1 + 5); }
+
+// Chamfer distance (in pixels, capped at 255) from the pixels where seed[k] is set.
+function distanceField(w, h, seed) {
+    const d = new Uint8Array(w * h).fill(255);
+    for (let k = 0; k < w * h; k++) if (seed[k]) d[k] = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const k = y * w + x;
+        let v = d[k];
+        if (x > 0 && d[k - 1] + 3 < v) v = d[k - 1] + 3;
+        if (y > 0) {
+            if (d[k - w] + 3 < v) v = d[k - w] + 3;
+            if (x > 0 && d[k - w - 1] + 4 < v) v = d[k - w - 1] + 4;
+            if (x + 1 < w && d[k - w + 1] + 4 < v) v = d[k - w + 1] + 4;
+        }
+        d[k] = v;
+    }
+    for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+        const k = y * w + x;
+        let v = d[k];
+        if (x + 1 < w && d[k + 1] + 3 < v) v = d[k + 1] + 3;
+        if (y + 1 < h) {
+            if (d[k + w] + 3 < v) v = d[k + w] + 3;
+            if (x + 1 < w && d[k + w + 1] + 4 < v) v = d[k + w + 1] + 4;
+            if (x > 0 && d[k + w - 1] + 4 < v) v = d[k + w - 1] + 4;
+        }
+        d[k] = v;
+    }
+    return d; // units of 1/3 pixel
+}
 // Textures for terrains without their own tile: base texture + tint overlay.
 const TEXTURE_FALLBACK = {
     Lake: ['Ocean', null], Tundra: ['Plains', 'rgba(205,215,225,0.5)'], Ice: [null, 'rgb(238,242,246)'],
@@ -164,6 +218,7 @@ class WorldMapView {
         };
         this.landImg = image(this.landT, grass);
         this.waterImg = image(this.waterT, 0);
+        this.buildPainted(grass);
 
         // Fine land mask (alpha = land).
         const { width: DW, height: DH, region: R } = this.d;
@@ -175,6 +230,118 @@ class WorldMapView {
         ctx.putImageData(img, 0, 0);
         this.landMask = cv;
         this.layer = document.createElement('canvas');
+    }
+
+    // The painted map at the fine resolution: terrain colours blended across
+    // tiles with organic (noise-warped) edges, relief shading from the hills
+    // and mountains with snow on the peaks, forest canopy, and a sea that
+    // deepens away from the coast with bright shallows along it.
+    buildPainted(grass) {
+        const { width: W, height: H, terrains } = this.m;
+        const T = this.m.terrain;
+        const { width: DW, height: DH, region: R, factor: F } = this.d;
+        // Per-tile colour, height and sea depth.
+        const cr = new Float32Array(W * H), cg = new Float32Array(W * H), cb = new Float32Array(W * H);
+        const hgt = new Float32Array(W * H);
+        for (let k = 0; k < W * H; k++) {
+            const t = terrains[this.landT[k] >= 0 ? this.landT[k] : grass];
+            const c = PAINT_COLORS[t] || PAINT_COLORS.Grassland;
+            cr[k] = c[0]; cg[k] = c[1]; cb[k] = c[2];
+            hgt[k] = T[k] <= 1 ? 0 : (PAINT_HEIGHT[terrains[T[k]]] ?? 0.04);
+        }
+        // Soften the heights into massifs.
+        for (let pass = 0; pass < 2; pass++) {
+            const src = hgt.slice();
+            for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+                const k = y * W + x;
+                hgt[k] = (src[k] * 4 + src[k - 1] + src[k + 1] + src[k - W] + src[k + W]) / 8;
+            }
+        }
+        const water = new Uint8Array(W * H);
+        for (let k = 0; k < W * H; k++) water[k] = T[k] > 1 ? 1 : 0;
+        const depth = distanceField(W, H, water); // from land, 1/3 tile units
+        const lake = (k) => T[k] === 1;
+
+        const bil = (a, u, v) => {
+            const x = Math.max(0, Math.min(W - 1.001, u)), y = Math.max(0, Math.min(H - 1.001, v));
+            const xi = x | 0, yi = y | 0, fx = x - xi, fy = y - yi, k = yi * W + xi;
+            return a[k] * (1 - fx) * (1 - fy) + a[k + 1] * fx * (1 - fy) + a[k + W] * (1 - fx) * fy + a[k + W + 1] * fx * fy;
+        };
+        // Fine heights first (for the shading).
+        const N = DW * DH;
+        const fh = new Float32Array(N);
+        const wu = new Float32Array(N), wv = new Float32Array(N);
+        for (let y = 0; y < DH; y++) {
+            for (let x = 0; x < DW; x++) {
+                const k = y * DW + x;
+                const u = (x + 0.5) / F - 0.5, v = (y + 0.5) / F - 0.5;
+                // Warp the sampling point so tile edges become organic.
+                const du = (noise2(u * 0.35, v * 0.35) - 0.5) * 1.6 + (noise2(u * 1.3 + 50, v * 1.3) - 0.5) * 0.5;
+                const dv = (noise2(u * 0.35 + 91, v * 0.35 + 37) - 0.5) * 1.6 + (noise2(u * 1.3, v * 1.3 + 70) - 0.5) * 0.5;
+                wu[k] = u + du; wv[k] = v + dv;
+                if (!R[k]) continue;
+                const e = bil(hgt, wu[k], wv[k]);
+                const ridge = 1 - Math.abs(2 * noise2(u * 1.7 + 7, v * 1.7 + 3) - 1);
+                fh[k] = Math.pow(e, 1.6) * (0.5 + ridge * ridge) + 0.008 * noise2(u * 3, v * 3);
+            }
+        }
+        const nearWater = distanceField(DW, DH, (() => { const w = new Uint8Array(N); for (let k = 0; k < N; k++) w[k] = R[k] ? 1 : 0; return w; })());
+        const cv = document.createElement('canvas');
+        cv.width = DW; cv.height = DH;
+        const ctx = cv.getContext('2d');
+        const img = ctx.createImageData(DW, DH);
+        const px = img.data;
+        for (let y = 0; y < DH; y++) {
+            for (let x = 0; x < DW; x++) {
+                const k = y * DW + x;
+                const u = wu[k], v = wv[k];
+                let r, g, b;
+                if (R[k]) {
+                    r = bil(cr, u, v); g = bil(cg, u, v); b = bil(cb, u, v);
+                    const tk = Math.max(0, Math.min(H - 1, Math.round(v))) * W + Math.max(0, Math.min(W - 1, Math.round(u)));
+                    const tn = terrains[this.landT[tk] >= 0 ? this.landT[tk] : grass];
+                    const uu = (x + 0.5) / F, vv = (y + 0.5) / F;
+                    // Brightness variation: fields, steppe, light and shadow.
+                    let lum = 0.9 + 0.2 * fbm(uu * 0.6, vv * 0.6);
+                    if (tn === 'Forest' || tn === 'Jungle') lum *= 0.86 + 0.2 * noise2(x * 0.55, y * 0.55);
+                    if (tn === 'Marsh') lum *= 0.9 + 0.15 * noise2(x * 0.3 + 5, y * 0.3);
+                    // Relief: light from the north-west.
+                    const hl = fh[x > 0 ? k - 1 : k], hr = fh[x + 1 < DW ? k + 1 : k];
+                    const hu = fh[y > 0 ? k - DW : k], hd = fh[y + 1 < DH ? k + DW : k];
+                    const shade = Math.max(0.6, Math.min(1.35, 1 + 4 * ((hl - hr) + (hu - hd))));
+                    r *= lum * shade; g *= lum * shade; b *= lum * shade;
+                    // Snow on the high peaks.
+                    const snow = Math.max(0, Math.min(1, (fh[k] - 0.55) * 5));
+                    if (snow > 0) { r += (245 * shade - r) * snow; g += (247 * shade - g) * snow; b += (250 * shade - b) * snow; }
+                } else {
+                    const tk = Math.max(0, Math.min(H - 1, Math.round(v))) * W + Math.max(0, Math.min(W - 1, Math.round(u)));
+                    const dp = Math.min(1, bil(depth, u, v) / 3 / 9); // tiles to the coast, 0..1 over 9 tiles
+                    const t = dp * dp * (3 - 2 * dp);
+                    const c0 = lake(tk) ? LAKE : SEA_SHALLOW;
+                    r = c0[0] + (SEA_DEEP[0] - c0[0]) * t; g = c0[1] + (SEA_DEEP[1] - c0[1]) * t; b = c0[2] + (SEA_DEEP[2] - c0[2]) * t;
+                    const n = 0.94 + 0.12 * fbm(x * 0.05, y * 0.05);
+                    r *= n; g *= n; b *= n;
+                    // Bright shallows along the shore.
+                    const sd = nearWater[k] / 3; // fine pixels to the nearest land
+                    if (sd < 7) { const f = (1 - sd / 7) * 0.3; r += (150 - r) * f; g += (215 - g) * f; b += (215 - b) * f; }
+                }
+                px[k * 4] = r; px[k * 4 + 1] = g; px[k * 4 + 2] = b; px[k * 4 + 3] = 255;
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        this.baseImg = cv;
+        // Smaller copies for zoomed-out views (no shimmering when shrunk).
+        this.baseMips = [cv];
+        let prev = cv;
+        for (let i = 0; i < 2; i++) {
+            const m = document.createElement('canvas');
+            m.width = Math.ceil(prev.width / 2); m.height = Math.ceil(prev.height / 2);
+            const mc = m.getContext('2d');
+            mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = 'high';
+            mc.drawImage(prev, 0, 0, m.width, m.height);
+            this.baseMips.push(m);
+            prev = m;
+        }
     }
 
     // Boundaries between fine regions, chained into smoothed polylines in
@@ -290,14 +457,40 @@ class WorldMapView {
     // Political colours (fine), owner label positions and border classes.
     buildPolitical() {
         const { width: W, height: H } = this.m;
-        const sums = this.m.owners.map(() => ({ x: 0, y: 0, n: 0 }));
-        for (let k = 0; k < W * H; k++) {
-            const o = this.ownerOfTile(k);
-            if (!o) continue;
-            const s = sums[o]; s.x += k % W; s.y += (k / W) | 0; s.n++;
+        // Each nation's name sits on its home territory: the connected land
+        // around its capital (or its largest piece), not amid its colonies.
+        const tileOwner = new Uint8Array(W * H);
+        for (let k = 0; k < W * H; k++) tileOwner[k] = this.ownerOfTile(k);
+        const comp = new Int32Array(W * H).fill(-1);
+        const parts = [];
+        const stack = [];
+        for (let k0 = 0; k0 < W * H; k0++) {
+            const o = tileOwner[k0];
+            if (!o || comp[k0] >= 0) continue;
+            const id = parts.length, part = { o, x: 0, y: 0, n: 0 };
+            parts.push(part);
+            comp[k0] = id; stack.push(k0);
+            while (stack.length) {
+                const k = stack.pop(), x = k % W, y = (k / W) | 0;
+                part.x += x; part.y += y; part.n++;
+                for (const n of [x > 0 ? k - 1 : -1, x + 1 < W ? k + 1 : -1, y > 0 ? k - W : -1, y + 1 < H ? k + W : -1]) {
+                    if (n >= 0 && comp[n] < 0 && tileOwner[n] === o) { comp[n] = id; stack.push(n); }
+                }
+            }
         }
-        this.ownerLabels = sums.map((s, i) => ({ i, x: s.x / s.n + 0.5, y: s.y / s.n + 0.5, n: s.n }))
-            .filter((s) => s.n > 0 && this.m.owners[s.i].name);
+        const home = new Map();
+        for (const c of this.m.cities) {
+            if (!c.cap) continue;
+            const k = Math.floor(c.y) * W + Math.floor(c.x);
+            const o = tileOwner[k];
+            if (o && comp[k] >= 0 && !home.has(o) && this.m.owners[o].id === c.o) home.set(o, parts[comp[k]]);
+        }
+        for (const p of parts) {
+            const h = home.get(p.o);
+            if (!h || (h.n < p.n && !this.m.cities.some((c) => c.cap && c.o === this.m.owners[p.o].id))) home.set(p.o, p);
+        }
+        this.ownerLabels = [...home.entries()].map(([i, p]) => ({ i, x: p.x / p.n + 0.5, y: p.y / p.n + 0.5, n: p.n }))
+            .filter((l) => this.m.owners[l.i].name);
 
         const nr = this.m.regions.length;
         this.regOwner = new Uint8Array(nr);
@@ -317,12 +510,38 @@ class WorldMapView {
             this.politicalImg.width = DW; this.politicalImg.height = DH;
             this.politicalData = this.politicalImg.getContext('2d').createImageData(DW, DH);
         }
-        const px = new Uint32Array(this.politicalData.data.buffer);
-        for (let k = 0; k < DW * DH; k++) {
-            const r = R[k];
-            px[k] = r && r !== DETAIL_LAND ? regCol[r] : 0;
+        // A light wash inside each nation and a bright band along its edge
+        // (land borders and coasts), as modern strategy maps draw them.
+        const key = this.mode + '|' + Array.from(regCol).join(',');
+        if (key !== this.politicalKey) {
+            this.politicalKey = key;
+            const N = DW * DH;
+            const own = new Uint8Array(N);
+            for (let k = 0; k < N; k++) { const r = R[k]; own[k] = r && r !== DETAIL_LAND ? this.regOwner[r] : 0; }
+            const edge = new Uint8Array(N);
+            for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) {
+                const k = y * DW + x, o = own[k];
+                if (!o) continue;
+                if ((x > 0 && own[k - 1] !== o) || (x + 1 < DW && own[k + 1] !== o) ||
+                    (y > 0 && own[k - DW] !== o) || (y + 1 < DH && own[k + DW] !== o)) edge[k] = 1;
+            }
+            const dist = distanceField(DW, DH, edge);
+            const inner = { diplomatic: 0.62, political: 0.3, industry: 0.22 }[this.mode] ?? 0.1;
+            const band = this.mode === 'terrain' ? 0.45 : 0.85;
+            const BAND = 5 * 3; // fine pixels × 3
+            const alpha = new Uint8Array(256);
+            for (let d = 0; d < 256; d++) {
+                const f = d >= BAND ? 0 : 1 - d / BAND;
+                alpha[d] = Math.round(255 * (inner + (band - inner) * f * f));
+            }
+            const px = new Uint32Array(this.politicalData.data.buffer);
+            for (let k = 0; k < N; k++) {
+                const r = R[k];
+                const c = r && r !== DETAIL_LAND ? regCol[r] : 0;
+                px[k] = c ? ((c & 0x00ffffff) | (alpha[dist[k]] << 24)) >>> 0 : 0;
+            }
+            this.politicalImg.getContext('2d').putImageData(this.politicalData, 0, 0);
         }
-        this.politicalImg.getContext('2d').putImageData(this.politicalData, 0, 0);
 
         // Classify border lines: coast, national, provincial.
         const ownerOf = (r) => (r === DETAIL_LAND ? 0 : this.regOwner[r]);
@@ -444,10 +663,17 @@ class WorldMapView {
         const dw = (tx1 - tx0) * z, dh = (ty1 - ty0) * z;
         const textured = this.mode === 'terrain' && z >= 22 && this.tiles && this.tiles.ready;
 
-        // Water underneath, land on an offscreen layer cut to the fine coastline.
+        // The painted map; when zoomed in on terrain, the classic tiles:
+        // water underneath, land on an offscreen layer cut to the fine coastline.
         ctx.imageSmoothingEnabled = true;
-        if (textured) this.drawTextured(ctx, tx0, ty0, tx1, ty1, this.waterT, true);
-        else ctx.drawImage(this.waterImg, tx0, ty0, tx1 - tx0, ty1 - ty0, ox, oy, dw, dh);
+        ctx.imageSmoothingQuality = 'high';
+        if (!textured) {
+            const lv = z * this.dpr >= F * 0.75 ? 0 : z * this.dpr >= F * 0.375 ? 1 : 2;
+            const s = F / (1 << lv);
+            ctx.drawImage(this.baseMips[lv], tx0 * s, ty0 * s, (tx1 - tx0) * s, (ty1 - ty0) * s, ox, oy, dw, dh);
+        }
+        else {
+        this.drawTextured(ctx, tx0, ty0, tx1, ty1, this.waterT, true);
         const layer = this.layer;
         if (layer.width !== cw || layer.height !== chh) { layer.width = cw; layer.height = chh; }
         const lc = layer.getContext('2d');
@@ -456,17 +682,23 @@ class WorldMapView {
         lc.clearRect(0, 0, cw, chh);
         lc.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         lc.imageSmoothingEnabled = true;
-        if (textured) this.drawTextured(lc, tx0, ty0, tx1, ty1, this.landT, false);
-        else lc.drawImage(this.landImg, tx0, ty0, tx1 - tx0, ty1 - ty0, ox, oy, dw, dh);
+        this.drawTextured(lc, tx0, ty0, tx1, ty1, this.landT, false);
         lc.globalCompositeOperation = 'destination-in';
         lc.drawImage(this.landMask, tx0 * F, ty0 * F, (tx1 - tx0) * F, (ty1 - ty0) * F, ox, oy, dw, dh);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(layer, 0, 0);
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        }
 
-        // Political tint
-        ctx.globalAlpha = this.mode === 'diplomatic' ? (z >= 22 ? 0.45 : 0.75) : this.mode === 'political' ? (z >= 22 ? 0.28 : 0.5) : this.mode === 'industry' ? 0.3 : 0.12;
+        // Political colours: a wash and a band along each nation's edge.
+        if (this.politicalMode !== this.mode) { this.politicalMode = this.mode; this.buildPolitical(); }
+        ctx.globalAlpha = z >= 22 ? 0.6 : 1;
         ctx.drawImage(this.politicalImg, tx0 * F, ty0 * F, (tx1 - tx0) * F, (ty1 - ty0) * F, ox, oy, dw, dh);
+        if (z < 6 && this.mode !== 'terrain') {
+            // Zoomed out, nations need stronger colours to be told apart.
+            ctx.globalAlpha = 0.45 * Math.min(1, (6 - z) / 3);
+            ctx.drawImage(this.politicalImg, tx0 * F, ty0 * F, (tx1 - tx0) * F, (ty1 - ty0) * F, ox, oy, dw, dh);
+        }
         ctx.globalAlpha = 1;
 
         this.drawRivers(x0, y0, x1, y1);
@@ -483,9 +715,11 @@ class WorldMapView {
             ctx.setLineDash(dash ? dash.map((d) => d / z) : []);
             for (const c of visible) ctx.stroke(c[key]);
         };
-        stroke('coast', 'rgba(20,35,60,0.55)', Math.max(0.6, Math.min(1.2, z / 12)));
-        if (z >= 4) stroke('prov', 'rgba(30,20,10,0.35)', Math.min(1.2, z / 14), [4, 3]);
-        stroke('nat', 'rgba(15,10,5,0.9)', Math.max(1, Math.min(2.5, z / 8)));
+        stroke('coast', 'rgba(235,250,255,0.35)', Math.max(1.5, Math.min(4, z / 4)));
+        stroke('coast', 'rgba(25,45,60,0.6)', Math.max(0.6, Math.min(1.2, z / 12)));
+        if (z >= 4) stroke('prov', 'rgba(255,250,235,0.38)', Math.min(1.1, z / 14), [3, 3]);
+        stroke('nat', 'rgba(255,255,255,0.35)', Math.max(2, Math.min(4.5, z / 4)));
+        stroke('nat', 'rgba(20,14,8,0.85)', Math.max(0.9, Math.min(1.8, z / 10)));
         if (this.targets) {
             const t = this.targets;
             const draw = (p, color, w, dash) => {
@@ -507,6 +741,13 @@ class WorldMapView {
         }
         ctx.setLineDash([]);
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+        // A soft vignette, like a lens over the map.
+        const vg = ctx.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.45, vw / 2, vh / 2, Math.hypot(vw, vh) * 0.62);
+        vg.addColorStop(0, 'rgba(10,20,30,0)');
+        vg.addColorStop(1, 'rgba(10,20,30,0.38)');
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, vw, vh);
 
         this.drawMarkers();
         this.drawCities(x0, y0, x1, y1);
@@ -1058,23 +1299,64 @@ class WorldMapView {
         const ctx = this.ctx, z = this.zoom;
         ctx.font = `${z >= 14 ? 13 : 11}px Georgia`;
         ctx.textBaseline = 'middle';
-        for (const c of this.m.cities) {
+        // Labels never overlap: the larger cities claim their place first.
+        this.taken = [];
+        const free = (x, y, w, h) => {
+            for (const t of this.taken) if (x < t[0] + t[2] && t[0] < x + w && y < t[1] + t[3] && t[1] < y + h) return false;
+            this.taken.push([x, y, w, h]);
+            return true;
+        };
+        this.freeSpot = free;
+        if (!this.citiesByRank) this.citiesByRank = [...this.m.cities].sort((a, b) => (!!b.cap - !!a.cap) || (b.pop - a.pop));
+        for (const c of this.citiesByRank) {
             if (c.x < x0 || c.x > x1 || c.y < y0 || c.y > y1) continue;
             const show = c.cap ? z >= 2.5 : c.pop >= 0.5 ? z >= 5 : c.pop >= 0.1 ? z >= 9 : z >= 14;
             if (!show) continue;
             const [sx, sy] = this.toScreen(c.x, c.y);
-            const r = c.cap ? 4 : 3;
-            ctx.fillStyle = c.cap ? '#ffd54a' : '#f4ead2';
-            ctx.strokeStyle = '#201810';
-            ctx.lineWidth = 1.5;
+            const r = c.cap ? 4.5 : 3;
+            // The city: a light disc (a gold star for a capital) with a shadow.
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
+            ctx.fillStyle = c.cap ? '#ffd54a' : '#fbf4e2';
+            ctx.strokeStyle = '#2a1e12';
+            ctx.lineWidth = 1.3;
             ctx.beginPath();
-            if (c.cap) ctx.rect(sx - r, sy - r, 2 * r, 2 * r); else ctx.arc(sx, sy, r, 0, Math.PI * 2);
+            if (c.cap) cityStar(ctx, sx, sy, r + 1.5); else ctx.arc(sx, sy, r, 0, Math.PI * 2);
             ctx.fill(); ctx.stroke();
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = 'rgba(20,15,10,0.85)';
-            ctx.strokeText(c.n, sx + r + 3, sy);
-            ctx.fillStyle = '#f4ead2';
-            ctx.fillText(c.n, sx + r + 3, sy);
+            ctx.restore();
+            if (z >= 12 || (z >= 7 && (c.cap || c.pop >= 0.5))) {
+                // A banner in the colours of the nation that holds it.
+                const o = this.ownerOfTile(Math.floor(c.y) * this.m.width + Math.floor(c.x));
+                const hex = this.highlight[this.m.owners[o]?.id] || this.m.owners[o]?.color || '#5a4a3a';
+                const [cr, cg, cb] = hexRGB(hex);
+                const tw = ctx.measureText(c.n).width;
+                const bx = sx - tw / 2 - 7, by = sy + r + 4, bw = tw + 14, bh = z >= 14 ? 18 : 16;
+                if (!free(bx - 2, by - 2, bw + 4, bh + 4)) continue;
+                ctx.save();
+                ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 2;
+                const gr = ctx.createLinearGradient(0, by, 0, by + bh);
+                gr.addColorStop(0, `rgb(${Math.min(255, cr * 0.85 + 40)},${Math.min(255, cg * 0.85 + 40)},${Math.min(255, cb * 0.85 + 40)})`);
+                gr.addColorStop(1, `rgb(${cr * 0.55},${cg * 0.55},${cb * 0.55})`);
+                ctx.fillStyle = gr;
+                armyRound(ctx, bx, by, bw, bh, bh / 2);
+                ctx.fill();
+                ctx.restore();
+                ctx.strokeStyle = c.cap ? 'rgba(255,213,74,0.95)' : 'rgba(255,255,255,0.45)';
+                ctx.lineWidth = c.cap ? 1.5 : 1;
+                armyRound(ctx, bx, by, bw, bh, bh / 2);
+                ctx.stroke();
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#fff';
+                ctx.fillText(c.n, sx, by + bh / 2 + 0.5);
+                ctx.textAlign = 'left';
+            } else {
+                if (!free(sx + r + 2, sy - 7, ctx.measureText(c.n).width + 4, 14)) continue;
+                ctx.save();
+                ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 3;
+                ctx.fillStyle = '#fbf4e2';
+                ctx.fillText(c.n, sx + r + 4, sy);
+                ctx.restore();
+            }
         }
     }
 
@@ -1108,26 +1390,34 @@ class WorldMapView {
                 if (l.x < x0 || l.x > x1 || l.y < y0 || l.y > y1) continue;
                 const size = Math.min(30, Math.sqrt(l.n) * z * 0.16);
                 if (size < 9) continue;
-                ctx.font = `bold ${size}px Georgia`;
-                ctx.lineWidth = 3;
-                ctx.strokeStyle = 'rgba(20,15,10,0.6)';
+                ctx.font = `600 ${size}px Georgia`;
+                ctx.letterSpacing = `${Math.round(size * 0.18)}px`;
                 const name = this.m.owners[l.i].name.toUpperCase();
-                ctx.strokeText(name, ...this.toScreen(l.x, l.y));
-                ctx.fillStyle = 'rgba(250,240,215,0.85)';
-                ctx.fillText(name, ...this.toScreen(l.x, l.y));
+                ctx.save();
+                ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 1;
+                ctx.fillStyle = 'rgba(255,248,228,0.92)';
+                // Keep the whole name on screen.
+                const vw = this.canvas.width / this.dpr, tw = ctx.measureText(name).width;
+                let [lx, ly] = this.toScreen(l.x, l.y);
+                if (tw < vw - 16) lx = Math.max(tw / 2 + 8, Math.min(vw - tw / 2 - 8, lx));
+                ctx.fillText(name, lx, ly);
+                ctx.restore();
+                ctx.letterSpacing = '0px';
             }
-        } else {
+        } else if (z >= 11) {
             // Province names.
             ctx.font = `italic ${Math.min(16, z * 0.7)}px Georgia`;
             for (let i = 1; i < this.m.regions.length; i++) {
                 const r = this.m.regions[i];
                 if (r.x < x0 || r.x > x1 || r.y < y0 || r.y > y1 || r.tiles < 6) continue;
                 const [sx, sy] = this.toScreen(r.x, r.y);
-                ctx.lineWidth = 3;
-                ctx.strokeStyle = 'rgba(20,15,10,0.6)';
-                ctx.strokeText(r.name, sx, sy + 14);
-                ctx.fillStyle = 'rgba(255,240,200,0.9)';
-                ctx.fillText(r.name, sx, sy + 14);
+                const tw = ctx.measureText(r.name).width;
+                if (this.freeSpot && !this.freeSpot(sx - tw / 2, sy - 24, tw, 16)) continue;
+                ctx.save();
+                ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 4;
+                ctx.fillStyle = 'rgba(255,244,215,0.88)';
+                ctx.fillText(r.name, sx, sy - 16);
+                ctx.restore();
             }
         }
         ctx.textAlign = 'left';
@@ -1218,6 +1508,15 @@ class WorldMapView {
 }
 
 const armyKindColor = { airborne: '#5a4a8a', infantry: '#5b6b3a', cavalry: '#9a6a32', armour: '#4a4f57', motorised: '#3f6a7a', artillery: '#8a2a20', air: '#3a6ab0' };
+
+// A five-pointed star (capitals).
+function cityStar(ctx, x, y, r) {
+    for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+        if (i) ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a)); else ctx.moveTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
+    }
+    ctx.closePath();
+}
 
 function armyRound(ctx, x, y, w, h, r) {
     ctx.beginPath();

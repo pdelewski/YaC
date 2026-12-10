@@ -657,6 +657,23 @@ government-in-exile play after capitulation.
   counter's picture, the next two are small pictures, all of them the bar
   along the bottom. Unsupplied armies are hatched. The effects layer keeps
   the counters clear of smoke.
+- The painted map (`buildPainted` in `map.js`), built once at the fine
+  resolution (4 pixels a tile) with two smaller copies for zoomed-out views.
+  Terrain colours are blended across tiles at noise-warped sample points,
+  so edges are organic. Relief is shaded from the north-west from heights
+  given by terrain (mountains, hills), softened and roughened with ridged
+  noise. High peaks get snow, forests get canopy speckle. The sea deepens
+  with the distance to land and has bright shallows along the shore.
+- Nations (`buildPolitical`): a light wash inside and a bright band along
+  each nation's edge (a distance field from its borders and coasts), with a
+  white-and-dark line on national borders. Its name goes on its home
+  territory (the land connected to its capital), letter-spaced and kept on
+  screen.
+- Cities: a disc (a gold star for capitals). From zoom 7 the capitals and
+  large cities, and from 12 every city, get a banner in the colours of the
+  nation that holds the city. Labels never overlap: the larger cities claim
+  their place first, then the province names. A soft vignette is drawn over
+  the map. Terrain mode at zoom ≥ 22 still shows the classic textured tiles.
 
 ### Playing other nations (`nations.go`, `worldplay.go`)
 
