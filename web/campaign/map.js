@@ -840,33 +840,29 @@ class WorldMapView {
         const ctx = this.ctx;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const R = 19;
+        const W = 70, H = 34;
         for (const f of this.enemyFleets) {
-            const [sx, sy] = this.toScreen(f.x, f.y);
-            const cx = sx, cy = sy - 34;
-            navalMedal(ctx, cx, cy, R - 3, ENEMY_TOKEN, false);
-            shipPicture(ctx, cx, cy + 1, 0.62, '#fff');
-            namePlate(ctx, cx, cy + R, `~${kNum(f.strength)}`, 'rgba(70,12,10,0.92)');
+            const [px, py] = this.toScreen(f.x, f.y);
+            const sx = Math.round(px - W / 2), sy = Math.round(py - H - 14);
+            counterPlate(ctx, sx, sy, W, H, ENEMY_TOKEN, false, null);
+            shipPicture(ctx, sx + W / 2, sy + 14, 0.85, STENCIL);
+            stencilText(ctx, `~${kNum(f.strength)}`, sx + W / 2, sy + H - 6, 9);
+            ctx.strokeStyle = 'rgba(20,14,10,0.8)'; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(px, sy + H); ctx.lineTo(px, py); ctx.stroke();
         }
         this.fleetHits = [];
         for (const f of this.fleets) {
             const [px, py] = this.toScreen(f.x, f.y);
-            const cx = Math.round(px), cy = Math.round(py);
+            const sx = Math.round(px - W / 2), sy = Math.round(py - H / 2);
             const sel = f.id === this.selectedFleet;
-            const col = nationToken(this.me, this.m, this.ownerIndex);
-            navalMedal(ctx, cx, cy, R, col, sel, this.me);
-            shipPicture(ctx, cx, cy + 2, 0.72, '#fff');
-            if ((f.ships?.submarine || 0) >= 0.5) {
-                ctx.save(); ctx.fillStyle = 'rgba(10,20,40,0.85)';
-                ctx.beginPath(); ctx.arc(cx - R + 2, cy + R - 6, 7, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-                shipPicture(ctx, cx - R + 2, cy + R - 7, 0.3, '#fff', true);
-            }
-            const name = f.label.length > 14 ? f.label.slice(0, 13) + '…' : f.label;
-            const pw = namePlate(ctx, cx, cy + R + 1, `${name} · ${kNum(f.strength)}`, 'rgba(12,24,44,0.9)');
+            counterPlate(ctx, sx, sy, W, H, NAVY_TOKEN, sel, this.me);
+            shipPicture(ctx, sx + 8 + (W - 8) / 2, sy + 13, 0.85, STENCIL);
+            if ((f.ships?.submarine || 0) >= 0.5) shipPicture(ctx, sx + W - 12, sy + 6, 0.3, STENCIL, true);
+            const name = f.label.length > 11 ? f.label.slice(0, 10) + '.' : f.label;
+            stencilText(ctx, `${name} ${kNum(f.strength)}`.toUpperCase(), sx + 4 + W / 2, sy + H - 6, 8.5);
             const badge = { raid: '≈', bombard: '✸', move: '➜' }[f.order];
-            if (badge) orderBadge(ctx, cx + R - 2, cy - R + 3, badge, { raid: '#1d5d9b', bombard: '#c0392b', move: '#1d5d9b' }[f.order]);
-            const w = Math.max(2 * R, pw);
-            this.fleetHits.push({ id: f.id, x: cx - w / 2, y: cy - R, w, h: 2 * R + 16 });
+            if (badge) orderBadge(ctx, sx + W, sy, badge, { raid: '#1d5d9b', bombard: '#c0392b', move: '#1d5d9b' }[f.order]);
+            this.fleetHits.push({ id: f.id, x: sx, y: sy, w: W, h: H });
         }
         ctx.textAlign = 'left';
     }
@@ -1061,29 +1057,26 @@ class WorldMapView {
         const ctx = this.ctx;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        const W = 58, H = 34;
         for (const f of this.enemyForces) {
-            const [sx, sy] = this.toScreen(f.x, f.y);
-            const w = 30 + Math.min(10, Math.sqrt(f.strength) / 9), h = w * 1.15;
-            const x = sx - w / 2, y = sy - h / 2 - 4;
+            const [px, py] = this.toScreen(f.x, f.y);
+            const sx = Math.round(px - W / 2), sy = Math.round(py - H / 2);
             if (f.thrust) {
-                // A spearhead: a pulsing red halo.
+                // A spearhead: a red glow behind the counter.
                 ctx.save();
-                const gl = ctx.createRadialGradient(sx, sy - 4, w * 0.3, sx, sy - 4, w);
-                gl.addColorStop(0, 'rgba(255,70,40,0.45)'); gl.addColorStop(1, 'rgba(255,70,40,0)');
+                const gl = ctx.createRadialGradient(px, py, 10, px, py, W * 0.85);
+                gl.addColorStop(0, 'rgba(255,60,30,0.5)'); gl.addColorStop(1, 'rgba(255,60,30,0)');
                 ctx.fillStyle = gl;
-                ctx.beginPath(); ctx.arc(sx, sy - 4, w, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(px, py, W * 0.85, 0, Math.PI * 2); ctx.fill();
                 ctx.restore();
             }
-            groundShadow(ctx, sx, y + h + 2, w * 0.45);
-            shieldToken(ctx, x, y, w, h, ENEMY_TOKEN, false, null);
-            armyPicture(ctx, 'infantry', sx, y + h * 0.45, w / 34, '#fff');
+            counterPlate(ctx, sx, sy, W, H, ENEMY_TOKEN, false, null);
             if (f.thrust) {
-                ctx.save();
-                ctx.strokeStyle = '#ffcf6a'; ctx.lineWidth = 1.5;
-                shieldPath(ctx, x - 3, y - 3, w + 6, h + 6); ctx.stroke();
-                ctx.restore();
+                ctx.strokeStyle = '#ffcf6a'; ctx.lineWidth = 1.6;
+                armyRound(ctx, sx - 2, sy - 2, W + 4, H + 4, 4); ctx.stroke();
             }
-            namePlate(ctx, sx, y + h + 1, f.label, 'rgba(70,12,10,0.92)');
+            natoBox(ctx, 'infantry', sx + 10, sy + 6, W - 20, 15, '?');
+            stencilText(ctx, String(f.label ?? kNum(f.strength)).toUpperCase(), px, sy + H - 6, 9);
         }
         ctx.textAlign = 'left';
     }
@@ -1093,7 +1086,7 @@ class WorldMapView {
     // in a province sit side by side.
     drawArmies() {
         const ctx = this.ctx;
-        const W = 40, H = 46;
+        const W = 80, H = 46;
         const byRegion = {};
         for (const a of this.armies) (byRegion[a.location] ||= []).push(a);
         this.armyHits = [];
@@ -1101,8 +1094,7 @@ class WorldMapView {
         ctx.textBaseline = 'middle';
         const col = nationToken(this.me, this.m, this.ownerIndex);
         for (const list of Object.values(byRegion)) {
-            ctx.font = 'bold 10px Georgia';
-            const COL = Math.max(W + 18, ...list.map((a) => ctx.measureText(`${a.label} · ${kNum(a.strength)}`).width + 20));
+            const COL = W + 8;
             list.forEach((a, i) => {
                 let ax = a.x, ay = a.y;
                 const an = this.armyAnim, p = an?.prev[a.id];
@@ -1113,67 +1105,57 @@ class WorldMapView {
                 }
                 const [cx, cy] = this.toScreen(ax, ay);
                 const mx = Math.round(cx - ((list.length - 1) * COL) / 2 + i * COL);
-                const sx = mx - W / 2, sy = Math.round(cy - H - 34);
+                const sx = mx - W / 2, sy = Math.round(cy - H - 22);
                 const sel = a.id === this.selectedArmy;
                 const mix = a.mix && a.mix.length ? a.mix : [{ kind: 'infantry', share: 1 }];
-                // A standard planted in the province.
-                ctx.strokeStyle = 'rgba(25,18,10,0.85)';
-                ctx.lineWidth = 1.6;
-                ctx.beginPath(); ctx.moveTo(mx, sy + H + 22); ctx.lineTo(cx, cy); ctx.stroke();
-                groundShadow(ctx, cx, cy, 9);
+                // A map pin in the province.
+                ctx.strokeStyle = 'rgba(20,14,10,0.85)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath(); ctx.moveTo(mx, sy + H + 5); ctx.lineTo(cx, cy); ctx.stroke();
+                ctx.fillStyle = '#1a140e';
+                ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, Math.PI * 2); ctx.fill();
                 ctx.fillStyle = col[0];
-                ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2;
-                ctx.beginPath(); ctx.arc(cx, cy, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-                // The shield in the nation's colours, its main troops in white.
-                shieldToken(ctx, sx, sy, W, H, a.supplied === false ? UNSUPPLIED_TOKEN : col, sel, this.me);
+                ctx.beginPath(); ctx.arc(cx, cy, 2, 0, Math.PI * 2); ctx.fill();
+                // The counter: uniform-coloured plate, flag tab on the left.
+                counterPlate(ctx, sx, sy, W, H, a.supplied === false ? UNSUPPLIED_TOKEN : col, sel, this.me);
                 if (a.supplied === false) {
                     ctx.save();
-                    shieldPath(ctx, sx, sy, W, H); ctx.clip();
-                    ctx.strokeStyle = 'rgba(40,20,5,0.3)'; ctx.lineWidth = 3;
+                    armyRound(ctx, sx, sy, W, H, 3); ctx.clip();
+                    ctx.strokeStyle = 'rgba(40,20,5,0.28)'; ctx.lineWidth = 3;
                     for (let k = -H; k < W; k += 7) { ctx.beginPath(); ctx.moveTo(sx + k, sy + H); ctx.lineTo(sx + k + H, sy); ctx.stroke(); }
                     ctx.restore();
                 }
-                armyPicture(ctx, mix[0].kind, mx, sy + H * 0.5, mix[0].kind === 'infantry' ? 0.8 : 0.82, '#fff');
-                // The next two kinds of troops: small medallions on the left.
-                mix.slice(1, 3).filter((m) => m.share >= 0.12).forEach((m, k) => {
-                    const bx = sx - 4, by = sy + 12 + k * 15;
-                    ctx.save();
-                    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 3;
-                    ctx.fillStyle = armyKindColor[m.kind];
-                    ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill();
-                    ctx.restore();
-                    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1;
-                    ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.stroke();
-                    armyPicture(ctx, m.kind, bx, by, 0.3, '#fff');
-                });
-                // Name plate with strength, the mix and organisation under it.
-                const pw = namePlate(ctx, mx, sy + H + 2, `${a.label} · ${kNum(a.strength)}`, 'rgba(22,16,10,0.9)');
-                const bw = Math.max(W, pw) - 6, bx0 = mx - bw / 2, by0 = sy + H + 17;
-                ctx.fillStyle = 'rgba(0,0,0,0.55)';
-                ctx.fillRect(bx0 - 1, by0 - 1, bw + 2, 5);
+                // Left: the main troops in silhouette; right: the map symbol, "XXXX" = an army.
+                armyPicture(ctx, mix[0].kind, sx + 28, sy + 19, mix[0].kind === 'infantry' ? 0.85 : 0.9, STENCIL);
+                natoBox(ctx, mix[0].kind, sx + 49, sy + 10, 26, 15, 'XXXX');
+                // The next kinds: small symbols under the box.
+                mix.slice(1, 3).filter((m) => m.share >= 0.12).forEach((m, k) => natoBox(ctx, m.kind, sx + 49 + k * 15, sy + 28, 11, 7));
+                // Name and strength, stencilled.
+                stencilText(ctx, `${a.label} ${kNum(a.strength)}`.toUpperCase(), sx + 4 + W / 2, sy + H - 6, 9.5);
+                // Under the counter: the mix, then organisation.
+                const bx0 = sx + 2, bw = W - 4, by0 = sy + H + 1;
+                ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                ctx.fillRect(bx0 - 1, by0, bw + 2, 5);
                 let bx = bx0;
                 for (const m of mix) {
                     const w = bw * m.share;
                     ctx.fillStyle = armyKindColor[m.kind];
-                    ctx.fillRect(bx, by0, w + 0.5, 1.5);
+                    ctx.fillRect(bx, by0 + 1, w + 0.5, 1.5);
                     bx += w;
                 }
                 const org = a.org === undefined ? 100 : a.org;
                 ctx.fillStyle = org > 70 ? '#4cc15a' : org > 40 ? '#f0a92a' : '#e2453a';
-                ctx.fillRect(bx0, by0 + 1.5, bw * org / 100, 2);
+                ctx.fillRect(bx0, by0 + 2.5, bw * org / 100, 2);
                 if (a.auto) {
-                    // The general staff commands: a small gold cog-like badge.
                     ctx.save();
-                    ctx.fillStyle = '#2a2016'; ctx.strokeStyle = '#e8c35a'; ctx.lineWidth = 1.2;
-                    armyRound(ctx, mx - 15, sy - 9, 30, 11, 5.5); ctx.fill(); ctx.stroke();
-                    ctx.fillStyle = '#f4e3b0'; ctx.font = 'bold 7.5px sans-serif';
-                    ctx.fillText('STAFF', mx, sy - 3.3);
+                    ctx.fillStyle = '#1a140e'; ctx.strokeStyle = '#d8c48a'; ctx.lineWidth = 1;
+                    armyRound(ctx, sx + 10, sy - 9, 34, 10, 2); ctx.fill(); ctx.stroke();
                     ctx.restore();
+                    stencilText(ctx, 'STAFF', sx + 27, sy - 3.6, 7);
                 }
                 const badge = { delay: '↩', attack: '⚔', move: '➜' }[a.order];
-                if (badge) orderBadge(ctx, sx + W + 1, sy + 3, badge, { attack: '#c0392b', delay: '#b07a1a', move: '#1d5d9b' }[a.order]);
-                const hw = Math.max(W + 8, pw);
-                this.armyHits.push({ id: a.id, x: mx - hw / 2, y: sy - 9, w: hw, h: H + 31 });
+                if (badge) orderBadge(ctx, sx + W, sy, badge, { attack: '#c0392b', delay: '#b07a1a', move: '#1d5d9b' }[a.order]);
+                this.armyHits.push({ id: a.id, x: sx, y: sy - 9, w: W, h: H + 15 });
             });
         }
         ctx.textAlign = 'left';
@@ -1471,11 +1453,11 @@ class WorldMapView {
 }
 
 // Unit tokens: each nation's colours (light, dark) for its shields.
-const TOKEN_COLOURS = {
-    POL: ['#d23a44', '#7e121c'], GER: ['#7a8072', '#363b31'], SOV: ['#c0302c', '#5e0e0c'], FRA: ['#3f6fbf', '#1a3266'],
-    GBR: ['#8f7d4c', '#4a3d1e'], USA: ['#6f7f3c', '#33401a'], ITA: ['#4f8a42', '#21461a'],
+const TOKEN_COLOURS = { // uniform colours
+    POL: ['#7d7c4c', '#46452a'], GER: ['#707a6a', '#353c32'], SOV: ['#7e6c40', '#433821'], FRA: ['#6f87a8', '#34475f'],
+    GBR: ['#8e7c4e', '#4b3f22'], USA: ['#6e6d3c', '#38391c'], ITA: ['#7f8462', '#41452f'],
 };
-const ENEMY_TOKEN = ['#a8302a', '#3e0a08'];
+const ENEMY_TOKEN = ['#8e2a22', '#46100c'];
 const UNSUPPLIED_TOKEN = ['#a58f62', '#5a4a2a'];
 
 function nationToken(id, m, index) {
@@ -1488,95 +1470,85 @@ function nationToken(id, m, index) {
 
 function kNum(v) { return v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v)); }
 
-// A heater shield with its top-left corner at (x, y).
-function shieldPath(ctx, x, y, w, h) {
-    const r = 4;
-    ctx.beginPath();
-    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h * 0.5);
-    ctx.bezierCurveTo(x + w, y + h * 0.78, x + w * 0.72, y + h * 0.9, x + w / 2, y + h);
-    ctx.bezierCurveTo(x + w * 0.28, y + h * 0.9, x, y + h * 0.78, x, y + h * 0.5);
-    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
-}
+const STENCIL = '#f2ead2';
+const NAVY_TOKEN = ['#5d6f86', '#26344a'];
 
-function groundShadow(ctx, x, y, r) {
+// counterPlate: a wartime staff-map counter, the uniform's colour, with
+// a worn edge, the flag as a tab down the left side and a hard shadow.
+// Selected: a gold frame.
+function counterPlate(ctx, x, y, w, h, col, sel, flag) {
     ctx.save();
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, 'rgba(0,0,0,0.45)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-}
-
-// shieldToken: the shield, shaded, with a gloss, a rim, and (for one's own
-// units) the flag along the top. Selected: a gold rim and glow.
-function shieldToken(ctx, x, y, w, h, col, sel, flag) {
-    ctx.save();
-    ctx.shadowColor = sel ? 'rgba(255,214,90,0.9)' : 'rgba(0,0,0,0.6)';
-    ctx.shadowBlur = sel ? 14 : 7; ctx.shadowOffsetY = sel ? 0 : 3;
-    const g = ctx.createLinearGradient(x, y, x + w * 0.4, y + h);
+    ctx.shadowColor = sel ? 'rgba(255,214,90,0.95)' : 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = sel ? 12 : 4; ctx.shadowOffsetX = sel ? 0 : 2; ctx.shadowOffsetY = sel ? 0 : 3;
+    const g = ctx.createLinearGradient(x, y, x, y + h);
     g.addColorStop(0, col[0]); g.addColorStop(1, col[1]);
     ctx.fillStyle = g;
-    shieldPath(ctx, x, y, w, h); ctx.fill();
+    armyRound(ctx, x, y, w, h, 3); ctx.fill();
     ctx.restore();
     ctx.save();
-    shieldPath(ctx, x, y, w, h); ctx.clip();
-    if (flag) flagBand(ctx, flag, x, y, w, 7);
-    const gl = ctx.createLinearGradient(0, y, 0, y + h * 0.55);
-    gl.addColorStop(0, 'rgba(255,255,255,0.28)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = gl;
-    ctx.fillRect(x, y, w, h * 0.55);
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1;
-    shieldPath(ctx, x + 2.5, y + 2.5, w - 5, h - 5); ctx.stroke();
-    ctx.strokeStyle = sel ? '#ffd54a' : '#e2c27a'; ctx.lineWidth = sel ? 2.6 : 1.6;
-    shieldPath(ctx, x, y, w, h); ctx.stroke();
-}
-
-// navalMedal: a round token for fleets, with a rope-like rim.
-function navalMedal(ctx, x, y, r, col, sel, flag) {
-    ctx.save();
-    ctx.shadowColor = sel ? 'rgba(255,214,90,0.9)' : 'rgba(0,0,0,0.6)';
-    ctx.shadowBlur = sel ? 14 : 7; ctx.shadowOffsetY = sel ? 0 : 3;
-    const c = col === ENEMY_TOKEN ? col : ['#4a78b8', '#0f2546']; // own fleets: navy blue
-    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.4, r * 0.1, x, y, r);
-    g.addColorStop(0, c[0]); g.addColorStop(1, c[1]);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
+    armyRound(ctx, x, y, w, h, 3); ctx.clip();
+    // Canvas grain.
+    ctx.globalAlpha = 0.08;
+    ctx.fillStyle = '#000';
+    for (let k = 0; k < 40; k++) ctx.fillRect(x + ((k * 37) % w), y + ((k * 23) % h), 1, 1);
+    ctx.globalAlpha = 1;
     if (flag) {
-        ctx.save();
-        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip();
-        flagBand(ctx, flag, x - r, y - r, 2 * r, 7);
-        ctx.restore();
+        flagBand(ctx, flag, x, y, 8, h);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillRect(x + 8, y, 1, h);
     }
-    ctx.strokeStyle = sel ? '#ffd54a' : '#e2c27a'; ctx.lineWidth = sel ? 2.6 : 1.8;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1;
-    ctx.setLineDash([2, 2]);
-    ctx.beginPath(); ctx.arc(x, y, r - 3, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.restore();
+    ctx.strokeStyle = sel ? '#ffd54a' : 'rgba(10,8,5,0.9)'; ctx.lineWidth = sel ? 2.4 : 1.2;
+    armyRound(ctx, x, y, w, h, 3); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1;
+    armyRound(ctx, x + 1.5, y + 1.5, w - 3, h - 3, 2); ctx.stroke();
 }
 
-// namePlate: a dark rounded plate centred at x with its top at y; returns its width.
-function namePlate(ctx, x, y, text, bg) {
+// stencilText: condensed capitals as stencilled on vehicles and crates.
+function stencilText(ctx, text, x, y, size) {
     ctx.save();
-    ctx.font = 'bold 10px Georgia';
-    const w = Math.ceil(ctx.measureText(text).width) + 12, h = 14;
-    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
-    ctx.fillStyle = bg;
-    armyRound(ctx, x - w / 2, y, w, h, 7); ctx.fill();
-    ctx.restore();
-    ctx.save();
-    ctx.strokeStyle = 'rgba(226,194,122,0.7)'; ctx.lineWidth = 1;
-    armyRound(ctx, x - w / 2, y, w, h, 7); ctx.stroke();
-    ctx.font = 'bold 10px Georgia';
-    ctx.fillStyle = '#fbf1d8';
+    ctx.font = `bold ${size}px "DIN Condensed", "Arial Narrow", "Roboto Condensed", sans-serif`;
+    ctx.letterSpacing = '0.5px';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(text, x, y + h / 2 + 0.5);
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillText(text, x + 0.6, y + 0.8);
+    ctx.fillStyle = STENCIL;
+    ctx.fillText(text, x, y);
     ctx.restore();
-    return w;
+}
+
+// natoBox: the military map symbol of a kind of troops in a frame
+// (x, y = top-left), with the size marking above it.
+function natoBox(ctx, kind, x, y, w, h, size) {
+    ctx.save();
+    ctx.strokeStyle = STENCIL; ctx.fillStyle = STENCIL;
+    ctx.lineWidth = w > 16 ? 1.4 : 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = STENCIL;
+    ctx.strokeRect(x, y, w, h);
+    const cx = x + w / 2, cy = y + h / 2;
+    const X = () => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y + h); ctx.moveTo(x + w, y); ctx.lineTo(x, y + h); ctx.stroke(); };
+    switch (kind) {
+    case 'armour': armyRound(ctx, x + w * 0.16, y + h * 0.22, w * 0.68, h * 0.56, h * 0.28); ctx.stroke(); break;
+    case 'motorised': X(); ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx, y + h); ctx.stroke(); break;
+    case 'cavalry': ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x + w, y); ctx.stroke(); break;
+    case 'artillery': ctx.beginPath(); ctx.arc(cx, cy, Math.max(1.5, h * 0.2), 0, Math.PI * 2); ctx.fill(); break;
+    case 'air':
+        ctx.beginPath();
+        ctx.ellipse(cx - w * 0.17, cy, w * 0.17, h * 0.25, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + w * 0.17, cy, w * 0.17, h * 0.25, 0, 0, Math.PI * 2);
+        ctx.stroke(); break;
+    case 'airborne':
+        X(); ctx.beginPath(); ctx.arc(cx, y + h, h * 0.35, Math.PI, 0); ctx.stroke(); break;
+    default: X();
+    }
+    if (size) {
+        ctx.font = 'bold 7px "DIN Condensed", "Arial Narrow", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.fillText(size, cx, y - 0.5);
+    }
+    ctx.restore();
 }
 
 function orderBadge(ctx, x, y, glyph, color) {
@@ -1616,7 +1588,7 @@ function armyPicture(ctx, kind, x, y, s, color) {
     ctx.translate(x, y);
     ctx.scale(s, s);
     const c = color || armyKindColor[kind] || '#333';
-    const light = c === '#fff' || c === '#ffffff';
+    const light = c === '#fff' || c === '#ffffff' || c === STENCIL;
     const detail = light ? 'rgba(0,0,0,0.45)' : '#d8cfb8';
     if (light) { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 3 / s; ctx.shadowOffsetY = 1 / s; }
     ctx.fillStyle = c;
@@ -1625,14 +1597,24 @@ function armyPicture(ctx, kind, x, y, s, color) {
     ctx.lineJoin = 'round';
     const wheel = (wx, wy, r) => { ctx.beginPath(); ctx.arc(wx, wy, r, 0, Math.PI * 2); ctx.fill(); };
     switch (kind) {
-    case 'armour': // tank: tracks, hull, turret, gun
-        armyRound(ctx, -14, 2, 28, 7, 3.5); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(-12, 2); ctx.lineTo(-9, -3); ctx.lineTo(10, -3); ctx.lineTo(13, 2); ctx.closePath(); ctx.fill();
-        armyRound(ctx, -6, -8, 11, 6, 2); ctx.fill();
-        ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(4, -5.5); ctx.lineTo(16, -6.5); ctx.stroke();
+    case 'armour': { // a medium tank: track run, sloped hull, turret with cupola, long gun
+        ctx.beginPath(); // track
+        ctx.moveTo(-15, 3); ctx.lineTo(13, 3); ctx.quadraticCurveTo(17, 3, 16, 7); ctx.lineTo(13, 10.5); ctx.lineTo(-13, 10.5);
+        ctx.lineTo(-16.5, 7); ctx.quadraticCurveTo(-17, 3, -15, 3); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); // hull with a sloped glacis
+        ctx.moveTo(-16, 3); ctx.lineTo(-15, -2); ctx.lineTo(7, -2); ctx.lineTo(15, 1); ctx.lineTo(16, 3); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); // turret
+        ctx.moveTo(-8, -2); ctx.lineTo(-7, -7.5); ctx.lineTo(3, -7.5); ctx.lineTo(6, -2); ctx.closePath(); ctx.fill();
+        armyRound(ctx, -5.5, -10, 4.5, 3, 1); ctx.fill(); // cupola
+        ctx.lineWidth = 1.8; ctx.lineCap = 'butt';
+        ctx.beginPath(); ctx.moveTo(4, -5); ctx.lineTo(19, -5); ctx.stroke(); // gun
+        ctx.fillRect(18, -6.5, 2.5, 3); // muzzle brake
+        ctx.shadowColor = 'transparent';
         ctx.fillStyle = detail;
-        for (let k = -10; k <= 10; k += 5) wheel(k, 5.5, 1.6);
+        for (let k = -11; k <= 9; k += 4) wheel(k, 7, 1.7); // road wheels
+        ctx.fillRect(-14, 0.2, 26, 0.9); // fender line
         break;
+    }
     case 'motorised': // lorry: cab, covered box, wheels
         armyRound(ctx, -14, -7, 18, 11, 3); ctx.fill();
         ctx.beginPath(); ctx.moveTo(5, 4); ctx.lineTo(5, -4); ctx.lineTo(10, -4); ctx.lineTo(14, 0); ctx.lineTo(14, 4); ctx.closePath(); ctx.fill();
@@ -1679,16 +1661,23 @@ function armyPicture(ctx, kind, x, y, s, color) {
         ctx.beginPath(); ctx.arc(0, 7.5, 2.2, 0, Math.PI * 2); ctx.fill();
         ctx.fillRect(-2, 9, 4, 6);
         break;
-    default: // infantry: a soldier in a helmet with a rifle
-        ctx.beginPath(); ctx.arc(0, -8, 3.6, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(0, -10, 6, 2.6, 0, Math.PI, 0); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(-5, -3); ctx.lineTo(5, -3); ctx.lineTo(4, 6); ctx.lineTo(-4, 6); ctx.closePath(); ctx.fill();
-        ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.moveTo(-3, 6); ctx.lineTo(-4, 13); ctx.moveTo(3, 6); ctx.lineTo(4, 13); ctx.stroke();
-        ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.moveTo(5, 7); ctx.lineTo(8, -17); ctx.stroke();
-        ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.moveTo(4, -3); ctx.lineTo(7, 2); ctx.stroke();
+    default: { // infantry: a soldier in a steel helmet, greatcoat and rifle at the shoulder
+        ctx.beginPath(); ctx.arc(0, -8.5, 3.2, 0, Math.PI * 2); ctx.fill(); // head
+        ctx.beginPath(); // steel helmet with a flared brim
+        ctx.moveTo(-6, -9); ctx.quadraticCurveTo(-5, -15.5, 0, -15.5); ctx.quadraticCurveTo(5, -15.5, 6, -9);
+        ctx.lineTo(4.5, -9.8); ctx.lineTo(-4.5, -9.8); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); // greatcoat flaring to the knees
+        ctx.moveTo(-4.5, -4.5); ctx.lineTo(4.5, -4.5); ctx.lineTo(6, 8); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill();
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(-2.5, 7); ctx.lineTo(-3, 14); ctx.moveTo(2.5, 7); ctx.lineTo(3.5, 14); ctx.stroke(); // legs
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(-6.5, 6); ctx.lineTo(-1, -17); ctx.stroke(); // rifle on the shoulder
+        ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.moveTo(-1, -17); ctx.lineTo(0, -21); ctx.stroke(); // bayonet
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = detail;
+        ctx.fillRect(-4.5, 0, 9, 1.3); // belt
+    }
     }
     ctx.restore();
 }
