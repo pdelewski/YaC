@@ -21,6 +21,14 @@ const PAINT_HEIGHT = { Mountains: 1.0, Hills: 0.45, Ice: 0.25, Tundra: 0.12, For
 const SEA_SHALLOW = [86, 170, 186], SEA_DEEP = [20, 52, 98], LAKE = [70, 140, 180];
 // The atlas look (political and other modes): paper land with soft relief,
 // a muted sea with water lines along the coasts.
+// Nation colours for Europe, chosen so that no two neighbours look alike and
+// none reads as empty paper; nations not listed keep their colour from the data.
+const NATION_PALETTE = {
+    POL: '#c8323c', SOV: '#7d3f5c', GER: '#6f7f8f', FRA: '#8f8fd0', GBR: '#e08a9a', ITA: '#6aa86a',
+    CZE: '#4aa3a3', AUT: '#d9a08c', HUN: '#9cb86e', ROU: '#d9a13b', BGR: '#6f9a4a', YUG: '#7a5ab0',
+    FIN: '#9fbfd8', SWE: '#e0c050', NOR: '#5f9aa0', LVA: '#d0a070', EST: '#6fa58f', LTU: '#b7c94a',
+    CHE: '#c84848', TUR: '#c8a06a', ESP: '#e2c25a',
+};
 const PAPER = [234, 224, 198], ATLAS_SHALLOW = [168, 196, 200], ATLAS_DEEP = [104, 138, 162], ATLAS_LINE = [78, 112, 138];
 
 // Value noise on a 256×256 lattice (deterministic).
@@ -158,6 +166,7 @@ class WorldMapView {
         m.region = decodeRLE(m.region, n, true);
         m.river = decodeRLE(m.river, n, false);
         d.region = decodeRLE(d.region, d.width * d.height, true);
+        for (const o of m.owners) if (NATION_PALETTE[o.id]) o.color = NATION_PALETTE[o.id];
         this.m = m;
         this.d = d;
         this.ownerIndex = Object.fromEntries(m.owners.map((o, i) => [o.id, i]));

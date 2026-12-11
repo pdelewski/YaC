@@ -843,6 +843,10 @@ The screens show state as pictures and keep the numbers for hovering:
 - Only capitals keep a banner; other cities are a dot and a name with a
   dark halo. Sea names are spaced italics (dark on the atlas sea), a compass
   rose sits in the corner, and enemy counters are a softer red.
+- A European nation palette (NATION_PALETTE in map.js) replaces the data's
+  colours: Poland crimson, the USSR plum-burgundy, Germany slate blue-grey
+  (no longer the grey of empty land), Britain a light imperial pink, Finland
+  pale blue, and the Baltic and Danubian states spread so no neighbours match.
 - War: each front is a tug-of-war bar (our force against theirs) with
   chips for allies, commitment, losses and the sky; the directive is three
   buttons that apply at once (the walkthroughs click the button), peace
