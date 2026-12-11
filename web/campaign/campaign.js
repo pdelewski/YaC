@@ -606,17 +606,8 @@ function renderMilitary() {
     html += section('queue', `Production queue (${m.queue.length})`, 'factory', body, true,
         `Domestic capacity a month: ${Object.entries(BRANCH_NAMES).map(([b, name]) => `${name.toLowerCase()} ${num(ind.capacity?.[b] || 0)}`).join(', ')} mln zł. What the factories cannot make is bought abroad at +40%${ind.import_access < 1 ? ', now limited by the blockade' : ''}.`);
 
-    body = '<table class="grid"><tr><th>Seller</th><th>Formations</th><th>Production licences</th></tr>';
-    for (const [id, cat] of Object.entries(d.arms_catalog)) {
-        const n = state.nations[id];
-        const units = cat.units.filter((o) => state.date.year >= o.from).map((o) =>
-            `<button class="small" data-arms="${id}" data-item="${o.item}" data-price="${o.price}">${esc(d.unit_types.find((u) => u.id === o.item).name)} · ${num(o.price)}</button>`).join(' ');
-        const lic = cat.licences.filter((o) => state.date.year >= o.from && !state.tech.researched[o.item]).map((o) =>
-            `<button class="small" data-licence="${id}" data-item="${o.item}">${esc(d.techs.find((t) => t.id === o.item).name)} · ${num(o.price)}</button>`).join(' ');
-        body += `<tr><td>${esc(nationName(id))} <span class="muted">(${num(n.relations)})</span></td><td>${units || '—'}</td><td>${lic || '—'}</td></tr>`;
-    }
-    body += '</table>';
-    html += section('arms', 'Buy abroad', 'globe', body, false, 'Prices in mln zł a formation, paid in cash or on credit (an arms loan). A licence gives 70% of a technology at once.');
+    body = armsMarket();
+    html += section('arms', 'Buy abroad', 'globe', body, !!armsOrder, 'Prices in mln zł a formation, paid in cash or on credit (an arms loan). A licence gives 70% of a technology at once. The number by the seller is its relations with us.');
 
     const tab = $('tab-military');
     const scroll = tab.scrollTop;
@@ -646,19 +637,7 @@ function renderMilitary() {
         air[b.dataset.air] = b.dataset.airValue;
         act('/air/missions', air);
     });
-    tab.querySelectorAll('[data-arms]').forEach((b) => b.onclick = async () => {
-        const qty = parseInt(prompt(`How many? (${b.dataset.price} mln zł each)`, '2'), 10);
-        if (!qty) return;
-        const years = parseInt(prompt('Credit period in years (0 = pay cash now):', '10'), 10) || 0;
-        const rate = years ? (parseFloat(prompt('Interest you offer (% per year):', '7')) || 0) / 100 : 0;
-        const data = await act('/propose', { partner: b.dataset.arms, type: 'arms',
-            terms: { sector: b.dataset.item, quantity: qty, duration_months: years * 12, interest_rate: rate } });
-        if (data) { setState(data.state); toast(`${data.result.outcome.toUpperCase()}: ${data.result.message}`); }
-    });
-    tab.querySelectorAll('[data-licence]').forEach((b) => b.onclick = async () => {
-        const data = await act('/propose', { partner: b.dataset.licence, type: 'licence', terms: { sector: b.dataset.item } });
-        if (data) { setState(data.state); toast(`${data.result.outcome.toUpperCase()}: ${data.result.message}`); }
-    });
+    bindArms(tab);
 }
 const militaryDraft = {};
 
@@ -930,57 +909,67 @@ function renderNavy() {
     const nv = state.derived.navy;
     if (!nv || !mapView?.m) return '';
     const zones = nv.zones;
-    const ctl = (z) => z.control ? (z.control === me() ? '<span class="pos">Polish</span>' : `<span class="neg">${esc(nationName(z.control))}</span>`) : '<span class="muted">open</span>';
-    let html = `<h3>⚓ Navy</h3><div class="note">Home port: <b>${esc(nv.home_port || 'none — Poland holds no coast')}</b>${nv.home_zone ? ` (${esc(zones.find((z) => z.id === nv.home_zone)?.name)})` : ''}
-        · shipyards ${nv.shipyards} · in port: ${shipSummary(nv.port)}.
-        Build destroyers and submarines above (a Shipyard project in a coastal province builds them without the 40% import premium).
-        Form a fleet from the ships in port and command it here or on the map: click the fleet, then a sea to sail there or an enemy coast
-        to bombard it. A fleet holding a zone keeps it for Polish shipping${state.wars.length ? (nv.sea_lane ? ' — <span class="pos">imports reach Gdynia by sea</span>' : ' — <span class="neg">the sea lane to Gdynia is closed</span>') : ''},
-        supplies troops ashore and lets armies in a Polish port <b>land</b> on an enemy coast there.</div>`;
-    html += `<table class="grid"><tr><th>Fleet</th><th>Zone</th><th>Orders</th><th class="num">Strength</th><th></th></tr>`;
+    const atWar = state.wars.length > 0;
+    let html = `<div class="chips navy-chips">
+        <span class="chip ${nv.home_port ? '' : 'bad'}" title="The fleet's base">${icon('anchor', 14)}<span>Home port</span><b>${esc(nv.home_port || 'none')}</b></span>
+        <span class="chip" title="Shipyards build warships without the 40% import premium">${icon('factory', 14)}<span>Shipyards</span><b>${nv.shipyards}</b></span>
+        ${atWar ? `<span class="chip ${nv.sea_lane ? 'good' : 'bad'}" title="Imports by sea">${icon('globe', 14)}<span>Sea lane to Gdynia</span><b>${nv.sea_lane ? 'open' : 'closed'}</b></span>` : ''}
+        ${helpTip('Build destroyers and submarines in Forces. Form a fleet from the ships in port and command it here or on the map: click the fleet, then a sea to sail there or an enemy coast to bombard it. A fleet holding a zone keeps it for our shipping, supplies troops ashore and lets armies in a Polish port land on an enemy coast there.')}</div>
+        <div class="in-port">${icon('anchor', 14)} In port: ${shipTiles(nv.port)}
+          ${Object.keys(nv.port).length && nv.home_port ? `<span class="new-fleet"><input id="fleet-name" placeholder="Fleet name" maxlength="40"><button id="fleet-create" class="small">Form a fleet</button></span>` : ''}</div>`;
+
+    html += `<div class="fleet-list">`;
     for (const f of nv.fleets) {
-        html += `<tr class="${selectedFleet === f.id ? 'selected' : ''}"><td><b>${esc(f.name)}</b><div class="note">${shipSummary(f.ships)}</div></td>
-            <td>${esc(f.zone_name)}</td><td>${fleetOrderText(f)}${f.report ? `<div class="note">${esc(f.report)}</div>` : ''}</td>
-            <td class="num">${num(f.strength)}</td>
-            <td><button class="small" data-fleet-map="${f.id}">On map</button>
-                <button class="small" data-fleet-edit="${f.id}">${openFleet === f.id ? 'Close' : 'Ships & orders'}</button></td></tr>`;
-        if (openFleet === f.id) {
-            html += `<tr><td colspan="5">`;
+        const open = openFleet === f.id;
+        html += `<div class="fleet-card ${selectedFleet === f.id ? 'selected' : ''}">
+            <div class="fc-ships">${shipTiles(f.ships, 46)}</div>
+            <div class="fc-main"><b>${esc(f.name)}</b><div class="ac-where">${icon('globe', 12)} ${esc(f.zone_name)} · ${icon(FLEET_ORDER_ICONS[f.order] || 'anchor', 12)} ${fleetOrderText(f)}</div>
+              ${f.report ? `<div class="note">${esc(f.report)}</div>` : ''}</div>
+            <div class="ac-str"><b>${short(f.strength)}</b></div>
+            <div class="ac-btns"><button class="small" data-fleet-map="${f.id}">On map</button>
+              <button class="small ${open ? 'ok' : ''}" data-fleet-edit="${f.id}">${open ? 'Close' : 'Command'}</button></div></div>`;
+        if (open) {
+            const order = fleetDraft[f.id] || f.order;
+            html += `<div class="fleet-edit">`;
             if (f.at_home) {
-                html += `<table class="grid"><tr><th>Ship</th><th class="num">In fleet</th><th class="num">In port</th><th></th></tr>`;
-                for (const t of state.derived.unit_types.filter((t) => t.branch === 'navy')) {
+                html += `<div class="ship-rows">${state.derived.unit_types.filter((t) => t.branch === 'navy').map((t) => {
                     const inF = f.ships[t.id] || 0, port = nv.port[t.id] || 0;
-                    if (inF < 0.05 && port < 0.05) continue;
-                    html += `<tr><td>${esc(t.name)}</td><td class="num">${num(inF, 1)}</td><td class="num">${num(port, 1)}</td><td>
-                        ${[-1, 1].map((n) => `<button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="${n}" ${(n < 0 ? inF < 0.05 : port < 0.05) ? 'disabled' : ''}>${n > 0 ? '+1' : '−1'}</button>`).join('')}
-                        <button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="${n999(port)}" ${port < 0.05 ? 'disabled' : ''}>all</button></td></tr>`;
-                }
-                html += `</table>`;
+                    if (inF < 0.05 && port < 0.05) return '';
+                    return `<div class="ship-row">${unitPic(t, 32)}<span>${esc(t.name)}</span><span class="muted">fleet <b>${num(inF, 1)}</b> · port <b>${num(port, 1)}</b></span>
+                        <button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="-1" ${inF < 0.05 ? 'disabled' : ''}>−1</button>
+                        <button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="1" ${port < 0.05 ? 'disabled' : ''}>+1</button>
+                        <button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="${n999(port)}" ${port < 0.05 ? 'disabled' : ''}>all</button></div>`;
+                }).join('')}</div>`;
             } else {
                 html += `<div class="note">Ships join or leave the fleet in the home port.</div>`;
             }
-            html += `<div class="form-grid" style="margin-top:6px">
-                <label>Order<select data-fo-order="${f.id}">${Object.entries(FLEET_ORDER_NAMES).map(([k, v]) =>
-                    `<option value="${k}" ${f.order === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-                <label>Sail to<select data-fo-zone="${f.id}">${zones.map((z) => `<option value="${z.id}" ${(f.target || f.zone) === z.id ? 'selected' : ''}>${esc(z.name)}</option>`).join('')}</select></label>
-                <label>Bombard<select data-fo-region="${f.id}">${f.bombard_options.length ? f.bombard_options.map((r) =>
-                    `<option value="${r}" ${f.region === r ? 'selected' : ''}>${esc(regionName(r))}</option>`).join('') : '<option value="0">no enemy coast here</option>'}</select></label>
-                <div><button data-fo-apply="${f.id}">Apply</button> <button class="small danger" data-fleet-disband="${f.id}">Disband</button></div>
-                <div class="note">${esc(nv.orders[f.order] || '')}</div></div></td></tr>`;
+            html += `<input type="hidden" data-fo-order="${f.id}" value="${order}">
+                <div class="switch fleet-orders">${Object.entries(FLEET_ORDER_NAMES).map(([k, v]) =>
+                    `<button class="${order === k ? 'on' : ''}" data-fo-set="${f.id}" data-value="${k}" title="${esc(nv.orders[k] || '')}">${icon(FLEET_ORDER_ICONS[k], 14)} ${v}</button>`).join('')}</div>
+                <div class="fleet-target">
+                  <label class="${order === 'bombard' ? 'hidden' : ''}">${icon('globe', 13)} Sea<select data-fo-zone="${f.id}">${zones.map((z) => `<option value="${z.id}" ${(f.target || f.zone) === z.id ? 'selected' : ''}>${esc(z.name)}</option>`).join('')}</select></label>
+                  <label class="${order === 'bombard' ? '' : 'hidden'}">${icon('factory', 13)} Coast<select data-fo-region="${f.id}">${f.bombard_options.length ? f.bombard_options.map((r) =>
+                      `<option value="${r}" ${f.region === r ? 'selected' : ''}>${esc(regionName(r))}</option>`).join('') : '<option value="0">no enemy coast here</option>'}</select></label>
+                  <button class="ok" data-fo-apply="${f.id}">Give the order</button>
+                  <button class="small danger" data-fleet-disband="${f.id}">Disband</button></div>
+                <div class="air-desc">${esc(nv.orders[order] || '')}</div></div>`;
         }
     }
-    html += `</table><div class="form-grid" style="margin-top:6px">
-        <label>New fleet<input id="fleet-name" placeholder="e.g. Baltic Fleet" maxlength="40"></label>
-        <div><button id="fleet-create" ${Object.keys(nv.port).length && nv.home_port ? '' : 'disabled'}>Form fleet from the ships in port</button></div></div>`;
-    if (state.wars.length) {
+    html += `</div>`;
+    if (!nv.fleets.length) html += `<div class="muted">No fleet at sea.</div>`;
+    if (atWar) {
         const contested = zones.filter((z) => z.control || z.enemy > 0.5);
         if (contested.length) {
-            html += `<table class="grid" style="margin-top:6px"><tr><th>Sea zone</th><th>Held by</th><th class="num">Enemy warships</th></tr>${contested.map((z) =>
-                `<tr><td>${esc(z.name)}</td><td>${ctl(z)}</td><td class="num">${z.enemy > 0.5 ? '~' + num(z.enemy) : '—'}</td></tr>`).join('')}</table>`;
+            html += `<div class="sea-zones">${contested.map((z) => {
+                const ours = z.control === me(), theirs = z.control && !ours;
+                return `<span class="sea-zone ${ours ? 'ours' : theirs ? 'theirs' : ''}" title="${esc(z.name)}: ${z.control ? 'held by ' + esc(nationName(z.control)) : 'open'}${z.enemy > 0.5 ? ` · about ${num(z.enemy)} enemy warships` : ''}">
+                    ${icon('anchor', 12)} ${esc(z.name)}${z.enemy > 0.5 ? ` <b>~${short(z.enemy)}</b>` : ''}</span>`;
+            }).join('')}</div>`;
         }
     }
     return html;
 }
+const fleetDraft = {};
 
 function bindNavy(tab) {
     tab.querySelectorAll('[data-fleet-edit]').forEach((b) => b.onclick = () => {
@@ -996,6 +985,7 @@ function bindNavy(tab) {
         act('/fleet/assign', { id: b.dataset.ship, unit: b.dataset.unit, count: parseFloat(b.dataset.count) }));
     tab.querySelectorAll('[data-fleet-disband]').forEach((b) => b.onclick = () =>
         confirm('Disband the fleet? Its ships return to port.') && act('/fleet/disband', { id: b.dataset.fleetDisband }));
+    tab.querySelectorAll('[data-fo-set]').forEach((b) => b.onclick = () => { fleetDraft[b.dataset.foSet] = b.dataset.value; renderMilitary(); });
     tab.querySelectorAll('[data-fo-apply]').forEach((b) => b.onclick = () => {
         const id = b.dataset.foApply;
         act('/fleet/order', { id, order: tab.querySelector(`[data-fo-order="${id}"]`).value,
@@ -1933,6 +1923,95 @@ function termChips(type, t) {
 const AIR_ICONS = { front: 'sword', defend: 'stability', support: 'helmet', strategic: 'factory', naval: 'anchor', reserve: 'star' };
 
 const AIR_SHORT = { front: 'Over the front', defend: 'Defend cities', support: 'Support the army', strategic: 'Strategic bombing', naval: 'Strike fleets', reserve: 'Reserve' };
+
+const FLEET_ORDER_ICONS = { hold: 'anchor', move: 'globe', raid: 'sword', bombard: 'factory' };
+
+// shipTiles: the ships of a fleet or of the port as small pictures with counts.
+
+function shipTiles(ships, size = 40) {
+    const types = state.derived.unit_types.filter((t) => (ships?.[t.id] || 0) >= 0.05);
+    if (!types.length) return '<span class="muted">none</span>';
+    return `<span class="ship-tiles">${types.map((t) => `<span class="ship-tile" title="${esc(t.name)}: ${num(ships[t.id], 1)}">${unitPic(t, size)}<b>${num(ships[t.id], ships[t.id] % 1 ? 1 : 0)}</b></span>`).join('')}</span>`;
+}
+
+// armsMarket: the sellers as cards; an order panel opens under the one chosen.
+function armsMarket() {
+    const d = state.derived;
+    let body = '<div class="sellers">';
+    for (const [id, cat] of Object.entries(d.arms_catalog)) {
+        if (id === me()) continue;
+        const n = state.nations[id];
+        const units = cat.units.filter((o) => state.date.year >= o.from);
+        const lic = cat.licences.filter((o) => state.date.year >= o.from && !state.tech.researched[o.item]);
+        if (!units.length && !lic.length) continue;
+        const open = armsOrder && armsOrder.seller === id;
+        body += `<div class="seller ${open ? 'open' : ''}"><div class="row"><b>${esc(nationName(id))}</b><span class="nc-rel ${n.relations >= 0 ? 'pos' : 'neg'}">${n.relations >= 0 ? '+' : ''}${num(n.relations)}</span></div>
+            ${relBar(n.relations)}
+            <div class="wares">${units.map((o) => {
+                const u = d.unit_types.find((x) => x.id === o.item);
+                return `<button class="ware ${open && armsOrder.item === o.item ? 'on' : ''}" data-arms="${id}" data-item="${o.item}" data-price="${o.price}" title="${esc(u.name)}: ${num(o.price)} mln zł each">${unitPic(u, 44)}<span>${esc(u.name)}</span><b>${num(o.price)}</b></button>`;
+            }).join('')}
+            ${lic.map((o) => {
+                const t = d.techs.find((x) => x.id === o.item);
+                return `<button class="ware lic" data-licence="${id}" data-item="${o.item}" title="Licence: ${esc(t.name)} — 70% of the technology at once, ${num(o.price)} mln zł">${techIcon(t, 40)}<span>${esc(t.name)}</span><b>${num(o.price)}</b></button>`;
+            }).join('')}</div>
+            ${open ? armsPanel() : ''}</div>`;
+    }
+    return body + '</div>';
+}
+
+let armsOrder = null;
+
+function armsPanel() {
+    const o = armsOrder;
+    const u = state.derived.unit_types.find((x) => x.id === o.item);
+    const total = o.qty * o.price;
+    return `<div class="arms-panel">
+        <div class="ap-row">${unitPic(u, 32)}<b>${esc(u.name)}</b>
+          <span class="stepper"><button class="small" data-ao="qty" data-v="-1">−</button><b>${o.qty}</b><button class="small" data-ao="qty" data-v="1">+</button></span>
+          <span>= <b>${num(total)}</b> mln zł</span></div>
+        <div class="switch ap-pay"><button class="${o.years ? '' : 'on'}" data-ao="years" data-v="0">${icon('coin', 13)} Cash now</button>
+          <button class="${o.years ? 'on' : ''}" data-ao="years" data-v="10">${icon('scroll', 13)} On credit</button></div>
+        ${o.years ? `<div class="ap-row"><label>Years <input type="number" id="ao-years" min="1" max="30" value="${o.years}"></label>
+          <label>Interest % <input type="number" id="ao-rate" min="0" max="20" step="0.25" value="${o.rate}"></label>
+          <span class="muted">≈ ${num(total * (o.rate / 1200) / (1 - Math.pow(1 + o.rate / 1200, -o.years * 12)), 1)} mln zł a month</span></div>` : ''}
+        <div class="ap-row"><button class="primary" id="ao-go">${icon('globe', 14)} Propose</button><button class="small" id="ao-cancel">Cancel</button></div></div>`;
+}
+
+function bindArms(tab) {
+    tab.querySelectorAll('[data-arms]').forEach((b) => b.onclick = () => {
+        armsOrder = { seller: b.dataset.arms, item: b.dataset.item, price: +b.dataset.price, qty: 2, years: 0, rate: 7 };
+        renderMilitary();
+    });
+    tab.querySelectorAll('[data-ao]').forEach((b) => b.onclick = () => {
+        if (b.dataset.ao === 'qty') armsOrder.qty = Math.max(1, armsOrder.qty + +b.dataset.v);
+        else armsOrder.years = +b.dataset.v;
+        renderMilitary();
+    });
+    const sync = () => {
+        if ($('ao-years')) armsOrder.years = Math.max(1, parseInt($('ao-years').value, 10) || 1);
+        if ($('ao-rate')) armsOrder.rate = parseFloat($('ao-rate').value) || 0;
+    };
+    ['ao-years', 'ao-rate'].forEach((id) => $(id) && ($(id).onchange = () => { sync(); renderMilitary(); }));
+    $('ao-cancel') && ($('ao-cancel').onclick = () => { armsOrder = null; renderMilitary(); });
+    $('ao-go') && ($('ao-go').onclick = async () => {
+        sync();
+        const o = armsOrder;
+        const data = await act('/propose', { partner: o.seller, type: 'arms',
+            terms: { sector: o.item, quantity: o.qty, duration_months: o.years * 12, interest_rate: o.years ? o.rate / 100 : 0 } });
+        if (data) {
+            if (data.result.outcome === 'accepted') armsOrder = null;
+            setState(data.state);
+            toast(`${data.result.outcome.toUpperCase()}: ${data.result.message}`);
+        }
+    });
+    tab.querySelectorAll('[data-licence]').forEach((b) => b.onclick = async () => {
+        const t = state.derived.techs.find((x) => x.id === b.dataset.item);
+        if (!confirm(`Buy the licence for ${t.name} from ${nationName(b.dataset.licence)}?`)) return;
+        const data = await act('/propose', { partner: b.dataset.licence, type: 'licence', terms: { sector: b.dataset.item } });
+        if (data) { setState(data.state); toast(`${data.result.outcome.toUpperCase()}: ${data.result.message}`); }
+    });
+}
 
 // ---------- report, goals, tutorial ----------
 

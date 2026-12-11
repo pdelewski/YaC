@@ -799,6 +799,16 @@ The screens show state as pictures and keep the numbers for hovering:
   strength; the missions are switches that apply at once (the mission's
   effect in a line below), the bombing target a row of chips; each war's
   control of the sky is a bar, its last report on hover.
+- Navy: home port, shipyards and the sea lane as chips; ships in port and in
+  each fleet as small pictures with counts; fleets as cards. "Command" opens
+  the ship rows (−1/+1/all) and the orders as a switch (hold, sail, raid,
+  bombard); only the sea or the coast to bombard is still a list, shown for
+  the order that needs it. Contested sea zones are chips, red or green.
+- Buy abroad: a card per seller with its relations bar; formations as
+  picture buttons and licences as technology icons, with their prices.
+  Choosing a formation opens an order panel (quantity stepper, cash or
+  credit, years and interest with the monthly instalment) in place of three
+  prompts. The player's own nation is not a seller.
 - War: each front is a tug-of-war bar (our force against theirs) with
   chips for allies, commitment, losses and the sky; the directive is three
   buttons that apply at once (the walkthroughs click the button), peace

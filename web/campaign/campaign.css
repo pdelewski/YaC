@@ -701,3 +701,43 @@ details.sect > summary:hover { background: rgba(212,169,74,0.07); }
 .sky-front { padding: 7px 9px; border-radius: 6px; background: rgba(0,0,0,0.16); cursor: help; }
 .sky-front .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
 .sky-tug { height: 10px; }
+
+/* Navy */
+.navy-chips { align-items: center; }
+.in-port { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 8px; font-size: 12.5px; }
+.new-fleet { margin-left: auto; display: flex; gap: 4px; } .new-fleet input { width: 130px; }
+.ship-tiles { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.ship-tile { display: inline-flex; flex-direction: column; align-items: center; font-size: 11px; }
+.ship-tile .unit-pic { object-fit: contain; }
+.ship-tile b { color: var(--accent); }
+.fleet-list { display: flex; flex-direction: column; gap: 4px; }
+.fleet-card { display: grid; grid-template-columns: auto 1fr 70px auto; gap: 10px; align-items: center; padding: 6px 9px; border-radius: 6px;
+    background: rgba(0,0,0,0.16); border: 1px solid rgba(255,255,255,0.05); }
+.fleet-card.selected { border-color: var(--accent); }
+.fleet-edit { padding: 6px 10px 10px; margin: -2px 0 4px; border-radius: 0 0 6px 6px; background: rgba(0,0,0,0.1); }
+.ship-rows { display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; }
+.ship-row { display: grid; grid-template-columns: 34px 140px 1fr auto auto auto; gap: 6px; align-items: center; font-size: 12.5px; }
+.fleet-orders { margin: 4px 0; } .fleet-orders button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.fleet-target { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.fleet-target label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.fleet-target label.hidden { display: none; }
+.sea-zones { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.sea-zone { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 11px; font-size: 12px; border: 1px solid var(--line); cursor: help; }
+.sea-zone.ours { border-color: #6fae5b; color: #a9dc95; } .sea-zone.theirs { border-color: #a33; color: #ff9a8a; }
+
+/* Buy abroad */
+.sellers { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px; align-items: start; }
+.seller { padding: 7px 9px; border-radius: 6px; background: rgba(0,0,0,0.16); border: 1px solid rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 5px; }
+.seller.open { border-color: var(--accent); grid-column: 1 / -1; }
+.seller .row { display: flex; justify-content: space-between; }
+.wares { display: flex; flex-wrap: wrap; gap: 4px; }
+.ware { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 84px; padding: 4px; font-size: 10.5px; line-height: 1.15; text-align: center; }
+.ware .unit-pic, .ware .tech-ico { width: 44px; height: 36px; object-fit: contain; }
+.ware b { color: var(--accent); font-size: 12px; }
+.ware.lic { border-style: dashed; }
+.ware.on { border-color: var(--accent); background: #4a3a1c; }
+.arms-panel { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 6px; background: rgba(212,169,74,0.07); }
+.ap-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.ap-row input { width: 70px; }
+.stepper { display: inline-flex; align-items: center; gap: 6px; } .stepper b { min-width: 20px; text-align: center; font-size: 15px; }
+.ap-pay { max-width: 320px; } .ap-pay button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
