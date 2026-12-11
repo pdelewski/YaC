@@ -840,6 +840,9 @@ The screens show state as pictures and keep the numbers for hovering:
   distance to the shore). The terrain mode keeps the painted map.
 - Occupied land is striped: the occupier's colour over the original owner's,
   so the map tells occupation from annexation.
+- Only capitals keep a banner; other cities are a dot and a name with a
+  dark halo. Sea names are spaced italics (dark on the atlas sea), a compass
+  rose sits in the corner, and enemy counters are a softer red.
 - War: each front is a tug-of-war bar (our force against theirs) with
   chips for allies, commitment, losses and the sky; the directive is three
   buttons that apply at once (the walkthroughs click the button), peace

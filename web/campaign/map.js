@@ -912,6 +912,7 @@ class WorldMapView {
         this.drawLabels(x0, y0, x1, y1);
         if (this.mode === 'industry') this.drawIndustry();
         this.drawSeaZones();
+        this.drawCompass();
         this.drawEnemyForces();
         this.drawArrows();
         this.drawTargets();
@@ -976,10 +977,12 @@ class WorldMapView {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = `italic ${Math.min(15, 8 + z * 0.35)}px Georgia`;
+        ctx.letterSpacing = `${Math.round(Math.min(4, 1 + z * 0.15))}px`;
+        const atlas = this.mode !== 'terrain';
         for (const s of this.seaZones) {
             const [sx, sy] = this.toScreen(s.x, s.y);
             const yy = sy + 30;
-            ctx.fillStyle = 'rgba(200,225,255,0.55)';
+            ctx.fillStyle = atlas ? 'rgba(38,66,96,0.7)' : 'rgba(200,225,255,0.55)';
             ctx.fillText(s.name, sx, yy);
             if (s.control) {
                 const w = ctx.measureText(s.name).width;
@@ -990,7 +993,36 @@ class WorldMapView {
                 ctx.fillRect(sx + w / 2 + 6, yy - 1, 10, 5);
             }
         }
+        ctx.letterSpacing = '0px';
         ctx.textAlign = 'left';
+    }
+
+    // A compass rose in the corner, as on an old map.
+    drawCompass() {
+        const ctx = this.ctx;
+        const vw = this.canvas.width / this.dpr;
+        const cx = vw - 40, cy = 78, R = 22;
+        ctx.save();
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = 'rgba(60,44,24,0.8)'; ctx.lineWidth = 1;
+        ctx.fillStyle = 'rgba(240,230,205,0.55)';
+        ctx.beginPath(); ctx.arc(cx, cy, R * 0.62, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        for (let i = 0; i < 8; i++) {
+            const a = i * Math.PI / 4 - Math.PI / 2, long = i % 2 === 0, L = long ? R : R * 0.55, w = long ? 5 : 3.5;
+            const tx = cx + Math.cos(a) * L, ty = cy + Math.sin(a) * L;
+            const lx = cx + Math.cos(a - Math.PI / 2) * w, ly = cy + Math.sin(a - Math.PI / 2) * w;
+            const rx = cx + Math.cos(a + Math.PI / 2) * w, ry = cy + Math.sin(a + Math.PI / 2) * w;
+            ctx.fillStyle = '#efe3c4';
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tx, ty); ctx.lineTo(lx, ly); ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = i === 0 ? '#9a2a1e' : '#5a4428';
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tx, ty); ctx.lineTo(rx, ry); ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        ctx.font = 'bold 11px Georgia'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(240,230,205,0.9)';
+        ctx.strokeText('N', cx, cy - R - 8);
+        ctx.fillStyle = '#5a2a18';
+        ctx.fillText('N', cx, cy - R - 8);
+        ctx.restore();
     }
 
     // Polish fleets: a card with a warship; enemy navies: a red warship.
@@ -1553,7 +1585,7 @@ class WorldMapView {
             if (c.cap) cityStar(ctx, sx, sy, r + 1.5); else ctx.arc(sx, sy, r, 0, Math.PI * 2);
             ctx.fill(); ctx.stroke();
             ctx.restore();
-            if (z >= 12 || (z >= 7 && (c.cap || c.pop >= 0.5))) {
+            if (c.cap && z >= 5) {
                 // A banner in the colours of the nation that holds it.
                 const o = this.ownerOfTile(Math.floor(c.y) * this.m.width + Math.floor(c.x));
                 const hex = this.highlight[this.m.owners[o]?.id] || this.m.owners[o]?.color || '#5a4a3a';
@@ -1579,12 +1611,14 @@ class WorldMapView {
                 ctx.fillText(c.n, sx, by + bh / 2 + 0.5);
                 ctx.textAlign = 'left';
             } else {
+                // Other cities: the name beside the dot, with a dark halo.
                 if (!free(sx + r + 2, sy - 7, ctx.measureText(c.n).width + 4, 14)) continue;
-                ctx.save();
-                ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 3;
+                ctx.lineJoin = 'round';
+                ctx.strokeStyle = 'rgba(24,16,8,0.82)';
+                ctx.lineWidth = 3.2;
+                ctx.strokeText(c.n, sx + r + 4, sy);
                 ctx.fillStyle = '#fbf4e2';
                 ctx.fillText(c.n, sx + r + 4, sy);
-                ctx.restore();
             }
         }
     }
@@ -1764,7 +1798,7 @@ const TOKEN_COLOURS = { // uniform colours
     POL: ['#7d7c4c', '#46452a'], GER: ['#707a6a', '#353c32'], SOV: ['#7e6c40', '#433821'], FRA: ['#6f87a8', '#34475f'],
     GBR: ['#8e7c4e', '#4b3f22'], USA: ['#6e6d3c', '#38391c'], ITA: ['#7f8462', '#41452f'],
 };
-const ENEMY_TOKEN = ['#8e2a22', '#46100c'];
+const ENEMY_TOKEN = ['#84392d', '#40180f'];
 const UNSUPPLIED_TOKEN = ['#a58f62', '#5a4a2a'];
 
 function nationToken(id, m, index) {
