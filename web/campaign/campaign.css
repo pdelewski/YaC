@@ -741,3 +741,19 @@ details.sect > summary:hover { background: rgba(212,169,74,0.07); }
 .ap-row input { width: 70px; }
 .stepper { display: inline-flex; align-items: center; gap: 6px; } .stepper b { min-width: 20px; text-align: center; font-size: 15px; }
 .ap-pay { max-width: 320px; } .ap-pay button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+
+/* Map legend */
+.map-legend { position: absolute; right: 8px; bottom: 8px; max-width: 360px; background: rgba(27,23,18,0.88); border: 1px solid var(--line);
+    border-radius: 4px; padding: 4px 8px 6px; font-size: 11.5px; z-index: 2; }
+.map-legend .lg-head { background: none; border: none; padding: 1px 0; color: var(--accent); font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+.lg-row { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 4px; }
+.lg-row + .lg-row { padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.07); }
+.lg-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.lg-sw { width: 13px; height: 10px; border-radius: 2px; border: 1px solid rgba(0,0,0,0.5); display: inline-block; }
+.lg-sw.box { width: 15px; height: 11px; border-color: #f2ead2; }
+.lg-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #fff; display: inline-block; }
+.lg-ln { width: 20px; height: 3px; background: var(--c); box-shadow: 0 0 0 1.5px rgba(25,8,4,0.8); display: inline-block; position: relative; }
+.lg-ln.dash { background: repeating-linear-gradient(90deg, var(--c) 0 6px, transparent 6px 9px); box-shadow: none; }
+.lg-ln.arrow { box-shadow: none; } .lg-ln.arrow::after { content: ''; position: absolute; right: -5px; top: -3px; border: 4.5px solid transparent; border-left: 6px solid var(--c); border-right: 0; }
+.lg-note { color: var(--muted); white-space: normal; }
+.province-panel { z-index: 3; }

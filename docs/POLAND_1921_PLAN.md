@@ -809,6 +809,16 @@ The screens show state as pictures and keep the numbers for hovering:
   Choosing a formation opens an order panel (quantity stepper, cash or
   credit, years and interest with the monthly instalment) in place of three
   prompts. The player's own nation is not a seller.
+- Map legend (bottom right, folds away): what the colours mean in each mode
+  (diplomatic categories actually on the map, terrain swatches, the nation
+  played) and, in wartime, the front line, arrows, battle results and
+  counters.
+- Front lines: where our side meets the enemy's (allies included) a bold red
+  line; other powers' wars a thinner dashed orange one.
+- Counters no longer pile up: armies and enemy forces that would overlap are
+  pushed apart on screen, each keeping a pin to its province.
+- Diplomatic colours follow the nation played (us blue, at war red); they
+  assumed Poland before.
 - War: each front is a tug-of-war bar (our force against theirs) with
   chips for allies, commitment, losses and the sky; the directive is three
   buttons that apply at once (the walkthroughs click the button), peace

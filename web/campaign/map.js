@@ -557,7 +557,29 @@ class WorldMapView {
             c.nat = WorldMapView.pathOf(nat);
             c.prov = WorldMapView.pathOf(prov);
         }
+        this.buildFronts();
         this.selectRegion(this.selected, false);
+    }
+
+    // setFronts: the wars to draw a front line for, as [{a: [ids], b: [ids], ours}].
+    setFronts(defs) {
+        this.frontDefs = defs || [];
+        if (this.ready && this.regOwner) { this.buildFronts(); this.render(); }
+    }
+
+    // buildFronts: the borders where one side of a war meets the other.
+    buildFronts() {
+        this.frontPaths = [];
+        if (!this.frontDefs?.length || !this.lines) return;
+        const idOf = (r) => (r && r !== DETAIL_LAND ? this.m.owners[this.regOwner[r]]?.id : null);
+        for (const f of this.frontDefs) {
+            const A = new Set(f.a), B = new Set(f.b);
+            const ls = this.lines.filter((l) => {
+                const x = idOf(l.a), y = idOf(l.b);
+                return x && y && ((A.has(x) && B.has(y)) || (B.has(x) && A.has(y)));
+            });
+            if (ls.length) this.frontPaths.push({ path: WorldMapView.pathOf(ls), ours: f.ours });
+        }
     }
 
     setRegionOwners(map) {
@@ -721,6 +743,17 @@ class WorldMapView {
         if (z >= 4) stroke('prov', 'rgba(255,250,235,0.38)', Math.min(1.1, z / 14), [3, 3]);
         stroke('nat', 'rgba(255,255,255,0.35)', Math.max(2, Math.min(4.5, z / 4)));
         stroke('nat', 'rgba(20,14,8,0.85)', Math.max(0.9, Math.min(1.8, z / 10)));
+        // Front lines: ours bold red, other powers' wars thinner and dashed.
+        for (const f of this.frontPaths || []) {
+            ctx.setLineDash(f.ours ? [] : [7 / z, 4 / z]);
+            ctx.strokeStyle = 'rgba(25,8,4,0.8)';
+            ctx.lineWidth = (f.ours ? 7 : 5) / z;
+            ctx.stroke(f.path);
+            ctx.strokeStyle = f.ours ? '#ff4a2a' : '#f0a040';
+            ctx.lineWidth = (f.ours ? 3.2 : 2) / z;
+            ctx.stroke(f.path);
+        }
+        ctx.setLineDash([]);
         if (this.targets) {
             const t = this.targets;
             const draw = (p, color, w, dash) => {
@@ -755,6 +788,7 @@ class WorldMapView {
         this.drawLabels(x0, y0, x1, y1);
         if (this.mode === 'industry') this.drawIndustry();
         this.drawSeaZones();
+        this.layoutCounters();
         this.drawEnemyForces();
         this.drawArrows();
         this.drawTargets();
@@ -1080,17 +1114,81 @@ class WorldMapView {
         requestAnimationFrame(step);
     }
 
+    // layoutCounters: where each army and enemy counter goes on screen. Armies
+    // in one province sit side by side; counters of neighbouring provinces
+    // that would overlap are pushed apart, each keeping a pin to its province.
+    layoutCounters() {
+        const boxes = [];
+        this.enemyForces.forEach((f, i) => {
+            const spr = UnitSprites.get(f.nation, 'infantry');
+            const W = spr ? 76 : 58, H = spr ? 40 : 34;
+            const [px, py] = this.toScreen(f.x, f.y);
+            boxes.push({ key: 'e' + i, x: px - W / 2, y: py - H / 2, w: W, h: H, ax: px, ay: py, W, H });
+        });
+        const W = 80, H = 46, COL = W + 8;
+        const byRegion = {};
+        for (const a of this.armies) (byRegion[a.location] ||= []).push(a);
+        for (const list of Object.values(byRegion)) {
+            list.forEach((a, i) => {
+                let ax = a.x, ay = a.y;
+                const an = this.armyAnim, p = an?.prev[a.id];
+                if (p) {
+                    const f = Math.min(1, (performance.now() - an.t0) / an.ms);
+                    const e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+                    ax = p.x + (a.x - p.x) * e; ay = p.y + (a.y - p.y) * e;
+                }
+                const [cx, cy] = this.toScreen(ax, ay);
+                const mx = Math.round(cx - ((list.length - 1) * COL) / 2 + i * COL);
+                // The box covers the STAFF tab above and the bars below.
+                boxes.push({ key: 'a' + a.id, x: mx - W / 2 - 2, y: cy - H - 32, w: W + 4, h: H + 18, ax: cx, ay: cy, army: true });
+            });
+        }
+        for (const b of boxes) { b.x0 = b.x; b.y0 = b.y; }
+        const GAP = 3;
+        for (let it = 0; it < 40; it++) {
+            let moved = false;
+            for (let i = 0; i < boxes.length; i++) {
+                for (let j = i + 1; j < boxes.length; j++) {
+                    const p = boxes[i], q = boxes[j];
+                    const ox = Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x) + GAP;
+                    const oy = Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y) + GAP;
+                    if (ox <= 0 || oy <= 0) continue;
+                    moved = true;
+                    if (ox < oy) {
+                        const d = (p.x + p.w / 2 <= q.x + q.w / 2 ? -1 : 1) * ox / 2;
+                        p.x += d; q.x -= d;
+                    } else {
+                        const d = (p.y + p.h / 2 <= q.y + q.h / 2 ? -1 : 1) * oy / 2;
+                        p.y += d; q.y -= d;
+                    }
+                }
+            }
+            if (!moved) break;
+        }
+        this.counterPos = {};
+        for (const b of boxes) this.counterPos[b.key] = { dx: Math.round(b.x - b.x0), dy: Math.round(b.y - b.y0), ax: b.ax, ay: b.ay };
+    }
+
     // Enemy concentrations: a red hostile diamond sized by strength, a
     // soldier inside, the estimate under it; a thrust is ringed.
     drawEnemyForces() {
         const ctx = this.ctx;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        for (const f of this.enemyForces) {
+        this.enemyForces.forEach((f, i) => {
             const spr = UnitSprites.get(f.nation, 'infantry');
             const W = spr ? 76 : 58, H = spr ? 40 : 34;
-            const [px, py] = this.toScreen(f.x, f.y);
+            const [ax, ay] = this.toScreen(f.x, f.y);
+            const off = this.counterPos?.['e' + i] || { dx: 0, dy: 0 };
+            const px = ax + off.dx, py = ay + off.dy;
             const sx = Math.round(px - W / 2), sy = Math.round(py - H / 2);
+            if (Math.hypot(off.dx, off.dy) > 8) {
+                // Moved aside: a pin back to the province.
+                ctx.strokeStyle = 'rgba(90,10,6,0.9)'; ctx.lineWidth = 1.5;
+                ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(ax, ay); ctx.stroke();
+                ctx.fillStyle = '#8e2a22';
+                ctx.beginPath(); ctx.arc(ax, ay, 3, 0, Math.PI * 2); ctx.fill();
+            }
             if (f.thrust) {
                 // A spearhead: a red glow behind the counter.
                 ctx.save();
@@ -1113,7 +1211,7 @@ class WorldMapView {
                 natoBox(ctx, 'infantry', sx + 10, sy + 6, W - 20, 15, '?');
                 stencilText(ctx, String(f.label ?? kNum(f.strength)).toUpperCase(), px, sy + H - 6, 9);
             }
-        }
+        });
         ctx.textAlign = 'left';
     }
 
@@ -1140,8 +1238,9 @@ class WorldMapView {
                     ax = p.x + (a.x - p.x) * e; ay = p.y + (a.y - p.y) * e;
                 }
                 const [cx, cy] = this.toScreen(ax, ay);
-                const mx = Math.round(cx - ((list.length - 1) * COL) / 2 + i * COL);
-                const sx = mx - W / 2, sy = Math.round(cy - H - 22);
+                const off = this.counterPos?.['a' + a.id] || { dx: 0, dy: 0 };
+                const mx = Math.round(cx - ((list.length - 1) * COL) / 2 + i * COL) + off.dx;
+                const sx = mx - W / 2, sy = Math.round(cy - H - 22) + off.dy;
                 const sel = a.id === this.selectedArmy;
                 const mix = a.mix && a.mix.length ? a.mix : [{ kind: 'infantry', share: 1 }];
                 // A map pin in the province.

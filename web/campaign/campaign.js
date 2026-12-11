@@ -1514,6 +1514,12 @@ function syncWarMap() {
         }
     }
     mapView.arrows = arrows;
+    // Front lines: our wars, then the other powers'.
+    const fronts = state.wars.map((w) => ({ a: [me(), ...(w.allies || [])], b: [w.enemy], ours: true }));
+    for (const w of state.derived.world_wars || []) fronts.push({ a: w.side_a, b: w.side_b, ours: false });
+    const fkey = JSON.stringify(fronts);
+    if (fkey !== syncWarMap.fronts) { syncWarMap.fronts = fkey; mapView.setFronts(fronts); }
+    renderMapLegend();
     // Places hit by an atomic bomb.
     mapView.markers = Object.keys(state.nuked || {}).map((r) => regs[r] && { x: regs[r].x, y: regs[r].y, r: 11, label: '☢', color: '#e0b030' }).filter(Boolean);
     mapView.render();
@@ -1614,24 +1620,70 @@ function renderResearch() {
 const TREATY_NAMES = { alliance: 'Alliance', nonaggression: 'Non-aggression pact', guarantee: 'Guarantee' };
 
 // Map colours for the diplomatic view: owner id -> colour.
+const DIPLO_COLOURS = [
+    ['us', '#3a7bd5', 'Us'], ['war', '#d42020', 'At war'], ['alliance', '#3f9a4a', 'Alliance'], ['guarantee', '#7cc36a', 'Guarantee'],
+    ['nonaggression', '#c9b45a', 'Non-aggression pact'], ['friendly', '#a8c48a', 'Friendly'], ['neutral', '#8a8174', 'Neutral'],
+    ['hostile', '#c25a3a', 'Hostile'], ['threat', '#7a1010', 'Threat of war'],
+];
+const DIPLO = Object.fromEntries(DIPLO_COLOURS.map(([k, c]) => [k, c]));
 function diplomaticColours() {
-    const h = { POL: '#dc143c' };
+    const h = { [me()]: DIPLO.us };
+    const enemies = new Set(state.wars.map((w) => w.enemy));
     const threat = Object.fromEntries(state.derived.threats.map((t) => [t.nation, t]));
     for (const id of state.nation_order) {
         if (id === me()) continue;
         const tr = state.treaties.filter((t) => (t.a === me() && t.b === id) || (t.b === me() && t.a === id));
         const t = threat[id];
-        let col = '#8a8174';
-        if (tr.some((x) => x.type === 'alliance')) col = '#3f9a4a';
-        else if (tr.some((x) => x.type === 'guarantee')) col = '#7cc36a';
-        else if (t && t.tension >= 30) col = '#8f1010';
-        else if (t && t.hostility >= 40) col = '#c25a3a';
-        else if (tr.some((x) => x.type === 'nonaggression')) col = '#c9b45a';
-        else if (state.nations[id].relations >= 30) col = '#a8c48a';
+        let col = DIPLO.neutral;
+        if (enemies.has(id)) col = DIPLO.war;
+        else if (tr.some((x) => x.type === 'alliance')) col = DIPLO.alliance;
+        else if (tr.some((x) => x.type === 'guarantee')) col = DIPLO.guarantee;
+        else if (t && t.tension >= 30) col = DIPLO.threat;
+        else if (t && t.hostility >= 40) col = DIPLO.hostile;
+        else if (tr.some((x) => x.type === 'nonaggression')) col = DIPLO.nonaggression;
+        else if (state.nations[id].relations >= 30) col = DIPLO.friendly;
         h[id] = col;
     }
-    for (const [victim, by] of Object.entries(state.control || {})) h[victim] = h[by] || '#8a8174';
+    for (const [victim, by] of Object.entries(state.control || {})) h[victim] = h[by] || DIPLO.neutral;
     return h;
+}
+
+// renderMapLegend: what the colours and marks on the map mean, for the mode shown.
+function renderMapLegend() {
+    const el = $('map-legend');
+    if (!el || !mapView) return;
+    const sw = (c, t, cls = '') => `<span class="lg-item"><i class="lg-sw ${cls}" style="background:${c}"></i>${t}</span>`;
+    const ln = (c, t, cls = '') => `<span class="lg-item"><i class="lg-ln ${cls}" style="--c:${c}"></i>${t}</span>`;
+    const dot = (c, t) => `<span class="lg-item"><i class="lg-dot" style="background:${c}"></i>${t}</span>`;
+    const mode = mapView.mode;
+    let rows = [];
+    if (mode === 'diplomatic') {
+        const used = new Set(Object.values(diplomaticColours()));
+        rows.push(DIPLO_COLOURS.filter(([, c]) => used.has(c)).map(([, c, t]) => sw(c, t)).join(''));
+    } else if (mode === 'terrain') {
+        rows.push(['Plains', 'Grassland', 'Forest', 'Hills', 'Mountains', 'Marsh', 'Desert', 'Tundra'].map((k) => sw(`rgb(${PAINT_COLORS[k].join(',')})`, k)).join(''));
+        rows.push('<span class="lg-note">Hills, mountains, forest, marsh and rivers help the defender.</span>');
+    } else if (mode === 'industry') {
+        rows.push('<span class="lg-note">A picture per plant in the province; the number is how many. Faded: idle for want of goods or workers.</span>');
+    } else {
+        const own = mapView.m?.owners?.find((o) => o.id === me());
+        rows.push(sw(own?.color || '#888', esc(nationName(me()))) + '<span class="lg-note">Occupied land takes the occupier\'s colour.</span>');
+    }
+    if (state.wars.length || (state.derived.world_wars || []).length) {
+        const war = [];
+        if (state.wars.length) war.push(ln('#ff4a2a', 'Our front'));
+        if ((state.derived.world_wars || []).length) war.push(ln('#f0a040', 'Other wars', 'dash'));
+        if (state.wars.length) {
+            war.push(ln('rgba(255,140,0,0.95)', 'Our attack orders', 'arrow'), ln('rgba(190,30,30,0.75)', 'Enemy thrusts', 'arrow'),
+                dot('#3c8d40', 'Taken'), dot('#d08a1a', 'Attack failed'), dot('#2f6db5', 'Held'), dot('#c0392b', 'Lost'),
+                ln('#4caf50', 'Advanced', 'dash'), ln('#e04a3a', 'Retreated', 'dash'), sw('#8e2a22', 'Enemy force (estimate)', 'box'),
+                sw('#a58f62', 'Out of supply', 'box'));
+        }
+        rows.push(war.join(''));
+    }
+    const open = localStorage.getItem('mapLegend') !== 'closed';
+    el.innerHTML = `<button class="lg-head" id="lg-toggle">${icon('flag', 13)} Legend ${open ? '▾' : '▸'}</button>${open ? rows.map((r) => `<div class="lg-row">${r}</div>`).join('') : ''}`;
+    $('lg-toggle').onclick = () => { localStorage.setItem('mapLegend', open ? 'closed' : 'open'); renderMapLegend(); };
 }
 
 function syncMap() {
@@ -2559,7 +2611,7 @@ function initMap() {
     document.querySelectorAll('.map-toolbar [data-mode]').forEach((b) => b.onclick = () => {
         mapView.mode = b.dataset.mode === 'diplomatic' ? 'diplomatic' : b.dataset.mode;
         document.querySelectorAll('.map-toolbar [data-mode]').forEach((x) => x.classList.toggle('active', x === b));
-        if (state) syncMap();
+        if (state) { syncMap(); renderMapLegend(); }
         mapView.render();
     });
     const view = (lon, lat, zoom) => () => { mapView.zoom = zoom; mapView.centerOn(lon, lat); };
