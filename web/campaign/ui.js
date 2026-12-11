@@ -47,13 +47,13 @@ const Art = {
     sets: {},
     ready: null,
     load() {
-        this.ready = Promise.all(['events', 'tech', 'banners'].map((s) =>
+        this.ready = Promise.all(['events', 'tech', 'banners', 'buildings', 'portraits'].map((s) =>
             fetch(`img/${s}/index.json`).then((r) => (r.ok ? r.json() : [])).catch(() => [])
                 .then((ids) => { this.sets[s] = new Set(ids); })));
         return this.ready;
     },
     has(set, id) { return !!this.sets[set]?.has(id); },
-    url(set, id) { return `img/${set}/${id}.${set === 'tech' ? 'png' : 'jpg'}`; },
+    url(set, id) { return `img/${set}/${id}.${set === 'tech' || set === 'buildings' ? 'png' : 'jpg'}`; },
 };
 Art.load();
 
@@ -147,4 +147,93 @@ function short(v) {
     if (a >= 1e4) return `${num(v / 1e3)}k`;
     if (a >= 1e3) return `${num(v / 1e3, 1)}k`;
     return num(v);
+}
+
+// ---------- advisers ----------
+
+const ADVISER_NAMES = { finance: 'Treasury', diplomat: 'Foreign affairs', general: 'General staff', scientist: 'Academy of sciences',
+    industrialist: 'Industry', politician: 'Prime minister', banker: 'The bankers', admiral: 'Admiralty' };
+
+// adviserCard: a portrait and one line of advice; cls good, warn or bad.
+function adviserCard(role, text, cls = '') {
+    const pic = Art.has('portraits', role) ? `<img src="${Art.url('portraits', role)}" alt="">` : `<span class="adv-fallback">${icon('people', 26)}</span>`;
+    return `<div class="adviser ${cls}">${pic}<div><div class="adv-role">${ADVISER_NAMES[role] || role}</div><div class="adv-text">${text}</div></div></div>`;
+}
+
+// advice(tab): who speaks on a screen and what they say, from the state.
+function advice(tab) {
+    const p = state.nations[me()];
+    const d = state.derived;
+    const r = state.last_budget || {};
+    const enemies = (state.wars || []).map((w) => nationName(w.enemy));
+    switch (tab) {
+    case 'left': {
+        const spend = Math.max(1, r.spending || 1);
+        if (r.printed > 0.05) return ['finance', `We printed ${num(r.printed, 1)} mln zł last month. Raise taxes or spend less, or prices will climb.`, 'bad'];
+        if (p.inflation > 0.2) return ['finance', `Inflation is ${pct(p.inflation, 0)}. Balance the budget before anything else.`, 'bad'];
+        if ((r.balance || 0) < -0.05 && p.treasury / -r.balance < 12) return ['finance', `The deficit empties the treasury in about ${num(p.treasury / -r.balance)} months.`, 'warn'];
+        if (!p.currency_reformed && d.can_reform) return ['finance', 'The conditions are met: we can introduce the new currency now.', 'good'];
+        if (p.treasury > spend * 6 && (r.balance || 0) >= 0) return ['finance', 'The treasury is full. That money could work in province projects.', 'good'];
+        return ['finance', 'The books are in order.', ''];
+    }
+    case 'agreements': {
+        const offers = state.proposals || [];
+        if (offers.length) return ['banker', `${offers.length === 1 ? 'An offer waits' : `${offers.length} offers wait`} for your answer below.`, 'warn'];
+        const missed = state.agreements.find((a) => a.status === 'active' && a.missed_in_a_row > 0);
+        if (missed) return ['banker', `We missed a payment on ${esc(missed.name)}. Three in a row is a default.`, 'bad'];
+        const best = (d.lenders || []).filter((l) => l.free > 50).sort((a, b) => a.indicative_rate - b.indicative_rate)[0];
+        if (p.treasury < 100 && best) return ['banker', `The treasury is thin. ${esc(best.name)} would lend up to ${num(best.free)} mln at about ${num(best.indicative_rate * 100, 1)}%.`, 'warn'];
+        return ['diplomat', 'Our creditors are paid on time. A trade treaty can lift exports.', ''];
+    }
+    case 'politics':
+        if (p.stability < 35) return ['politician', `Stability is ${num(p.stability)}: strikes, a fallen government or a coup are close.`, 'bad'];
+        {
+            const disloyal = (state.provinces || []).filter((v) => !v.ceded && v.loyalty < 40).length;
+            if (disloyal) return ['politician', `${disloyal} province${disloyal > 1 ? 's are' : ' is'} disloyal; their taxes are lost. Policies on minorities and land help.`, 'warn'];
+        }
+        return ['politician', 'The government is steady.', 'good'];
+    case 'military':
+    case 'war': {
+        if (enemies.length) return ['general', `We are at war with ${enemies.map(esc).join(' and ')}. Give each army its order, then fight the week.`, 'bad'];
+        const rivals = Object.entries(state.nations).filter(([id, n]) => id !== me() && n.relations < 0 && n.military_stock > 0)
+            .sort((a, b) => b[1].military_stock - a[1].military_stock);
+        if (rivals.length) {
+            const [id, n] = rivals[0];
+            const ratio = n.military_stock / Math.max(1, p.military_stock);
+            if (ratio > 1.2) return ['general', `${esc(nationName(id))}, unfriendly to us, has an army ${num(ratio, 1)} times ours.`, ratio > 2 ? 'bad' : 'warn'];
+        }
+        return ['general', 'No unfriendly neighbour outmatches our army.', 'good'];
+    }
+    case 'industry': {
+        let idle = 0;
+        for (const v of state.provinces || []) for (const [t] of plantList(v)) if (plantWorking(t, v) < 0.5) idle++;
+        if (idle) return ['industrialist', `${idle} plant${idle > 1 ? 's stand' : ' stands'} idle for lack of coal, ore, steel or power.`, 'warn'];
+        const proj = (state.projects || []).length;
+        if (proj) return ['industrialist', `${proj} project${proj > 1 ? 's are' : ' is'} under construction.`, ''];
+        return ['industrialist', `Factories run at ${pct(p.utilization, 0)} of capacity. Build in the provinces from the map.`, ''];
+    }
+    case 'research': {
+        const t = d.techs.find((x) => x.id === state.tech.current);
+        if (t) {
+            const m = state.tech.last_points > 0 ? Math.ceil((t.cost - t.progress) / state.tech.last_points) : null;
+            return ['scientist', `${esc(t.name)} will be ready${m ? ` in about ${m} month${m > 1 ? 's' : ''}` : ' once science is funded'}.`, 'good'];
+        }
+        if (d.techs.some((x) => x.available && !x.researched)) return ['scientist', 'The laboratories are idle: choose what we study next.', 'bad'];
+        return ['scientist', 'We have learned all science knows; our points wait for the next discovery.', ''];
+    }
+    case 'world': {
+        if (enemies.length) return ['diplomat', `At war with ${enemies.map(esc).join(' and ')}. Allies would share the burden.`, 'warn'];
+        const worst = Object.entries(state.nations).filter(([id]) => id !== me()).sort((a, b) => a[1].relations - b[1].relations)[0];
+        if (worst && worst[1].relations < -40) return ['diplomat', `${esc(nationName(worst[0]))} is hostile (relations ${num(worst[1].relations)}). A pact or an ally would make us safer.`, 'warn'];
+        return ['diplomat', 'No power threatens us openly.', 'good'];
+    }
+    }
+    return null;
+}
+
+// ---------- buildings ----------
+
+function buildingImg(type, size, extra = '') {
+    return Art.has('buildings', type) ? `<img class="bld" src="${Art.url('buildings', type)}" width="${size}" height="${size}" alt="" ${extra}>`
+        : `<span class="bld fallback" style="width:${size}px;height:${size}px" ${extra}>${icon('factory', size * 0.55)}</span>`;
 }

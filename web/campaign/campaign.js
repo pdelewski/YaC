@@ -129,6 +129,7 @@ function render() {
     if (activeTab === 'charts') renderCharts();
     renderLog();
     renderProvincePanel();
+    renderAdvisers();
     renderEvent();
     const blocked = state.pending_events.length > 0 || state.game_over;
     $('btn-end-turn').disabled = blocked;
@@ -768,7 +769,8 @@ function syncIndustryMap() {
     mapView.industry = (state.provinces || []).filter((p) => !p.ceded).map((p) => {
         const reg = mapView.m.regions[p.region];
         return { x: reg.x, y: reg.y, items: plantList(p).map(([t, n]) => ({
-            label: `${PLANT_ICONS[t]?.[0] || t} ${n}`, color: PLANT_ICONS[t]?.[1] || '#444', dim: plantWorking(t, p) < 0.5 })) };
+            label: `${PLANT_ICONS[t]?.[0] || t} ${n}`, color: PLANT_ICONS[t]?.[1] || '#444', dim: plantWorking(t, p) < 0.5,
+            img: Art.has('buildings', t) ? Art.url('buildings', t) : null, n })) };
     }).filter((x) => x.items.length);
     mapView.render();
 }
@@ -1764,6 +1766,17 @@ function techIcon(t, size) {
         : `<span class="tech-ico fallback" style="width:${size}px;height:${size}px">${icon(BRANCH_ICONS[t.branch], size * 0.6)}</span>`;
 }
 
+// renderAdvisers: the minister for the screen in view, over its banner,
+// and the treasury's word above the budget.
+function renderAdvisers() {
+    const left = advice('left');
+    $('adviser-left').innerHTML = left ? adviserCard(...left) : '';
+    const slot = $('adviser-tab');
+    const a = activeTab !== 'map' && activeTab !== 'charts' ? advice(activeTab) : null;
+    slot.classList.toggle('hidden', !a);
+    slot.innerHTML = a ? adviserCard(...a) : '';
+}
+
 // ---------- report, goals, tutorial ----------
 
 async function showReport() {
@@ -2349,23 +2362,26 @@ function renderProvincePanel() {
             ['Resources', esc((prov.resources || []).join(', ') || '—')],
         ];
         html += `<table class="kv">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
-        const plants = plantList(prov);
-        if (plants.length) {
-            html += '<h3>Industry</h3>' + plants.map(([t, n]) => { const w = plantWorking(t, prov);
-                return `<span class="plant-chip ${w < 0.999 ? 'idle' : ''}" title="${pct(w, 0)} working">${esc(plantName(t))} ${n}</span>`; }).join(' ');
-        }
+        // What stands here, as buildings: plants with their level, forts, the port.
+        const built = plantList(prov).map(([t, n]) => {
+            const w = plantWorking(t, prov);
+            return `<div class="built ${w < 0.5 ? 'idle' : ''}" title="${esc(plantName(t))}: level ${n}, ${pct(w, 0)} working">${buildingImg(t, 46)}<b>${n}</b></div>`;
+        });
+        if (prov.fortification > 0) built.push(`<div class="built" title="Fortifications: level ${prov.fortification} of 5">${buildingImg('fort', 46)}<b>${prov.fortification}</b></div>`);
+        if (prov.port) built.push(`<div class="built" title="Sea port">${buildingImg('port', 46)}</div>`);
+        if (built.length) html += `<h3>Built here</h3><div class="built-row">${built.join('')}</div>`;
         const here = (state.projects || []).filter((p) => p.province === selectedRegion);
         if (here.length) {
             html += '<h3>Under construction</h3>' + here.map((p) => {
                 const t = state.derived.project_types.find((x) => x.id === p.type);
-                return `<div class="card"><div class="row"><span>${esc(t?.name)}</span>
+                return `<div class="card"><div class="row"><span class="bld-name">${buildingImg(p.type, 30)}${esc(t?.name)}</span>
                     <button class="small danger" data-cancel-project="${p.id}">Cancel</button></div>
                     <div class="progress"><div style="width:${(p.progress / p.months) * 100}%"></div></div>
                     <div class="note">${p.progress}/${p.months} months · ${num(p.cost / p.months, 1)} mln zł/month</div></div>`;
             }).join('');
         }
         const total = (state.projects || []).length;
-        html += `<h3>Invest (${total}/8 projects nationwide)</h3>`;
+        html += `<h3>Build (${total}/8 projects nationwide)</h3><div class="project-grid">`;
         for (const t of state.derived.project_types) {
             let why = '';
             if (t.coastal_only && !prov.coastal) why = 'no coast';
@@ -2376,9 +2392,10 @@ function renderProvincePanel() {
             else if (t.plant && (prov.plants?.[t.id] || 0) >= 6) why = 'max level';
             else if (here.some((p) => p.type === t.id)) why = 'in progress';
             else if (total >= 6) why = 'too many projects';
-            html += `<button class="project-btn" data-project="${t.id}" ${why ? 'disabled' : ''} title="${esc(t.description)}">
-                <span>${esc(t.name)}</span><span class="muted">${why || `${num(t.cost)} mln · ${t.months} mo`}</span></button>`;
+            html += `<button class="project-tile" data-project="${t.id}" ${why ? 'disabled' : ''} title="${esc(t.name)}: ${esc(t.description)}">
+                ${buildingImg(t.id, 44)}<span class="pt-name">${esc(t.name)}</span><span class="pt-cost">${why || `${num(t.cost)} mln · ${t.months} mo`}</span></button>`;
         }
+        html += '</div>';
         html += '<div class="note">Project costs are paid monthly on top of the budget; deficits are printed.</div>';
     } else {
         const owner = region.owner;
@@ -2466,6 +2483,10 @@ function bindTopbar() {
     $('btn-report').innerHTML = icon('scroll', 18);
     $('btn-menu').innerHTML = icon('menu', 18);
     $('btn-menu').onclick = (e) => { e.stopPropagation(); $('game-menu').classList.toggle('hidden'); };
+    // The adviser sits over the banner; it fades once the screen scrolls past it.
+    document.querySelectorAll('#center .tab').forEach((t) => t.addEventListener('scroll', () => {
+        $('adviser-tab').style.opacity = t.scrollTop > 40 ? 0 : 1;
+    }));
     document.addEventListener('click', () => $('game-menu').classList.add('hidden'));
     $('btn-end-turn').onclick = () => act('/endturn', { months: 1 });
     $('btn-end-week').onclick = () => act('/endweek', {});
@@ -2546,6 +2567,8 @@ function bindTopbar() {
         document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== 'tab-' + activeTab));
         if (activeTab === 'charts') renderCharts();
         if (activeTab === 'map' && mapView) mapView.resize();
+        if (state) renderAdvisers();
+        $('adviser-tab').style.opacity = ($('tab-' + activeTab)?.scrollTop || 0) > 40 ? 0 : 1;
     });
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && selectedArmy) chooseArmy(null);

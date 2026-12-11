@@ -745,8 +745,23 @@ The screens show state as pictures and keep the numbers for hovering:
 - Each screen (agreements, politics, military, industry, war, research,
   diplomacy, the economy panel) has a painted banner (`img/banners/`)
   fading into the panel.
+- Advisers (`advice()` in `ui.js`): an invented minister's portrait
+  (`img/portraits/`) and one line of advice drawn from the state, over the
+  banner of the screen in view (it fades when the screen is scrolled) and
+  above the budget. Treasury: printing, inflation, a deficit that empties
+  the treasury, a currency reform ready, a full treasury. Bankers and
+  foreign affairs: offers waiting, missed payments, a lender with room.
+  Prime minister: stability, disloyal provinces. General staff: the war,
+  or an unfriendly army stronger than ours. Industry: idle plants,
+  projects. Academy: the current research or idle laboratories. Diplomacy:
+  the most hostile power. The colour of its edge says good, warning or bad.
+- Buildings (`img/buildings/`, isometric pieces): the province panel shows
+  what stands there (plants with their level, greyed when idle; forts; the
+  port) and offers projects as a grid of building tiles. In Industry map
+  mode each province shows its plants as small buildings with their level.
+  The buildings set removes any magenta cast (`Despill`), smoke included.
 
-The art comes from `cmd/sprites` (`-set units|tech|events|banners|all`).
+The art comes from `cmd/sprites` (`-set units|tech|events|banners|buildings|portraits|all`).
 Prompts keep people anonymous (no likeness of a real person) and forbid
 lettering, emblems and political symbols. Rate limits (20 a minute) are
 waited out, and an image whose original is in `.cache/sprites/<set>/` is

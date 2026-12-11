@@ -888,6 +888,34 @@ class WorldMapView {
         ctx.font = 'bold 10px Georgia';
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'left';
+        const pics = this.industry.length && this.industry.every((p) => p.items.every((it) => it.img));
+        if (pics) {
+            // Buildings: a small picture per plant, its level in a corner.
+            const S = Math.max(20, Math.min(34, this.zoom * 2.2));
+            ctx.font = `bold ${Math.round(S * 0.36)}px Georgia, serif`;
+            ctx.textAlign = 'center';
+            for (const p of this.industry) {
+                const [cx, cy] = this.toScreen(p.x, p.y);
+                const perRow = Math.max(1, Math.ceil(Math.sqrt(p.items.length)));
+                p.items.forEach((it, i) => {
+                    const row = Math.floor(i / perRow), col = i % perRow;
+                    const inRow = Math.min(perRow, p.items.length - row * perRow);
+                    const x = cx - (inRow * S) / 2 + col * S, y = cy + 4 + row * S * 0.8;
+                    const im = buildingPic(it.img, () => this.render());
+                    ctx.globalAlpha = it.dim ? 0.45 : 1;
+                    if (im) ctx.drawImage(im, x, y, S, S);
+                    if (it.n > 1) {
+                        ctx.fillStyle = 'rgba(20,16,10,0.85)';
+                        ctx.beginPath(); ctx.arc(x + S - 4, y + S - 5, S * 0.22, 0, Math.PI * 2); ctx.fill();
+                        ctx.fillStyle = '#f4ead2';
+                        ctx.fillText(String(it.n), x + S - 4, y + S - 4.5);
+                    }
+                });
+            }
+            ctx.globalAlpha = 1;
+            ctx.textAlign = 'left';
+            return;
+        }
         for (const p of this.industry) {
             const [cx, cy] = this.toScreen(p.x, p.y);
             const widths = p.items.map((it) => ctx.measureText(it.label).width + 8);
@@ -1757,4 +1785,17 @@ function shipPicture(ctx, x, y, s, color, sub) {
         ctx.beginPath(); ctx.moveTo(8, -1); ctx.lineTo(16, -3); ctx.moveTo(-12, -1); ctx.lineTo(-19, -3); ctx.stroke();
     }
     ctx.restore();
+}
+
+// buildingPic: a loaded building picture, or null while it loads (then
+// onload asks for a redraw).
+const buildingPics = {};
+function buildingPic(url, onload) {
+    let im = buildingPics[url];
+    if (!im) {
+        im = buildingPics[url] = new Image();
+        im.onload = onload;
+        im.src = url;
+    }
+    return im.complete && im.naturalWidth ? im : null;
 }

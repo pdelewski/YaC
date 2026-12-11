@@ -15,7 +15,10 @@ type set struct {
 	Aspect string // Gemini aspect ratio
 	Key    bool   // magenta background keyed out to a transparent PNG; else a JPEG
 	Size   int    // processed size: the longer side (keyed) or the width (JPEG)
-	Items  []item
+	// Despill removes any magenta tint, also inside the subject (smoke the
+	// model painted over the background); off where purple is wanted.
+	Despill bool
+	Items   []item
 }
 
 func (s *set) ext() string {
@@ -59,6 +62,17 @@ const bannerStyle = `Create a wide panoramic header painting for one screen of a
 Style: a painted illustration in the manner of a mid-century oil painting; muted, warm period colours; calm, atmospheric, with the main interest in the centre and quieter, darker edges.
 The painting fills the whole frame edge to edge: no title, no caption, no lettering of any kind, no white margins or torn-paper edges.
 ` + noPeopleNoText
+
+const buildingStyle = `Create a single building piece for a city-builder style strategy game set in the 1920s–1950s: %s.
+Style: a painted, semi-realistic isometric miniature on a small square patch of grass or ground, like a premium strategy-game building icon; muted period colours; soft light from the upper left; crisp clean silhouette that reads at 40 pixels.
+Composition: isometric view from above at about 30 degrees, the whole piece centred, filling about 80%% of the frame.
+Background: solid flat pure magenta (#FF00FF) everywhere around the piece — no cast shadow on the background, no gradient, no scenery beyond the patch.
+No text, no letters, no numbers, no signs with writing, no border, no frame, no flags, no national insignia or political symbols.`
+
+const portraitStyle = `Create a head-and-shoulders portrait for an adviser card in a grand strategy game set between the world wars: %s.
+The person is entirely invented, a fictional character who must not resemble any real historical or living person.
+Style: a painted oil portrait in the manner of the 1930s, muted warm colours, a plain dark background, soft light from the left; the face clearly visible and friendly-serious.
+No text, no letters, no name plate, no medals or insignia of any real country, no flags, no political symbols, no border or frame.`
 
 var sets = []*set{
 	{Name: "units", Style: unitStyle, Aspect: "1:1", Key: true, Size: 128, Items: []item{
@@ -191,5 +205,36 @@ var sets = []*set{
 		{"war", "an army staff room: a large map table with unit counters, telephones, field radios and officers seen from behind"},
 		{"research", "a university laboratory with blackboards of formulas, glassware, a radio set and books"},
 		{"world", "an embassy reception hall with a large globe, maps on the walls and diplomats talking in small groups"},
+	}},
+
+	{Name: "buildings", Style: buildingStyle, Aspect: "1:1", Key: true, Size: 96, Despill: true, Items: []item{
+		{"railway", "a small railway station with a platform, a short stretch of track and a steam locomotive"},
+		{"industry", "a brick factory with a saw-tooth roof and a tall chimney"},
+		{"power", "a coal power station with two chimneys and a transformer yard"},
+		{"coal_mine", "a coal mine: a steel pithead tower with a winding wheel and a black slag heap"},
+		{"iron_mine", "an open-pit iron ore mine with reddish terraces and a small loading tower"},
+		{"oil_wells", "two wooden oil derricks with a pump and a storage tank"},
+		{"steelworks", "a steelworks with a blast furnace, glowing orange, and a chimney"},
+		{"refinery", "an oil refinery with a distillation tower, pipes and round storage tanks"},
+		{"synthetic_fuel", "a chemical plant with tall reaction towers, pipes and a gas holder"},
+		{"arms_works", "an armament works: a long grey factory hall with field guns lined up outside"},
+		{"vehicle_works", "a tank and lorry factory: an assembly hall with a tank and a lorry outside"},
+		{"aircraft_works", "an aircraft works: a curved-roof hangar with a propeller monoplane in front of it"},
+		{"shipyard", "a shipyard: a slipway with a ship's hull under construction and a tall crane, by the water"},
+		{"school", "a two-storey village school with a bell on the roof and a small yard"},
+		{"land_reform", "a small new farmstead with a cottage, a barn and neat strips of fields"},
+		{"fort", "a concrete bunker with a gun slit, half-buried, with anti-tank obstacles in front"},
+		{"port", "a harbour quay with a crane, a warehouse and a cargo ship moored alongside"},
+	}},
+
+	{Name: "portraits", Style: portraitStyle, Aspect: "3:4", Key: false, Size: 360, Items: []item{
+		{"finance", "a minister of the treasury, a careful man in his fifties with spectacles, a dark three-piece suit and a fountain pen in his pocket"},
+		{"diplomat", "a foreign minister, an elegant woman in her forties in a dark tailored suit with a pearl necklace, composed and shrewd"},
+		{"general", "a chief of the general staff, a grey-haired officer in his fifties in a plain khaki service uniform without any badges"},
+		{"scientist", "a physicist, a woman in her thirties in a white laboratory coat with her hair pinned up, thoughtful"},
+		{"industrialist", "an industrialist, a broad-shouldered man in his forties in a tweed suit with rolled-up blueprints under his arm"},
+		{"politician", "a prime minister, a man in his sixties with a grey moustache in a dark suit and a bow tie, tired but resolute"},
+		{"banker", "an international banker, a slim man in his fifties in a pinstripe suit with a pocket watch chain"},
+		{"admiral", "a naval chief of staff, a weather-beaten officer in his fifties in a plain dark navy uniform without any badges"},
 	}},
 }

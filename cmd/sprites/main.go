@@ -120,7 +120,7 @@ func main() {
 			out := filepath.Join(*outRoot, j.st.Name, j.it.ID+j.st.ext())
 			var err error
 			if j.st.Key {
-				err = processFile(rawPath, out, j.st.Size)
+				err = processFile(rawPath, out, j.st.Size, j.st.Despill)
 			} else {
 				err = resizeFile(rawPath, out, j.st.Size)
 			}
@@ -267,7 +267,7 @@ func generate(key, model, prompt string, ref []byte, aspect string) ([]byte, err
 
 // processFile keys out the magenta background, trims to the subject and
 // scales it so the longer side is size pixels.
-func processFile(in, out string, size int) error {
+func processFile(in, out string, size int, despill bool) error {
 	f, err := os.Open(in)
 	if err != nil {
 		return err
@@ -309,6 +309,12 @@ func processFile(in, out string, size int) error {
 			if a < 1 && a > 0 {
 				lim := g + (math.Min(r, bb)-g)*0.35/gain
 				r, bb = math.Min(r, lim+20), math.Min(bb, lim)
+			}
+			if despill && a > 0 {
+				// Neutralise a magenta cast: red and blue above green.
+				if ex := math.Min(r, bb) - g; ex > 0 {
+					r, bb = r-ex, bb-ex
+				}
 			}
 			al := uint8(math.Round(a * 255))
 			rgba.SetNRGBA(x, y, color.NRGBA{uint8(r), uint8(g), uint8(bb), al})

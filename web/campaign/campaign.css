@@ -448,3 +448,30 @@ details.more[open] summary { margin-bottom: 4px; }
 #left { background-image: linear-gradient(rgba(43,36,27,0.55), var(--panel) 150px), url(img/banners/economy.jpg);
     background-repeat: no-repeat; background-size: auto 150px; background-position: center top; background-attachment: local; }
 .news-deltas { margin: 0 0 6px; }
+
+/* Advisers */
+.adviser { display: flex; gap: 10px; align-items: center; padding: 6px 10px 6px 6px; border-radius: 8px; background: rgba(20,16,11,0.82);
+    border: 1px solid var(--line); border-left: 3px solid var(--accent); box-shadow: 0 4px 14px rgba(0,0,0,0.4); }
+.adviser img, .adv-fallback { width: 52px; height: 66px; object-fit: cover; border-radius: 5px; flex: none; border: 1px solid rgba(255,255,255,0.15); }
+.adv-fallback { display: flex; align-items: center; justify-content: center; color: var(--accent); background: rgba(0,0,0,0.3); }
+.adv-role { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+.adv-text { font-size: 13.5px; line-height: 1.35; }
+.adviser.good { border-left-color: #6fae5b; } .adviser.warn { border-left-color: #e0a64a; } .adviser.bad { border-left-color: #e2604f; }
+.adviser.bad .adv-text { color: #ffb3a6; }
+#adviser-left .adviser { margin: 4px 0 10px; }
+#center { position: relative; }
+.adviser-slot { position: absolute; top: 58px; left: 24px; z-index: 3; max-width: min(560px, 70%); pointer-events: none; transition: opacity 0.25s; }
+
+/* Buildings */
+.bld { flex: none; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.5)); vertical-align: middle; }
+.bld.fallback { display: inline-flex; align-items: center; justify-content: center; color: var(--accent); background: rgba(0,0,0,0.25); border-radius: 6px; }
+.built-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.built { position: relative; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: rgba(0,0,0,0.2); }
+.built b { position: absolute; right: 1px; bottom: 0; font-size: 11px; background: rgba(20,16,10,0.9); border-radius: 8px; padding: 0 5px; }
+.built.idle { outline: 1px solid #a33; } .built.idle img { filter: grayscale(1) brightness(0.7); }
+.bld-name { display: flex; align-items: center; gap: 6px; }
+.project-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.project-tile { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 2px; text-align: center; font-size: 11px; line-height: 1.15; }
+.project-tile .pt-name { font-weight: bold; }
+.project-tile .pt-cost { color: var(--muted); font-size: 10px; }
+.project-tile:disabled .bld { filter: grayscale(1); }
