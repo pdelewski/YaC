@@ -1212,13 +1212,17 @@ function forecastLine(f) {
 }
 
 function forecastBox(a, f) {
-    return `<div class="forecast">
-        <div class="row"><b>⚔ ${esc(f.name)}</b><button class="small danger" data-ap-attack="${f.target}">${a.order === 'attack' && a.target === f.target ? 'Attacking' : 'Attack'}</button></div>
-        <div>ours ${num(f.attack)}${f.with?.length ? ` (with ${esc(f.with.join(', '))})` : ''} vs enemy ~${num(f.defence)} · ${forecastLine(f)}</div>
-        <div class="note">${esc(f.advice)} Organisation after a week of attacking: ${num(f.org_after)}%.</div>
-        <details><summary class="muted">Why</summary><ul class="note">${f.factors.map((x) => `<li>${esc(x)}</li>`).join('')}
-            <li>An attack succeeds when ours is more than 1.1× the defence; at most one or two provinces fall a week unless we are far stronger overall.</li></ul></details>
-    </div>`;
+    const share = f.attack / Math.max(1, f.attack + f.defence);
+    const cls = f.odds >= 1.3 ? 'pos' : f.odds > 1.12 ? '' : 'neg';
+    const on = a.order === 'attack' && a.target === f.target;
+    const why = [f.advice, `Ours ${num(f.attack)}${f.with?.length ? ` (with ${f.with.join(', ')})` : ''} against about ${num(f.defence)}: odds ${num(f.odds, 2)}:1.`,
+        `Losses about ${num(f.loss * 100, 1)}% a week; organisation after a week of attacking ${num(f.org_after)}%.`, ...f.factors,
+        'An attack succeeds when ours is more than 1.1× the defence; at most one or two provinces fall a week unless we are far stronger overall.'].join('\n');
+    return `<div class="fc-row ${on ? 'on' : ''}" title="${esc(why)}">
+        <span class="fc-name">${icon('sword', 13)} ${esc(f.name)}</span>
+        <span class="fc-bar"><i style="width:${(share * 100).toFixed(0)}%"></i><em>${short(f.attack)} : ${short(f.defence)}</em></span>
+        <b class="fc-chance ${cls}">${Math.round(f.chance * 100)}%</b>
+        <button class="small ${on ? 'ok' : 'danger'}" data-ap-attack="${f.target}">${on ? 'Attacking' : 'Attack'}</button></div>`;
 }
 
 function n999(x) { return Math.max(0, Math.floor(x * 1000) / 1000); }
@@ -1317,29 +1321,38 @@ function renderArmyPanel() {
         return;
     }
     panel.classList.remove('hidden');
-    panel.innerHTML = loc(`<button class="small close" id="ap-close">✕</button>
-        <h3>${esc(a.name)}</h3>
-        <div>${esc(a.location_name)} · strength <b>${num(a.strength)}</b>${a.supplied === false ? ' · <span class="neg">cut off from supply</span>' : ''}</div>
-        <div>Organisation ${orgBar(a)}</div>
-        <div>${armyOrderText(a)}</div>
-        <div class="note">${unitSummary(a.units)}</div>
-        ${a.report ? `<div class="note">${esc(a.report)}</div>` : ''}
-        ${a.attack_options.length ? `<div class="forecasts">${a.attack_options.map((r) => {
+    const kind = armyMix(a.units)[0]?.kind;
+    const pic = kind && Art.has('units', `${me()}_${kind}`) ? `<img class="ap-pic" src="${Art.url('units', `${me()}_${kind}`)}" alt="">` : `<span class="ap-pic fallback">${icon('helmet', 26)}</span>`;
+    const types = state.derived.unit_types.filter((t) => t.branch !== 'navy' && (a.units[t.id] || 0) >= 0.05);
+    const tiles = types.map((t) => `<span class="ap-unit" title="${esc(t.name)}: ${num(a.units[t.id], 1)}">${unitPic(t, 30)}<b>${num(a.units[t.id], a.units[t.id] < 10 ? 1 : 0)}</b></span>`).join('');
+    const order = a.auto ? 'auto' : a.order;
+    const orders = [['hold', 'Hold', 'flag'], ['delay', 'Retreat', 'stability'], ['auto', 'General staff', 'star']].map(([k, label, ic]) =>
+        `<button class="${order === k ? 'on' : ''}" data-ap="${k}" title="${esc(k === 'auto' ? 'The general staff commands the army by the front\'s directive' : state.derived.army_orders[k])}">${icon(ic, 13)} ${label}</button>`).join('');
+    const help = `Click one of our provinces to move there (${state.wars.length ? 'two provinces a week' : 'arrives this month'}), a neighbouring enemy province to attack it${
+        a.landing_options?.length ? ', an enemy coast to land there (a fleet of ours must hold the sea off it)' : ''}${
+        a.airdrop_options?.length ? ', or an enemy province up to four beyond the front for an airdrop' : ''}. Right-click to deselect.`;
+    let attacks = '';
+    if (a.attack_options.length) {
+        attacks = `<div class="ap-attacks"><div class="ap-label">Attack <span class="muted">· chance this week</span></div>${a.attack_options.map((r) => {
             const f = forecastFor(a, r);
             if (f) return forecastBox(a, f);
             const e = enemyEstimate(r);
-            return `<button class="small danger" data-ap-attack="${r}">⚔ ${esc(regionName(r))}${e ? ` (~${num(e.strength)})` : ''}</button>`;
-        }).join('')}</div>` : (state.wars.length ? '' : '<div class="note">Poland is at peace: declare war in the War tab before attacking.</div>')}
-        <div class="budget-buttons" style="margin-top:6px">
-          <button class="small" data-ap="hold" title="${esc(state.derived.army_orders.hold)}">Hold</button>
-          <button class="small" data-ap="delay" title="${esc(state.derived.army_orders.delay)}">Fighting retreat</button>
-          <button class="small" data-ap="auto" ${a.auto ? 'disabled' : ''}>General staff</button>
-        </div>
-        <div class="note">Click a Polish province to move there (${state.wars.length ? 'two provinces a week' : 'arrives this month'}),
-        ${a.attack_options.length ? 'a neighbouring enemy province to attack it' : 'an enemy province next to the army to attack'}${
-        a.landing_options?.length ? ', or <b>an enemy coast to land there</b> (a Polish fleet must hold the sea off it)' : ''}${
-        a.airdrop_options?.length ? ', or <b>any enemy province up to four beyond the front for an airdrop</b>' : ''}.
-        Right-click to deselect.</div>`);
+            return `<div class="fc-row"><span class="fc-name">${icon('sword', 13)} ${esc(regionName(r))}</span><span class="muted">${e ? `~${short(e.strength)}` : ''}</span><span></span>
+                <button class="small danger" data-ap-attack="${r}">Attack</button></div>`;
+        }).join('')}</div>`;
+    } else if (!state.wars.length) {
+        attacks = `<div class="muted ap-peace">${icon('flag', 12)} At peace: declare war in the War tab before attacking.</div>`;
+    }
+    panel.innerHTML = loc(`<div class="ap-head">${pic}
+          <div class="ap-title"><b>${esc(a.name)}</b><div class="ac-where">${icon('flag', 12)} ${esc(a.location_name)} · ${armyOrderText(a)}</div></div>
+          ${helpTip(help)}<button class="small close" id="ap-close">✕</button></div>
+        <div class="ap-stats"><div class="ap-str"><b>${short(a.strength)}</b><span>strength</span></div>
+          <div class="ap-org"><span class="muted">Organisation</span> ${orgBar(a)}</div>
+          ${a.supplied === false ? `<span class="chip bad">${icon('chain', 12)}<span>Cut off from supply</span></span>` : ''}</div>
+        <div class="ap-units">${tiles || '<span class="muted">no formations</span>'}</div>
+        ${a.report ? `<div class="ap-report" title="${esc(a.report)}">${icon('scroll', 12)} ${esc(a.report)}</div>` : ''}
+        <div class="switch ap-orders">${orders}</div>
+        ${attacks}`);
     $('ap-close').onclick = () => chooseArmy(null);
     panel.querySelectorAll('[data-ap-attack]').forEach((b) => b.onclick = () =>
         act('/army/order', { id: a.id, order: 'attack', target: parseInt(b.dataset.apAttack, 10) }));

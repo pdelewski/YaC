@@ -769,3 +769,29 @@ details.sect > summary:hover { background: rgba(212,169,74,0.07); }
 .tg-plant { position: relative; display: inline-flex; }
 .tg-plant img { width: 20px; height: 20px; object-fit: contain; }
 .tg-plant b { position: absolute; right: -2px; bottom: -3px; font-size: 9px; color: var(--accent); text-shadow: 0 0 2px #000; }
+
+/* Army card on the map */
+.army-panel { width: 360px; display: flex; flex-direction: column; gap: 7px; }
+.ap-head { display: flex; align-items: center; gap: 8px; }
+.ap-pic { width: 54px; height: 44px; object-fit: contain; flex: none; }
+.ap-pic.fallback { display: inline-flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.2); border-radius: 4px; }
+.ap-title { flex: 1; min-width: 0; } .ap-title b { font-size: 15px; color: var(--accent); }
+.ap-head .close { float: none; }
+.ap-stats { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ap-str { display: flex; flex-direction: column; line-height: 1; } .ap-str b { font-size: 22px; } .ap-str span { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.ap-org { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+.ap-units { display: flex; flex-wrap: wrap; gap: 4px; }
+.ap-unit { display: inline-flex; flex-direction: column; align-items: center; min-width: 38px; padding: 2px 3px; border-radius: 4px; background: rgba(0,0,0,0.18); font-size: 11px; }
+.ap-unit b { color: var(--accent); }
+.ap-report { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help; }
+.ap-orders button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; }
+.ap-attacks { display: flex; flex-direction: column; gap: 3px; }
+.ap-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.fc-row { display: grid; grid-template-columns: 104px 1fr 38px auto; gap: 7px; align-items: center; padding: 3px 5px; border-radius: 4px; background: rgba(0,0,0,0.16); cursor: help; font-size: 12.5px; }
+.fc-row.on { outline: 1px solid var(--accent); }
+.fc-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-bar { position: relative; height: 14px; border-radius: 3px; background: #7a2a22; overflow: hidden; }
+.fc-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #4f8a3e; }
+.fc-bar em { position: absolute; inset: 0; font-style: normal; font-size: 10px; text-align: center; line-height: 14px; color: #fff; text-shadow: 0 0 2px #000; }
+.fc-chance { text-align: right; }
+.ap-peace { font-size: 12px; }

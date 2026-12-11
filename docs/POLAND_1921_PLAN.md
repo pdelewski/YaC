@@ -850,6 +850,12 @@ The screens show state as pictures and keep the numbers for hovering:
   Second pass: stronger, more varied hues (France a clear blue, Norway brick,
   Romania amber) and a stronger wash (60% in the political mode), and a
   properly blue atlas sea with darker water lines and light sea names.
+- The army card on the map: a picture of the main troops, the name, the
+  province and the order; strength as a big number beside the organisation
+  bar; the formations as picture tiles with counts; the orders as a switch
+  (hold, retreat, general staff); each attack option a single row with our
+  strength against theirs as a bar, the chance this week and the button. The
+  advice and the reasons are in the row's tooltip, the how-to behind a "?".
 - War: each front is a tug-of-war bar (our force against theirs) with
   chips for allies, commitment, losses and the sky; the directive is three
   buttons that apply at once (the walkthroughs click the button), peace
