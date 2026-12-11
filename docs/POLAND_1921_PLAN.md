@@ -673,8 +673,8 @@ government-in-exile play after capitulation.
   - Fleets are naval-grey counters with a warship profile; enemy fleets
     are crimson.
   The effects layer keeps the counters clear of smoke.
-- Painted unit sprites (`cmd/sprites`). Pictures for the counters are
-  generated with Google's Gemini image models ("Nano Banana"):
+- Painted unit sprites (`cmd/sprites`, set `units`). Pictures for the
+  counters are generated with Google's Gemini image models ("Nano Banana"):
   - Every subject shares one style prompt: a painted tabletop-miniature
     look, side view facing right, on a flat magenta background.
   - The tool removes the background (including the magenta fringe), trims
@@ -686,7 +686,9 @@ government-in-exile play after capitulation.
     shows its nation's sprite for its main kind of troops, and enemy
     counters show the enemy's infantry. Anything without a sprite falls
     back to the drawn silhouette.
-  - The first set covers German, Soviet and Polish infantry and armour.
+  - German, Soviet and Polish infantry, armour, cavalry, artillery,
+    lorries and aircraft; French, British, American and Italian infantry
+    and armour.
   - Each picture is a paid API call (the key is read from
     `GEMINI_API_KEY`). A style reference (`-ref`) makes the model copy
     shapes from the reference, so precise subject descriptions work better.
@@ -707,6 +709,49 @@ government-in-exile play after capitulation.
   nation that holds the city. Labels never overlap: the larger cities claim
   their place first, then the province names. A soft vignette is drawn over
   the map. Terrain mode at zoom ≥ 22 still shows the classic textured tiles.
+
+### Pictures in place of text (`ui.js`)
+
+The screens show state as pictures and keep the numbers for hovering:
+
+- Top bar: seven gauges with icons (treasury, economy, inflation,
+  stability, debt, rating, research). Each has a trend arrow for last
+  month, green when it is good news, and a tooltip with the exact figure
+  and what it means. Walkthrough, help, save, load and a new game are in
+  the ☰ menu; the report is the scroll icon.
+- Economy panel: three tiles (population, military strength, currency)
+  and bars for the 0–1 measures (integration, factories busy, unemployment,
+  education, infrastructure). The rest is under "More figures".
+- Budget: one-click splits (Balanced, Build, Rearm, Science), a coloured
+  bar showing the split, the tax and spending sliders, and the projection
+  as a coloured line. The six share sliders are under "Fine-tune the split"
+  (a walkthrough step that points at one opens it). Last month is an
+  in/out bar pair with the balance, with the full account below.
+- Monthly report: grouped by month under sticky headings, an icon per kind
+  of entry, and the "new formation ready" notices counted on one line.
+- After each turn the map news box opens with the month's change in
+  treasury, GDP, inflation and stability as chips.
+- Events: a painted illustration (`img/events/`, mapped by event id in
+  `EVENT_ART`, by prefix for peace offers, ultimatums, war entries and
+  coalitions; `telegram` otherwise). Each choice's effect line becomes
+  chips: icon, name and change, green when good (more inflation is bad).
+- Research: a tree with one lane per branch. A technology sits one column
+  right of its last prerequisite, curves join them (green when done, gold
+  when it can be researched now), and each node has a painted icon
+  (`img/tech/`). Hovering shows what it does in words with ▮ to ▮▮▮ for size;
+  clicking an available one starts it.
+- Agreements: three loan presets (quick cash, standard, long and patient)
+  fill the form, asking for about the lender's indicative rate.
+- Each screen (agreements, politics, military, industry, war, research,
+  diplomacy, the economy panel) has a painted banner (`img/banners/`)
+  fading into the panel.
+
+The art comes from `cmd/sprites` (`-set units|tech|events|banners|all`).
+Prompts keep people anonymous (no likeness of a real person) and forbid
+lettering, emblems and political symbols. Rate limits (20 a minute) are
+waited out, and an image whose original is in `.cache/sprites/<set>/` is
+not paid for again unless `-force` is given. The magenta key adapts to the
+background the model actually drew.
 
 ### Playing other nations (`nations.go`, `worldplay.go`)
 

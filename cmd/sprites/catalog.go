@@ -1,0 +1,195 @@
+package main
+
+import "sort"
+
+// item: one picture. Subject is what is drawn; the set gives the style.
+type item struct {
+	ID      string
+	Subject string
+}
+
+// set: a group of pictures sharing a style, a shape and a treatment.
+type set struct {
+	Name   string
+	Style  string // prompt template; %s is the subject
+	Aspect string // Gemini aspect ratio
+	Key    bool   // magenta background keyed out to a transparent PNG; else a JPEG
+	Size   int    // processed size: the longer side (keyed) or the width (JPEG)
+	Items  []item
+}
+
+func (s *set) ext() string {
+	if s.Key {
+		return ".png"
+	}
+	return ".jpg"
+}
+
+func setNames() []string {
+	var n []string
+	for _, s := range sets {
+		n = append(n, s.Name)
+	}
+	sort.Strings(n)
+	return n
+}
+
+// The rules every picture keeps: no likeness of a real person, no writing
+// (the model garbles it, and the game localises its text), no emblems.
+const noPeopleNoText = `People appear only as anonymous figures — seen from behind, from a distance, small, or in shadow — never a portrait or likeness of any real person.
+No text, no letters, no numbers, no captions, no signs with writing, no flags with emblems, no swastikas or other political symbols, no border or frame.`
+
+const unitStyle = `Create a single game sprite of %s.
+Style: a painted, semi-realistic tabletop-miniature look for a Second World War grand strategy game; muted period colours; soft light from the upper left; crisp clean silhouette.
+Composition: side view facing right, slight three-quarter angle from above; the whole subject visible, centred, filling about 80%% of the frame with a margin all round.
+Background: solid flat pure magenta (#FF00FF) everywhere around the subject — no ground, no cast shadow, no gradient, no scenery.
+No text, no letters, no numbers, no border, no frame, no national insignia or political symbols.`
+
+const techStyle = `Create a single icon for a technology in a twentieth-century grand strategy game: %s.
+Style: a painted, semi-realistic object with bold, simple, readable shapes, like a premium strategy-game icon; muted period colours with one warm highlight; soft light from the upper left; crisp clean silhouette that reads at 48 pixels.
+Composition: the object alone, centred, filling about 80%% of the frame, slight three-quarter view.
+Background: solid flat pure magenta (#FF00FF) everywhere — no ground, no cast shadow, no gradient, no scenery, no circle or badge behind it.
+No text, no letters, no numbers, no border, no frame, no national insignia or political symbols.`
+
+const eventStyle = `Create the illustration for an event card in a grand strategy game about the twentieth century: %s.
+Style: a painted illustration in the manner of a mid-century oil painting or lithograph; muted, warm period colours; a strong, simple composition with clear light and shadow; reads well at small size.
+` + noPeopleNoText
+
+const bannerStyle = `Create a wide panoramic header painting for one screen of a grand strategy game about the twentieth century: %s.
+Style: a painted illustration in the manner of a mid-century oil painting; muted, warm period colours; calm, atmospheric, with the main interest in the centre and quieter, darker edges.
+The painting fills the whole frame edge to edge: no title, no caption, no lettering of any kind, no white margins or torn-paper edges.
+` + noPeopleNoText
+
+var sets = []*set{
+	{Name: "units", Style: unitStyle, Aspect: "1:1", Key: true, Size: 128, Items: []item{
+		{"GER_infantry", "a German Wehrmacht rifleman of 1941 in a field-grey uniform and M35 steel helmet, carrying a Kar98k rifle, marching"},
+		{"GER_armour", "a German Panzer III medium tank of 1941 in dark grey paint, with a short 50 mm gun"},
+		{"SOV_infantry", "a Soviet Red Army rifleman of 1941 in a khaki gymnastyorka tunic and SSh-40 steel helmet, carrying a Mosin-Nagant rifle, marching"},
+		{"SOV_armour", "a Soviet T-34 model 1941 medium tank in olive-green paint: a low hull with steeply sloped armour all round, a small cast turret set far forward with a 76 mm gun, five large rubber-rimmed road wheels on each side (Christie suspension, no return rollers) and wide tracks"},
+		{"POL_infantry", "a Polish Army infantryman of 1939 in a khaki uniform and wz. 31 steel helmet, carrying a Mauser rifle, marching"},
+		{"POL_armour", "a Polish 7TP light tank of 1939: a small, boxy, riveted tank, much smaller than a medium tank, with one small round turret carrying a short 37 mm gun, a raised engine deck, and Vickers-style suspension of small road wheels paired in bogies with leaf springs; painted in three-colour camouflage of green, sand and brown"},
+
+		{"GER_cavalry", "a German cavalryman of 1939 in field grey and a steel helmet on a brown horse, rifle slung on his back, at a walk"},
+		{"GER_artillery", "a German 10.5 cm leFH 18 field howitzer of 1940 in dark grey, with two large spoked steel wheels and split trail, barrel raised"},
+		{"GER_motorised", "a German Opel Blitz army lorry of 1940 in dark grey with a canvas-covered cargo bed"},
+		{"GER_air", "a German Messerschmitt Bf 109 E fighter of 1940 in flight, splinter camouflage of greens over light blue underside, no markings"},
+		{"SOV_cavalry", "a Soviet cavalryman of 1941 in a khaki tunic and a pilotka side cap on a chestnut horse, a sabre at his side and a rifle on his back, at a walk"},
+		{"SOV_artillery", "a Soviet 76 mm ZiS-3 divisional field gun of 1942 in olive green, with a low gun shield, two road wheels and split trail"},
+		{"SOV_motorised", "a Soviet GAZ-AA army lorry of 1941 in olive green with an open wooden cargo bed"},
+		{"SOV_air", "a Soviet Yakovlev Yak-1 fighter of 1941 in flight, olive-green upper surfaces and light blue underside, no markings"},
+		{"POL_cavalry", "a Polish uhlan cavalryman of 1939 in a khaki uniform and steel helmet on a bay horse, a lance held upright and a carbine on his back, at a walk"},
+		{"POL_artillery", "a Polish 75 mm field gun wz. 1897 of 1939 in olive drab, with two tall spoked wooden wheels and a gun shield"},
+		{"POL_motorised", "a Polish Polski Fiat 621 army lorry of 1939 in olive drab with a canvas-covered cargo bed"},
+		{"POL_air", "a Polish PZL P.11 gull-winged fighter of 1939 in flight, khaki-olive upper surfaces, no markings"},
+
+		{"FRA_infantry", "a French Army infantryman of 1940 in a mustard-khaki greatcoat with the front corners buttoned back and an Adrian steel helmet, carrying a Lebel rifle, marching"},
+		{"FRA_armour", "a French Char B1 bis heavy tank of 1940: a tall, long, riveted hull with a hull-mounted short 75 mm howitzer low in the front, a small turret with a 47 mm gun, and tracks running all the way round the hull side; painted in green and brown camouflage"},
+		{"GBR_infantry", "a British Army infantryman of 1940 in khaki battledress and a Brodie steel helmet, carrying a Lee-Enfield rifle, marching"},
+		{"GBR_armour", "a British Matilda II infantry tank of 1940: heavily armoured, with long armoured side skirts over the tracks with mud chutes, a small cast turret with a 2-pounder gun; painted in light stone and green"},
+		{"USA_infantry", "a United States Army infantryman of 1943 in olive drab uniform and an M1 steel helmet, carrying an M1 Garand rifle, marching"},
+		{"USA_armour", "an American M4 Sherman medium tank of 1943 in olive drab, with a rounded cast hull, a 75 mm gun in the turret and vertical volute bogie suspension"},
+		{"ITA_infantry", "an Italian Army infantryman of 1940 in a grey-green uniform and an M33 steel helmet, carrying a Carcano rifle, marching"},
+		{"ITA_armour", "an Italian M13/40 medium tank of 1940: a small riveted tank with a 47 mm gun in a small turret, in sand-coloured paint"},
+	}},
+
+	{Name: "tech", Style: techStyle, Aspect: "1:1", Key: true, Size: 112, Items: []item{
+		{"electrification", "a heavy industrial electric motor with copper windings and a bright electric spark"},
+		{"steel", "a steel ladle pouring glowing molten steel"},
+		{"chemistry", "laboratory glassware: a retort and two flasks with coloured liquids"},
+		{"automotive", "a black 1930s family car"},
+		{"synthetic_fuel", "a steel fuel barrel in front of a small distillation column"},
+		{"mass_production", "three identical machined gears on a short conveyor belt"},
+		{"land_consolidation", "a surveyor's tripod theodolite standing on a neat patchwork of rectangular green and gold fields"},
+		{"fertilisers", "a burlap sack spilling white granules beside sprouting green wheat"},
+		{"mechanised_farming", "a 1930s farm tractor with big rear wheels"},
+		{"rail_unification", "a black steam locomotive with red wheels"},
+		{"port_engineering", "a harbour crane on a stone quay with a small cargo ship"},
+		{"power_grid", "a steel lattice high-voltage pylon with power lines"},
+		{"radio", "a 1930s wooden table radio receiver with a round speaker grille"},
+		{"modern_administration", "a wooden filing cabinet with an open drawer of folders and a rubber stamp on top"},
+		{"university_reform", "a stack of leather-bound books with an academic mortarboard cap on top"},
+		{"modern_physics", "a glowing model of an atom: a nucleus with three elliptical electron orbits"},
+		{"radiochemistry", "a small lead container with a glowing green glass vial"},
+		{"cryptology", "a brass cipher disk with two concentric rings of engraved, abstract symbols"},
+		{"enigma", "a cipher machine in a wooden box with three rotors and a keyboard of blank keys"},
+		{"electronics", "three glowing vacuum tubes on a small chassis"},
+		{"radar", "a radar antenna: a tall mast with a lattice dish"},
+		{"jet_propulsion", "a jet engine with a flame from the exhaust"},
+		{"fission", "an atomic nucleus splitting in two with a burst of bright energy"},
+		{"enrichment", "a row of tall silver centrifuge cylinders"},
+		{"reactor", "a nuclear reactor pile: a block of graphite with control rods and a faint blue glow"},
+		{"nuclear_weapon", "a small atomic mushroom cloud"},
+		{"infantry_weapons", "a light machine gun on a bipod"},
+		{"anti_tank", "a small anti-tank gun with a gun shield"},
+		{"anti_aircraft", "an anti-aircraft gun with its barrel pointing steeply up"},
+		{"aviation", "a silver 1930s monoplane fighter in flight"},
+		{"tanks", "a 1930s tank with a turret"},
+		{"motorisation", "an olive-green 1930s army lorry"},
+		{"radio_command", "a military field radio set with a headset and a whip antenna"},
+		{"motorways", "a curving four-lane motorway on a concrete bridge"},
+		{"rocketry", "a liquid-fuelled rocket rising on a flame"},
+		{"computers", "an early electronic computer cabinet with rows of dials, switches and lights"},
+		{"transistor", "a single transistor with three wire legs, enlarged"},
+		{"helicopters", "a 1950s helicopter"},
+		{"ballistic_missiles", "a white ballistic missile standing on its launch pad"},
+		{"thermonuclear", "a huge thermonuclear fireball with a ring of cloud"},
+		{"nuclear_power", "two cooling towers of a nuclear power station with white steam"},
+		{"main_battle_tank", "a modern main battle tank with a long gun"},
+		{"television", "a 1950s television set with a glowing screen"},
+		{"containerisation", "stacked steel shipping containers in different colours under a gantry crane"},
+		{"satellites", "an artificial satellite with solar panels"},
+		{"green_revolution", "golden ears of wheat with green leaves"},
+		{"microelectronics", "a microchip with gold pins"},
+		{"automation", "an orange industrial robot arm"},
+		{"precision_weapons", "a guided missile with a targeting crosshair"},
+		{"internet", "a globe wrapped in glowing network lines and nodes"},
+	}},
+
+	{Name: "events", Style: eventStyle, Aspect: "16:9", Key: false, Size: 1024, Items: []item{
+		{"treaty", "diplomats in morning coats signing a treaty at a long table in an ornate hall with chandeliers, pens and seals on the table"},
+		{"secret_pact", "two diplomats shaking hands at night across a table in a dim, vast hall, a single lamp, a map of Eastern Europe on the table"},
+		{"armistice", "delegates around a table in a railway dining carriage in a forest clearing, an officer handing over a document"},
+		{"crisis_map", "statesmen leaning over a large map of Central Europe in a smoky conference room at night"},
+		{"parliament", "a parliament chamber in session: a semicircle of benches, deputies standing to vote, the speaker's rostrum, tall windows"},
+		{"coup", "soldiers and an armoured car on a city bridge in May 1926, smoke rising over a European capital, onlookers watching"},
+		{"torchlight", "a torchlight march through a German city street at night, a long column of torches, buildings lit orange, seen from above"},
+		{"new_money", "freshly printed banknotes being stacked by clerks in a central bank vault with gold bars"},
+		{"bankers", "bankers in a wood-panelled New York office with a ticker-tape machine, a window over skyscrapers"},
+		{"crash", "an anxious crowd in the street outside a stock exchange with classical columns, October 1929, papers in the wind"},
+		{"customs", "a border customs post with a striped barrier and a long line of halted freight wagons, customs officers inspecting"},
+		{"mines", "coal-mine pithead towers and slag heaps in Upper Silesia under a smoky sky, miners walking to a shift"},
+		{"port", "a new harbour being built: cranes, a long concrete breakwater, a cargo ship entering, workers on the quay"},
+		{"steelworks", "a brand-new steelworks rising in a pine forest in the 1930s, blast furnaces, scaffolding and railway sidings"},
+		{"matches", "a match factory floor with stacks of matchboxes and workers at machines"},
+		{"axis_parade", "a long military parade along a wide avenue of a Mediterranean capital past ancient ruins, columns of soldiers and tanks"},
+		{"occupation", "troops and lorries marching across a bridge into an old Central European city, silent crowds lining the street"},
+		{"mobilisation", "soldiers in summer uniforms digging trenches at the edge of a wheat field, summer 1939, a village in the distance"},
+		{"invasion", "tanks and infantry crossing a border at dawn, a broken barrier, dive bombers overhead, smoke on the horizon"},
+		{"ruins", "a European city in ruins after the war, broken walls, a lone tram line, people clearing rubble"},
+		{"laboratory", "a physics laboratory of the 1930s with glowing apparatus, coils and a scientist seen from behind at a blackboard of formulas"},
+		{"atom_bomb", "an atomic mushroom cloud rising over a desert at dawn"},
+		{"iron_curtain", "a barbed-wire border with a watchtower at dusk cutting across a snowy field"},
+		{"aid_ships", "cargo ships unloading sacks of grain and machinery in a European harbour, cranes and dockers"},
+		{"funeral", "a vast state funeral procession in a snowy city square, black and red mourning banners without emblems, crowds"},
+		{"europe", "statesmen signing a treaty in a modern 1950s conference hall in Rome, photographers' flashes"},
+		{"space", "a rocket lifting off at night from a launch pad on a steppe, a bright star-like satellite in the sky"},
+		{"africa", "a joyful crowd in an African capital celebrating independence in 1960, a new flag without emblems rising on a pole"},
+		{"blockade", "a grey warship intercepting a freighter at sea in 1962, seen from the air, a patrol plane overhead"},
+		{"oil", "a long queue of 1970s cars at a closed petrol station, an empty forecourt"},
+		{"shipyard_strike", "workers gathered at a shipyard gate decorated with flowers, giant cranes behind, 1980"},
+		{"wall_falls", "a jubilant crowd standing on top of a concrete wall at night, 1989, someone with a hammer"},
+		{"pandemic", "an empty city square with a few masked people and pigeons, 2020"},
+		{"telegram", "a desk by a window with a telegram, a telephone, a map and a cup of coffee, morning light"},
+	}},
+
+	{Name: "banners", Style: bannerStyle, Aspect: "21:9", Key: false, Size: 1400, Items: []item{
+		{"economy", "the ministry of finance: a desk with ledgers, coins, banknotes and an abacus under a green lamp, tall windows behind"},
+		{"agreements", "a negotiating table in a bank boardroom with leather chairs, open contracts, a fountain pen and a globe"},
+		{"politics", "a parliament chamber with a semicircle of benches and a gallery, in warm light"},
+		{"military", "a barracks parade ground with rows of soldiers, field guns and lorries, morning mist"},
+		{"industry", "a vast factory hall with lathes, overhead cranes and sparks from a furnace"},
+		{"war", "an army staff room: a large map table with unit counters, telephones, field radios and officers seen from behind"},
+		{"research", "a university laboratory with blackboards of formulas, glassware, a radio set and books"},
+		{"world", "an embassy reception hall with a large globe, maps on the walls and diplomats talking in small groups"},
+	}},
+}

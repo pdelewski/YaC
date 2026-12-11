@@ -101,8 +101,8 @@ function render() {
         const first = render.player === undefined;
         render.player = me();
         const n = meInfo();
-        document.title = `${n.name} 1921`;
-        document.querySelector('.brand').innerHTML = `${esc(n.name)} <span>1921</span>`;
+        document.title = n.name;
+        document.querySelector('.brand').textContent = n.name;
         $('map-home').textContent = n.name;
         if (mapView) {
             mapView.me = me();
@@ -143,44 +143,81 @@ function render() {
 
 function renderIndicators(p) {
     const d = state.derived;
-    const items = [
-        ['GDP', `${num(p.gdp)} mln zł`],
-        ['Per capita', `${num(p.gdp / p.population)} zł`],
-        ['Growth', signed(p.gdp_growth)],
-        ['Treasury', `${num(p.treasury)} mln zł`],
-        ['Inflation', `<span class="${p.inflation > 0.2 ? 'neg' : ''}">${pct(p.inflation)}</span>`],
-        ['Stability', `<span class="${p.stability < 35 ? 'neg' : ''}">${num(p.stability)}</span>`],
-        ['Rating', p.rating],
-        ['Foreign debt', `${num(d.foreign_debt)} (${pct(d.debt_ratio, 0)} GDP)`],
-        ['Research', `${num(state.tech.last_points)} RP/mo`],
+    const h = state.history || [];
+    const last = h[h.length - 1], before = h[h.length - 2];
+    // trend: an arrow for the change over the last month; good is green.
+    const trend = (key, cur, invert = false, tol = 0.005) => {
+        if (!last || !before) return '';
+        const a = before[key], b = key === 'treasury' || key === 'stability' || key === 'inflation' ? cur : last[key];
+        if (a === undefined || b === undefined) return '';
+        const rel = (b - a) / Math.max(Math.abs(a), 1);
+        if (Math.abs(rel) < tol) return '<span class="trend flat">■</span>';
+        const up = b > a;
+        return `<span class="trend ${up !== invert ? 'good' : 'bad'}">${up ? '▲' : '▼'}</span>`;
+    };
+    const stab = p.stability;
+    const stabCls = stab < 35 ? 'bad' : stab < 55 ? 'warn' : 'good';
+    const infl = p.inflation;
+    const inflCls = infl > 0.2 ? 'bad' : infl > 0.06 ? 'warn' : 'good';
+    const debtCls = d.debt_ratio > 0.6 ? 'bad' : d.debt_ratio > 0.3 ? 'warn' : '';
+    const gauges = [
+        ['coin', 'Treasury', `${short(p.treasury)}`, trend('treasury', p.treasury), p.treasury < 0 ? 'bad' : '',
+            `Treasury: ${num(p.treasury)} mln zł in reserve. Deficits are paid from it; when it is empty, money is printed.`],
+        ['gdp', 'Economy', short(p.gdp), `<span class="sub ${p.gdp_growth >= 0 ? 'good' : 'bad'}">${p.gdp_growth >= 0 ? '+' : ''}${num(p.gdp_growth * 100, 1)}%</span>`, '',
+            `GDP: ${num(p.gdp)} mln zł a year (${num(p.gdp / p.population)} zł a head), growth ${num(p.gdp_growth * 100, 1)}% a year.`],
+        ['thermo', 'Inflation', pct(infl, infl < 0.1 ? 1 : 0), trend('inflation', infl, true, 0.02), inflCls,
+            `Inflation: ${pct(infl)} a year. Printing money to cover deficits raises it; high inflation hurts stability and growth.`],
+        ['stability', 'Stability', `<span class="meter ${stabCls}"><i style="width:${Math.max(0, Math.min(100, stab))}%"></i></span>${num(stab)}`,
+            trend('stability', stab, false, 0.01), stabCls,
+            `Stability: ${num(stab)} / 100. Below 35 governments fall, strikes and coups follow.`],
+        ['debt', 'Debt', short(d.foreign_debt), `<span class="sub">${pct(d.debt_ratio, 0)}</span>`, debtCls,
+            `Foreign debt: ${num(d.foreign_debt)} mln zł, ${pct(d.debt_ratio, 0)} of GDP. Credit rating ${p.rating}.`],
+        ['star', 'Rating', esc(p.rating), '', '', `Credit rating ${p.rating}: lenders' view of you. It sets the interest you pay.`],
+        ['flask', 'Research', short(state.tech.last_points), '', '', `Research: ${num(state.tech.last_points)} points a month, from the science budget and education.`],
     ];
-    $('indicators').innerHTML = items.map(([l, v]) =>
-        `<div class="indicator"><span class="label">${l}</span><span class="value">${v}</span></div>`).join('');
+    $('indicators').innerHTML = gauges.map(([ic, l, v, t, cls, tip]) =>
+        `<div class="gauge ${cls}" title="${esc(tip)}">${icon(ic, 20)}<div class="gv"><span class="value">${v}${t}</span><span class="label">${l}</span></div></div>`).join('');
 }
 
 function renderEconomy(p) {
     const d = state.derived;
-    const rows = [
-        ['Population', `${num(p.population, 1)} mln`],
-        ['Capital stock', `${num(p.capital)} mln zł`],
-        ['Human capital', num(p.human_capital, 3)],
-        ['Infrastructure', num(p.infrastructure, 3)],
-        [me() === 'POL' ? 'Integration of partitions' : 'Administrative integration', pct(p.integration, 0)],
-        ['Capacity utilisation', pct(p.utilization, 0)],
-        ['Unemployment', pct(p.unemployment)],
-        ['Trade factor', num(d.trade_factor, 3)],
-        ['World economy', num(d.world_cycle, 3)],
-        ['Military strength', num(p.military_stock)],
-        ['Currency', me() !== 'POL' ? (p.currency_reformed ? 'stable' : 'unstable (inflation)') : p.currency_reformed ? 'złoty (stable)' : 'Polish mark (unstable)'],
-    ];
-    if (state.flags.customs_war_germany) rows.push(['Customs war', '<span class="neg">with Germany</span>']);
-    $('economy-table').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+    // Shares of 0–1 as bars; the rest as tiles.
+    const bar = (ic, label, v, tip, cls = '') => `<div class="eco-bar ${cls}" title="${esc(tip)}">${icon(ic, 16)}<span class="l">${label}</span>
+        <span class="track"><i style="width:${Math.max(0, Math.min(1, v)) * 100}%"></i></span><span class="v">${pct(v, 0)}</span></div>`;
+    const tile = (ic, label, v, tip) => `<div class="eco-tile" title="${esc(tip)}">${icon(ic, 18)}<b>${v}</b><span>${label}</span></div>`;
+    const integ = me() === 'POL' ? 'Partitions united' : 'Integration';
+    const currency = me() !== 'POL' ? (p.currency_reformed ? 'stable' : 'unstable') : p.currency_reformed ? 'złoty' : 'Polish mark';
+    let html = `<div class="eco-tiles">
+        ${tile('people', 'Population', `${num(p.population, 1)} mln`, 'People, in millions.')}
+        ${tile('helmet', 'Military', short(p.military_stock), 'Military strength: equipment and trained men.')}
+        ${tile('money', 'Currency', currency, p.currency_reformed ? 'A stable currency.' : 'An unstable currency: reform it once inflation is low and the reserves are there.')}
+        </div>
+        ${bar('chain', integ, p.integration, 'How far the regions work as one country: more taxes collected and a little more output. Administration spending and railways raise it.', 'good')}
+        ${bar('factory', 'Factories busy', p.utilization, 'Capacity utilisation: how much of the factories and farms is working. Low in a depression.', p.utilization < 0.8 ? 'warn' : 'good')}
+        ${bar('work', 'Unemployed', p.unemployment, 'Share of workers without a job. High unemployment costs stability.', p.unemployment > 0.12 ? 'bad' : '')}
+        ${bar('book', 'Education', Math.min(1, (p.human_capital - 1) / 1.5), `Human capital ${num(p.human_capital, 2)}: education spending raises it; it multiplies research and output.`)}
+        ${bar('rail', 'Infrastructure', Math.min(1, p.infrastructure / 3), `Infrastructure ${num(p.infrastructure, 2)}: railways, roads, power. Infrastructure spending raises it.`)}
+        <details class="more"><summary>More figures</summary><table class="kv">
+            <tr><td>Capital stock</td><td>${num(p.capital)} mln zł</td></tr>
+            <tr><td>Human capital</td><td>${num(p.human_capital, 3)}</td></tr>
+            <tr><td>Infrastructure</td><td>${num(p.infrastructure, 3)}</td></tr>
+            <tr><td>Trade factor</td><td>${num(d.trade_factor, 3)}</td></tr>
+            <tr><td>World economy</td><td>${num(d.world_cycle, 3)}</td></tr></table></details>`;
+    if (state.flags.customs_war_germany) html += `<div class="eco-alert">${icon('anchor', 16)} Customs war with Germany</div>`;
+    $('economy-table').innerHTML = '';
+    let box = $('economy-visual');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'economy-visual';
+        $('economy-table').before(box);
+    }
+    box.innerHTML = html;
 
-    const box = $('reform-box');
+    const reform = $('reform-box');
     if (p.currency_reformed) {
-        box.innerHTML = '';
+        reform.innerHTML = '';
     } else {
-        box.innerHTML = `<div class="card"><div class="title">Currency reform</div>
+        reform.innerHTML = `<div class="card reform ${d.can_reform ? 'ready' : ''}"><div class="title">${icon('money', 16)} Currency reform</div>
             <div class="note">${d.can_reform ? 'Conditions met: a new currency can be introduced (costs 200 mln zł of reserves).' : esc(d.reform_reason)}</div>
             <button id="btn-reform" class="ok" ${d.can_reform ? '' : 'disabled'} style="margin-top:6px">Introduce the ${CURRENCY[me()] || 'złoty'}</button></div>`;
         $('btn-reform').onclick = () => act('/reform', {});
@@ -192,23 +229,31 @@ function renderBudgetForm(b) {
     const adviser = state.derived.adviser_active;
     const revenue = state.last_budget.revenue || 0;
     const spending = revenue * draft.spending_ratio;
-    let html = slider('tax_rate', 'Tax rate (% of GDP)', draft.tax_rate * 100, 5, 25, 0.5, `${num(draft.tax_rate * 100, 1)}%`);
-    html += slider('spending_ratio', 'Spending vs revenue', draft.spending_ratio * 100, 50, adviser ? 100 : 200, 1,
+    const total = BUDGET_LINES.reduce((s, [k]) => s + draft.shares[k], 0) || 1;
+    let html = `<div class="preset-row">${BUDGET_PRESETS.map(([name, ic], i) =>
+        `<button class="small preset" data-preset="${i}" title="Split the spending for: ${name.toLowerCase()}">${icon(ic, 14)} ${name}</button>`).join('')}</div>`;
+    html += `<div class="split-bar">${BUDGET_LINES.map(([k, label]) => {
+        const sh = draft.shares[k] / total;
+        return sh > 0.001 ? `<div style="width:${sh * 100}%;background:${BUDGET_COLOURS[k]}" title="${label}: ${num(sh * 100)}% · ${num(spending * sh, 1)} mln/mo">${sh > 0.09 ? icon(BUDGET_ICONS[k], 13) : ''}</div>` : '';
+    }).join('')}</div>`;
+    html += slider('tax_rate', `${icon('coin', 14)} Taxes (% of GDP)`, draft.tax_rate * 100, 5, 25, 0.5, `${num(draft.tax_rate * 100, 1)}%`);
+    html += slider('spending_ratio', `${icon('money', 14)} Spend vs income`, draft.spending_ratio * 100, 50, adviser ? 100 : 200, 1,
         `${num(draft.spending_ratio * 100)}%`);
     if (adviser) html += '<div class="note">The foreign financial adviser forbids deficits.</div>';
-    const total = BUDGET_LINES.reduce((s, [k]) => s + draft.shares[k], 0) || 1;
+    html += budgetProjection(draft, b);
+    html += `<details class="more" id="budget-shares"${budgetShares.open ? ' open' : ''}><summary>Fine-tune the split</summary>`;
     for (const [k, label] of BUDGET_LINES) {
         const share = draft.shares[k] / total;
-        html += slider('share-' + k, label, draft.shares[k] * 100, 0, 80, 1,
-            `${num(share * 100)}% · ${num(spending * share, 1)} mln/mo`);
+        html += slider('share-' + k, `<span class="swatch" style="background:${BUDGET_COLOURS[k]}"></span>${label}`, draft.shares[k] * 100, 0, 80, 1,
+            `${num(share * 100)}% · ${num(spending * share, 1)}`);
     }
-    html += budgetProjection(draft, b);
+    html += '<div class="note">Deficits are covered from the treasury, then by printing money (inflation).</div></details>';
     html += `<div class="budget-buttons">
         <button id="btn-budget-apply" class="ok" ${budgetDraft ? '' : 'disabled'}>Apply budget</button>
-        <button id="btn-budget-reset" ${budgetDraft ? '' : 'disabled'}>Reset</button></div>
-        <div class="note">Deficits are covered from the treasury, then by printing money (inflation).</div>`;
+        <button id="btn-budget-reset" ${budgetDraft ? '' : 'disabled'}>Reset</button></div>`;
     $('budget-form').innerHTML = loc(html);
 
+    $('budget-shares').ontoggle = () => { budgetShares.open = $('budget-shares').open; };
     const onInput = (key, value) => {
         budgetDraft = budgetDraft ?? JSON.parse(JSON.stringify(state.nations[me()].budget));
         if (key === 'tax_rate' || key === 'spending_ratio') budgetDraft[key] = value / 100;
@@ -218,6 +263,11 @@ function renderBudgetForm(b) {
     $('budget-form').querySelectorAll('input[type=range]').forEach((el) => {
         el.oninput = () => onInput(el.dataset.key, parseFloat(el.value));
     });
+    $('budget-form').querySelectorAll('[data-preset]').forEach((el) => el.onclick = () => {
+        budgetDraft = budgetDraft ?? JSON.parse(JSON.stringify(state.nations[me()].budget));
+        Object.assign(budgetDraft.shares, BUDGET_PRESETS[+el.dataset.preset][2]);
+        renderBudgetForm(state.nations[me()].budget);
+    });
     $('btn-budget-apply').onclick = async () => {
         const draftCopy = budgetDraft;
         budgetDraft = null;
@@ -226,6 +276,9 @@ function renderBudgetForm(b) {
     };
     $('btn-budget-reset').onclick = () => { budgetDraft = null; render(); };
 }
+const budgetShares = { open: false };
+
+// budgetProjection estimates next month's balance under the draft budget.
 
 // budgetProjection estimates next month's balance under the draft budget.
 function budgetProjection(draft, b) {
@@ -235,12 +288,12 @@ function budgetProjection(draft, b) {
     const spending = Math.max(0, revenue) * draft.spending_ratio;
     const balance = revenue - spending - (r.projects || 0) - (r.debt_service || 0);
     const months = balance < 0 ? (p.treasury || 0) / -balance : Infinity;
-    let verdict;
-    if (balance >= 0) verdict = `<span class="pos">surplus ${num(balance, 1)} mln/mo</span>`;
-    else if (months >= 12) verdict = `deficit ${num(-balance, 1)} mln/mo — the treasury lasts over a year`;
-    else if (months >= 1) verdict = `<span class="neg">deficit ${num(-balance, 1)} mln/mo — treasury empty in ${num(months)} months, then printing</span>`;
-    else verdict = `<span class="neg">deficit ${num(-balance, 1)} mln/mo will be printed — inflation will rise</span>`;
-    return `<div class="note">Projected (with projects and debt service): ${verdict}</div>`;
+    let cls, text;
+    if (balance >= 0) { cls = 'good'; text = `Surplus ${num(balance, 1)} mln a month`; }
+    else if (months >= 12) { cls = 'warn'; text = `Deficit ${num(-balance, 1)} mln a month · the treasury lasts over a year`; }
+    else if (months >= 1) { cls = 'bad'; text = `Deficit ${num(-balance, 1)} mln a month · treasury empty in ${num(months)} months, then printing`; }
+    else { cls = 'bad'; text = `Deficit ${num(-balance, 1)} mln a month will be printed · inflation rises`; }
+    return `<div class="projection ${cls}" title="Next month, with province projects and debt service">${icon(balance >= 0 ? 'growth' : 'thermo', 15)} ${text}</div>`;
 }
 
 function slider(key, label, value, min, max, step, shown) {
@@ -250,6 +303,21 @@ function slider(key, label, value, min, max, step, shown) {
 
 function renderBudgetReport() {
     const r = state.last_budget;
+    const income = (r.tax_revenue || 0) + Math.max(0, r.raw_trade || 0);
+    const costs = [
+        ['Spending', r.spending, '#b98a3e'],
+        ['Debt service', r.debt_service, '#9b4a3c'],
+        ['Projects', r.projects || 0, '#6f8a4a'],
+        ['Tariffs & concessions', (r.customs_loss || 0) + (r.concession_cost || 0) + Math.max(0, -(r.raw_trade || 0)), '#8a8070'],
+    ].filter(([, v]) => v > 0.05);
+    const outgo = costs.reduce((s, [, v]) => s + v, 0);
+    const scale = Math.max(income, outgo, 1);
+    const balance = r.balance || 0;
+    let html = `<div class="flow"><div class="flow-row"><span class="l">${icon('coin', 14)} In</span><span class="track"><i style="width:${income / scale * 100}%;background:#6fae5b"></i></span><span class="v">${num(income)}</span></div>
+        <div class="flow-row"><span class="l">${icon('money', 14)} Out</span><span class="track">${costs.map(([l, v, c]) =>
+            `<i style="width:${v / scale * 100}%;background:${c}" title="${l}: ${num(v, 1)}"></i>`).join('')}</span><span class="v">${num(outgo)}</span></div>
+        <div class="flow-total ${balance < -0.05 ? 'bad' : 'good'}">${balance < -0.05 ? 'Deficit' : 'Surplus'} <b>${num(Math.abs(balance), 1)}</b> mln zł
+            ${r.printed > 0.05 ? `<span class="bad"> · ${num(r.printed, 1)} printed</span>` : ''}</div></div>`;
     const rows = [
         ['Tax revenue', r.tax_revenue],
         ['− tariff cuts', -r.customs_loss],
@@ -261,9 +329,16 @@ function renderBudgetReport() {
         ['Money printed', r.printed],
         ['Balance', r.balance],
     ];
-    $('budget-report').innerHTML = rows.map(([k, v]) =>
-        `<tr><td>${k}</td><td class="${v < -0.05 ? 'neg' : ''}">${num(Math.abs(v) < 0.05 ? 0 : v, 1)}</td></tr>`).join('') +
-        '<tr><td colspan="2" class="note">mln zł per month</td></tr>';
+    html += `<details class="more"><summary>The whole account (mln zł a month)</summary><table class="kv">${rows.map(([k, v]) =>
+        `<tr><td>${k}</td><td class="${v < -0.05 ? 'neg' : ''}">${num(Math.abs(v) < 0.05 ? 0 : v, 1)}</td></tr>`).join('')}</table></details>`;
+    $('budget-report').innerHTML = '';
+    let box = $('budget-visual');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'budget-visual';
+        $('budget-report').before(box);
+    }
+    box.innerHTML = html;
 }
 
 function termsText(type, t) {
@@ -364,6 +439,11 @@ function buildProposeForm() {
         <label class="f-tariff hidden">Tariff cut %<input id="p-tariff" type="number" value="20" min="5" max="50" step="5"></label>
         <label class="f-sector hidden">Sector<select id="p-sector">${Object.entries(state.derived.sectors).map(([k, v]) =>
             `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+        <div class="wide f-presets"><div class="note">Quick choices:</div><div class="preset-row">
+            <button class="small preset" data-loan="150,5,0" title="150 mln zł over 5 years, repaid from the first month: cheap overall, heavy instalments">${icon('coin', 14)} Quick cash</button>
+            <button class="small preset" data-loan="300,15,12" title="300 mln zł over 15 years with a year of interest only">${icon('scroll', 14)} Standard</button>
+            <button class="small preset" data-loan="500,25,24" title="500 mln zł over 25 years with two years of interest only: light instalments, more interest in all">${icon('anchor', 14)} Long and patient</button>
+            </div></div>
         <div class="wide"><div class="note">Conditions you offer (each lowers the rate the partner asks):</div>
             <div class="conds">${condBoxes}</div></div>
         <div class="wide"><button id="btn-propose" class="primary">Propose</button>
@@ -372,12 +452,23 @@ function buildProposeForm() {
         const t = $('p-type').value;
         document.querySelectorAll('.f-amount,.f-rate').forEach((e) => e.classList.toggle('hidden', t === 'trade'));
         document.querySelector('.f-grace').classList.toggle('hidden', t !== 'loan');
+        document.querySelector('.f-presets').classList.toggle('hidden', t !== 'loan');
         document.querySelector('.f-tariff').classList.toggle('hidden', t !== 'trade');
         document.querySelector('.f-sector').classList.toggle('hidden', t !== 'concession');
         document.querySelector('.f-rate').firstChild.textContent = t === 'concession' ? 'Revenue share % / yr' : 'Interest % / yr';
         const left = state.negotiations?.[$('p-partner').value] ?? 0;
         $('p-hint').textContent = `Rounds of talks this month: ${left}/3`;
     };
+    $('propose-form').querySelectorAll('[data-loan]').forEach((b) => b.onclick = () => {
+        const [amount, years, grace] = b.dataset.loan.split(',');
+        $('p-amount').value = amount;
+        $('p-years').value = years;
+        $('p-grace').value = grace;
+        // Ask for about what the lender indicates; asking less is a gamble.
+        const l = state.derived.lenders.find((x) => x.id === $('p-partner').value);
+        if (l) $('p-rate').value = (Math.ceil(l.indicative_rate * 400) / 4).toFixed(2);
+        $('propose-form').querySelectorAll('[data-loan]').forEach((x) => x.classList.toggle('on', x === b));
+    });
     $('p-type').onchange = sync;
     $('p-partner').onchange = sync;
     sync();
@@ -1377,31 +1468,87 @@ function syncWarMap() {
 
 function renderResearch() {
     const techs = state.derived.techs;
+    const byId = Object.fromEntries(techs.map((t) => [t.id, t]));
+    const depth = {};
+    const dep = (t) => {
+        if (depth[t.id] !== undefined) return depth[t.id];
+        depth[t.id] = 0;
+        return (depth[t.id] = (t.prereqs || []).reduce((d, p) => (byId[p] ? Math.max(d, dep(byId[p]) + 1) : d), 0));
+    };
+    techs.forEach(dep);
+    const CW = 178, RH = 66, NW = 160, NH = 56, PAD = 12, LANE_GAP = 14;
+    const pos = {};
+    let y = 0;
+    const lanes = [];
+    for (const br of BRANCHES) {
+        const list = techs.filter((x) => x.branch === br);
+        const rows = {};
+        for (const t of list) {
+            const d = depth[t.id];
+            rows[d] = (rows[d] || 0) + 1;
+            pos[t.id] = { x: PAD + 36 + d * CW, y: y + PAD + (rows[d] - 1) * RH };
+        }
+        const h = Math.max(1, ...Object.values(rows)) * RH + PAD * 2 - (RH - NH);
+        lanes.push({ br, y, h });
+        y += h + LANE_GAP;
+    }
+    const width = PAD * 2 + 36 + (Math.max(...Object.values(depth)) + 1) * CW;
+    const height = y;
     const current = techs.find((t) => t.id === state.tech.current);
-    let html = `<div class="card"><div class="row"><div><b>Current research:</b> ${current ? esc(current.name) : '<span class="neg">none — choose a technology</span>'}</div>
-        <div>${num(state.tech.last_points)} RP/month${state.tech.pool > 0 ? ` · ${num(state.tech.pool)} RP banked` : ''}</div></div>`;
+    let html = `<div class="research-head card">`;
     if (current) {
         const months = state.tech.last_points > 0 ? Math.ceil((current.cost - current.progress) / state.tech.last_points) : '∞';
-        html += `<div class="progress"><div style="width:${(current.progress / current.cost) * 100}%"></div></div>
-            <div class="note">${num(current.progress)} / ${num(current.cost)} RP · about ${months} months</div>`;
+        html += `${techIcon(current, 44)}<div class="rh-main"><div class="rh-title">Researching <b>${esc(current.name)}</b></div>
+            <div class="progress big"><div style="width:${(current.progress / current.cost) * 100}%"></div></div>
+            <div class="note">${num(current.progress)} / ${num(current.cost)} points · about ${months} months</div></div>`;
+    } else {
+        html += `${icon('flask', 40)}<div class="rh-main"><div class="rh-title neg">Nothing is being researched: click a glowing technology below.</div></div>`;
     }
-    html += '<div class="note">Research points come from the science budget, multiplied by human capital (education).</div></div><div class="branches">';
-    for (const br of BRANCHES) {
-        html += `<div class="branch"><h4>${br}</h4>`;
-        for (const t of techs.filter((x) => x.branch === br)) {
-            const cls = t.researched ? 'researched' : t.id === state.tech.current ? 'current' : t.available ? 'available' : 'locked';
-            const progress = t.progress > 0 && !t.researched ?
-                `<div class="progress"><div style="width:${(t.progress / t.cost) * 100}%"></div></div>` : '';
-            html += `<div class="card tech ${cls}" data-tech="${t.id}" title="${esc(t.description)}">
-                <div class="title">${esc(t.name)}</div>
-                <div class="cost">${t.researched ? '✓ researched' : `${num(t.cost)} RP`}</div>
-                ${!t.researched && !t.available ? `<div class="note">${esc(t.reason)}</div>` : ''}
-                ${t.unlocks ? `<div class="note">Unlocks: ${esc(t.unlocks)}</div>` : ''}${progress}</div>`;
+    html += `<div class="rh-rate" title="Research points a month come from the science budget, multiplied by education">${icon('flask', 16)} ${num(state.tech.last_points)} a month${state.tech.pool > 0 ? ` · ${num(state.tech.pool)} banked` : ''}</div></div>`;
+    html += `<div id="tech-info" class="tech-info card"><span class="muted">Hover over a technology to see what it does.</span></div>`;
+    html += `<div class="tech-tree" style="width:${width}px;height:${height}px">`;
+    // Lanes and lines under the nodes.
+    html += `<svg class="tech-lines" width="${width}" height="${height}">`;
+    for (const l of lanes) {
+        html += `<rect x="0" y="${l.y}" width="${width}" height="${l.h}" rx="6" class="lane"/>`;
+    }
+    for (const t of techs) {
+        for (const p of t.prereqs || []) {
+            if (!pos[p]) continue;
+            const a = pos[p], b = pos[t.id];
+            const x1 = a.x + NW, y1 = a.y + NH / 2, x2 = b.x, y2 = b.y + NH / 2, mx = (x1 + x2) / 2;
+            const cls = byId[p].researched ? (t.researched ? 'done' : 'open') : 'locked';
+            html += `<path class="${cls}" d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/>`;
         }
-        html += '</div>';
     }
-    $('tab-research').innerHTML = html + '</div>';
-    $('tab-research').querySelectorAll('.tech.available').forEach((el) => el.onclick = () => act('/research', { id: el.dataset.tech }));
+    html += '</svg>';
+    for (const l of lanes) {
+        html += `<div class="lane-label" style="top:${l.y}px;height:${l.h}px" title="${l.br}">${icon(BRANCH_ICONS[l.br], 18)}<span>${l.br}</span></div>`;
+    }
+    for (const t of techs) {
+        const cls = t.researched ? 'researched' : t.id === state.tech.current ? 'current' : t.available ? 'available' : 'locked';
+        const prog = t.progress > 0 && !t.researched ? `<div class="progress"><div style="width:${(t.progress / t.cost) * 100}%"></div></div>` : '';
+        html += `<div class="tnode ${cls}" data-tech="${t.id}" style="left:${pos[t.id].x}px;top:${pos[t.id].y}px">
+            ${techIcon(t, 40)}<div class="tn-text"><div class="tn-name">${esc(t.name)}</div>
+            <div class="tn-cost">${t.researched ? '✓' : `${num(t.cost)} pts`}</div>${prog}</div></div>`;
+    }
+    html += '</div>';
+    const tab = $('tab-research');
+    const scroll = tab.querySelector('.tech-scroll')?.scrollLeft || 0;
+    tab.innerHTML = html.replace('<div class="tech-tree"', '<div class="tech-scroll"><div class="tech-tree"') + '</div>';
+    tab.querySelector('.tech-scroll').scrollLeft = scroll;
+    tab.querySelectorAll('.tnode').forEach((el) => {
+        const t = byId[el.dataset.tech];
+        el.onmouseenter = () => {
+            const status = t.researched ? '<span class="pos">✓ Researched</span>' : t.id === state.tech.current ? '<span class="accent">Being researched</span>'
+                : t.available ? '<span class="accent">Available: click to research</span>' : `<span class="neg">${esc(t.reason || 'Locked')}</span>`;
+            const needs = (t.prereqs || []).map((p) => byId[p]?.name).filter(Boolean);
+            $('tech-info').innerHTML = `${techIcon(t, 56)}<div><div class="ti-head"><b>${esc(t.name)}</b> · ${num(t.cost)} points · ${status}</div>
+                <div class="ti-desc">${esc(t.description)}</div><div class="chips">${techEffectChips(t)}</div>
+                ${needs.length ? `<div class="note">Needs: ${needs.map(esc).join(', ')}</div>` : ''}</div>`;
+        };
+    });
+    tab.querySelectorAll('.tnode.available').forEach((el) => el.onclick = () => act('/research', { id: el.dataset.tech }));
 }
 
 const TREATY_NAMES = { alliance: 'Alliance', nonaggression: 'Non-aggression pact', guarantee: 'Guarantee' };
@@ -1529,15 +1676,36 @@ function renderWorld() {
 }
 
 function renderLog() {
-    $('log').innerHTML = [...state.log].reverse().slice(0, 250).map((e) =>
-        `<div class="log-entry ${e.category}"><span class="d">${esc(e.date)}</span>${esc(e.text)}</div>`).join('');
+    const entries = [...state.log].reverse().slice(0, 300);
+    const months = [];
+    for (const e of entries) {
+        let m = months[months.length - 1];
+        if (!m || m.date !== e.date) months.push(m = { date: e.date, items: [] });
+        const ready = /^New formation ready: (.*)\.$/.exec(e.text);
+        if (ready) {
+            let g = m.items.find((x) => x.ready);
+            if (!g) m.items.push(g = { ready: {}, category: 'military' });
+            g.ready[ready[1]] = (g.ready[ready[1]] || 0) + 1;
+            continue;
+        }
+        m.items.push(e);
+    }
+    $('log').innerHTML = months.map((m) => `<div class="log-month"><div class="log-date">${esc(m.date)}</div>${m.items.map((e) => {
+        const text = e.ready ? `New formations ready: ${Object.entries(e.ready).map(([k, n]) => `${n > 1 ? n + ' × ' : ''}${k.toLowerCase()}`).join(', ')}.` : e.text;
+        return `<div class="log-entry ${e.category}">${icon(LOG_ICONS[e.category] || 'scroll', 14)}<span>${esc(text)}</span></div>`;
+    }).join('')}</div>`).join('');
 }
 
 function renderEvent() {
     const ev = state.pending_events[0];
+    const art = (src) => {
+        $('modal-art').innerHTML = src ? `<img src="${src}" alt="">` : '';
+        $('modal-art').classList.toggle('hidden', !src);
+    };
     if (!ev && state.game_over) {
         if (renderEvent.dismissed) { $('modal').classList.add('hidden'); return; }
         $('modal').classList.remove('hidden');
+        art(Art.has('events', 'ruins') ? Art.url('events', 'ruins') : null);
         $('modal-date').textContent = `${state.date.year}`;
         $('modal-title').textContent = 'Finis Poloniae';
         $('modal-text').textContent = state.game_over_reason;
@@ -1550,13 +1718,44 @@ function renderEvent() {
     }
     if (!ev) { $('modal').classList.add('hidden'); return; }
     $('modal').classList.remove('hidden');
+    art(eventArt(ev.id));
     $('modal-date').textContent = ev.date;
     $('modal-title').textContent = ev.title;
     $('modal-text').textContent = ev.text;
+    const names = Object.keys(state.nations).map((id) => nationName(id)).concat(['UK', 'Soviet Russia', 'USSR']);
     $('modal-choices').innerHTML = ev.choices.map((c, i) =>
-        `<button class="choice" data-choice="${i}">${esc(c.label)}${c.effect ? `<small>${esc(c.effect)}</small>` : ''}</button>`).join('');
+        `<button class="choice" data-choice="${i}"><span class="choice-label">${esc(c.label)}</span>${c.effect ? `<span class="chips">${effectChips(c.effect, names)}</span>` : ''}</button>`).join('');
     $('modal-choices').querySelectorAll('[data-choice]').forEach((b) =>
         b.onclick = () => act('/event', { id: ev.id, choice: parseInt(b.dataset.choice, 10) }));
+}
+
+const BUDGET_COLOURS = { military: '#9b4a3c', industry: '#b98a3e', infrastructure: '#6f8a4a', education: '#4f7fa8', science: '#7f62a8', administration: '#8a8070' };
+
+const BUDGET_ICONS = { military: 'helmet', industry: 'factory', infrastructure: 'rail', education: 'book', science: 'flask', administration: 'stability' };
+// One click budgets; the sliders stay for fine-tuning.
+
+const BUDGET_PRESETS = [
+    ['Balanced', 'gear', { military: 0.2, industry: 0.2, infrastructure: 0.15, education: 0.15, science: 0.1, administration: 0.2 }],
+    ['Build', 'factory', { military: 0.1, industry: 0.3, infrastructure: 0.25, education: 0.15, science: 0.08, administration: 0.12 }],
+    ['Rearm', 'helmet', { military: 0.5, industry: 0.15, infrastructure: 0.1, education: 0.05, science: 0.08, administration: 0.12 }],
+    ['Science', 'flask', { military: 0.1, industry: 0.15, infrastructure: 0.1, education: 0.3, science: 0.25, administration: 0.1 }],
+];
+
+const LOG_ICONS = { warning: 'thermo', event: 'scroll', research: 'flask', goal: 'star', war: 'sword', world: 'globe',
+    diplomacy: 'flag', economy: 'coin', military: 'helmet', politics: 'stability', industry: 'factory', navy: 'anchor', air: 'plane' };
+
+// renderLog: the months, newest first, each under its own heading; repeated
+// notices (new formations) are counted on one line.
+
+const BRANCH_ICONS = { industry: 'factory', agriculture: 'growth', infrastructure: 'rail', science: 'atom', military: 'helmet' };
+
+// renderResearch: the technologies as a tree. One lane per branch; a
+// technology sits one column to the right of its last prerequisite, and
+// lines join them. Hover for what it does; click an available one to start.
+
+function techIcon(t, size) {
+    return Art.has('tech', t.id) ? `<img class="tech-ico" src="${Art.url('tech', t.id)}" width="${size}" height="${size}" alt="">`
+        : `<span class="tech-ico fallback" style="width:${size}px;height:${size}px">${icon(BRANCH_ICONS[t.branch], size * 0.6)}</span>`;
 }
 
 // ---------- report, goals, tutorial ----------
@@ -1718,7 +1917,9 @@ async function showWalkStep(i) {
             el.value = v;
             if (el.id && el.id.startsWith('p-')) el.onchange?.(); // the loan form's own layout; no request is sent
         }
-        document.querySelector(cl.target)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        const tgt = document.querySelector(cl.target);
+        tgt?.closest('details')?.setAttribute('open', '');
+        tgt?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
     document.querySelectorAll('.tutorial-target').forEach((el) => el.classList.remove('tutorial-target'));
     if (st.focus) document.querySelector(st.focus)?.classList.add('tutorial-target');
@@ -1976,10 +2177,24 @@ function mapNews(prev, cur) {
     }
     const located = items.filter((it) => it.x !== undefined);
     const box = $('map-news');
-    if (!located.length) { box.classList.add('hidden'); return; }
+    // The month in four numbers: what changed at home.
+    const a = prev.nations[me()], b = cur.nations[me()];
+    const deltas = [];
+    const dl = (ic, label, d, fmt, invert = false, tol = 0) => {
+        if (Math.abs(d) <= tol) return;
+        deltas.push(`<span class="chip ${(d > 0) !== invert ? 'good' : 'bad'}" title="${label}">${icon(ic, 13)}<b>${d > 0 ? '+' : '−'}${fmt(Math.abs(d))}</b></span>`);
+    };
+    if (a && b && cur.turn !== prev.turn) {
+        dl('coin', 'Treasury, mln zł', b.treasury - a.treasury, (v) => num(v), false, 0.5);
+        dl('gdp', 'GDP', b.gdp / Math.max(a.gdp, 1) - 1, (v) => `${num(v * 100, 1)}%`, false, 0.0005);
+        dl('thermo', 'Inflation, points', (b.inflation - a.inflation) * 100, (v) => num(v, 1), true, 0.05);
+        dl('stability', 'Stability', b.stability - a.stability, (v) => num(v), false, 0.5);
+    }
+    if (!located.length && !deltas.length) { box.classList.add('hidden'); return; }
     // Bursts where things happened, one after another.
     located.forEach((it, i) => mapFx?.burst(it.x, it.y, it.kind || 'news', `${it.icon} ${it.text}`, it.color, i * 700));
-    box.innerHTML = `<h4><span>${esc(cur.week ? `${dateText(cur.date)}, week ${cur.week}` : dateText(prev.date))} on the map</span><button class="small close" id="map-news-close">✕</button></h4>` +
+    box.innerHTML = `<h4><span>${esc(cur.week ? `${dateText(cur.date)}, week ${cur.week}` : dateText(prev.date))}</span><button class="small close" id="map-news-close">✕</button></h4>` +
+        (deltas.length ? `<div class="chips news-deltas">${deltas.join('')}</div>` : '') +
         located.map((it, i) => `<button class="item" data-news="${i}"><span class="ic">${it.icon}</span>${esc(it.text)}</button>`).join('');
     box.classList.remove('hidden');
     $('map-news-close').onclick = () => box.classList.add('hidden');
@@ -2242,6 +2457,10 @@ function attackSection(r) {
 // ---------- actions & init ----------
 
 function bindTopbar() {
+    $('btn-report').innerHTML = icon('scroll', 18);
+    $('btn-menu').innerHTML = icon('menu', 18);
+    $('btn-menu').onclick = (e) => { e.stopPropagation(); $('game-menu').classList.toggle('hidden'); };
+    document.addEventListener('click', () => $('game-menu').classList.add('hidden'));
     $('btn-end-turn').onclick = () => act('/endturn', { months: 1 });
     $('btn-end-week').onclick = () => act('/endweek', {});
     $('btn-report').onclick = showReport;
@@ -2339,6 +2558,7 @@ function bindTopbar() {
         state = await api('');
         buildProposeForm();
         render();
+        Art.ready.then(() => render()); // pictures once their lists are in
         const tabBtn = document.querySelector(`.tabs [data-tab="${location.hash.slice(1)}"]`);
         if (tabBtn) tabBtn.click();
         const q = new URLSearchParams(location.search);
