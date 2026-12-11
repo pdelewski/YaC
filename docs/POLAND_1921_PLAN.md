@@ -847,6 +847,9 @@ The screens show state as pictures and keep the numbers for hovering:
   colours: Poland crimson, the USSR plum-burgundy, Germany slate blue-grey
   (no longer the grey of empty land), Britain a light imperial pink, Finland
   pale blue, and the Baltic and Danubian states spread so no neighbours match.
+  Second pass: stronger, more varied hues (France a clear blue, Norway brick,
+  Romania amber) and a stronger wash (60% in the political mode), and a
+  properly blue atlas sea with darker water lines and light sea names.
 - War: each front is a tug-of-war bar (our force against theirs) with
   chips for allies, commitment, losses and the sky; the directive is three
   buttons that apply at once (the walkthroughs click the button), peace

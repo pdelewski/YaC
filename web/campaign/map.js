@@ -24,12 +24,13 @@ const SEA_SHALLOW = [86, 170, 186], SEA_DEEP = [20, 52, 98], LAKE = [70, 140, 18
 // Nation colours for Europe, chosen so that no two neighbours look alike and
 // none reads as empty paper; nations not listed keep their colour from the data.
 const NATION_PALETTE = {
-    POL: '#c8323c', SOV: '#7d3f5c', GER: '#6f7f8f', FRA: '#8f8fd0', GBR: '#e08a9a', ITA: '#6aa86a',
-    CZE: '#4aa3a3', AUT: '#d9a08c', HUN: '#9cb86e', ROU: '#d9a13b', BGR: '#6f9a4a', YUG: '#7a5ab0',
-    FIN: '#9fbfd8', SWE: '#e0c050', NOR: '#5f9aa0', LVA: '#d0a070', EST: '#6fa58f', LTU: '#b7c94a',
-    CHE: '#c84848', TUR: '#c8a06a', ESP: '#e2c25a',
+    POL: '#d7263d', SOV: '#9b3d78', GER: '#5d6d7e', FRA: '#4f6fd6', GBR: '#e07090', ITA: '#3fa34d',
+    CZE: '#22a6a6', AUT: '#e8956a', HUN: '#a6c34a', ROU: '#f0b429', BGR: '#5c9e3a', YUG: '#7d4fc4',
+    FIN: '#6fb3e0', SWE: '#f2d03b', NOR: '#c85a3c', LVA: '#e39a4f', EST: '#3aa88a', LTU: '#b8d03a',
+    CHE: '#e04848', TUR: '#c99a5b', ESP: '#f0c94a', PRT: '#2f9a6a', NLD: '#f08a24', BEL: '#d9c24a',
+    DNK: '#d4703c', GRC: '#8fb3e8', ALB: '#b04050', DAN: '#c9a227', LUX: '#c98fb7',
 };
-const PAPER = [234, 224, 198], ATLAS_SHALLOW = [168, 196, 200], ATLAS_DEEP = [104, 138, 162], ATLAS_LINE = [78, 112, 138];
+const PAPER = [234, 224, 198], ATLAS_SHALLOW = [146, 194, 228], ATLAS_DEEP = [58, 108, 170], ATLAS_LINE = [36, 80, 138];
 
 // Value noise on a 256×256 lattice (deterministic).
 const NOISE = (() => {
@@ -599,7 +600,7 @@ class WorldMapView {
                     (y > 0 && own[k - DW] !== o) || (y + 1 < DH && own[k + DW] !== o)) edge[k] = 1;
             }
             const dist = distanceField(DW, DH, edge);
-            const inner = { diplomatic: 0.62, political: 0.42, industry: 0.3 }[this.mode] ?? 0.1;
+            const inner = { diplomatic: 0.66, political: 0.6, industry: 0.4 }[this.mode] ?? 0.1;
             const band = this.mode === 'terrain' ? 0.45 : 0.85;
             const BAND = 5 * 3; // fine pixels × 3
             const alpha = new Uint8Array(256);
@@ -991,7 +992,7 @@ class WorldMapView {
         for (const s of this.seaZones) {
             const [sx, sy] = this.toScreen(s.x, s.y);
             const yy = sy + 30;
-            ctx.fillStyle = atlas ? 'rgba(38,66,96,0.7)' : 'rgba(200,225,255,0.55)';
+            ctx.fillStyle = atlas ? 'rgba(225,238,250,0.85)' : 'rgba(200,225,255,0.55)';
             ctx.fillText(s.name, sx, yy);
             if (s.control) {
                 const w = ctx.measureText(s.name).width;
