@@ -258,6 +258,8 @@ const UNIT_KIND_ICON = { infantry: 'helmet', cavalry: 'helmet', armour: 'tank', 
 // unitPic: the painted sprite of a formation for the nation played, or an icon.
 function unitPic(u, size) {
     const kind = (typeof armyKinds !== 'undefined' && armyKinds[u.id]) || '';
+    // A generic picture of this very unit (ships, bombers) beats the nation's picture of its kind.
+    if (Art.has('units', `any_${u.id}`)) return `<img class="unit-pic" src="${Art.url('units', `any_${u.id}`)}" style="max-width:${size}px;max-height:${size * 0.8}px" alt="">`;
     const key = `${me()}_${kind}`;
     if (kind && Art.has('units', key)) return `<img class="unit-pic" src="${Art.url('units', key)}" style="max-width:${size}px;max-height:${size * 0.8}px" alt="">`;
     return `<span class="unit-pic fallback" style="width:${size}px;height:${size * 0.8}px">${icon(u.branch === 'navy' ? 'anchor' : UNIT_KIND_ICON[kind] || 'helmet', size * 0.45)}</span>`;

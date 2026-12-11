@@ -104,6 +104,11 @@ var sets = []*set{
 		{"USA_armour", "an American M4 Sherman medium tank of 1943 in olive drab, with a rounded cast hull, a 75 mm gun in the turret and vertical volute bogie suspension"},
 		{"ITA_infantry", "an Italian Army infantryman of 1940 in a grey-green uniform and an M33 steel helmet, carrying a Carcano rifle, marching"},
 		{"ITA_armour", "an Italian M13/40 medium tank of 1940: a small riveted tank with a 47 mm gun in a small turret, in sand-coloured paint"},
+
+		// Generic pictures for any nation (unitPic prefers any_<unit>).
+		{"any_bomber", "a twin-engine medium bomber of about 1940 in flight, with a glazed nose, olive-green upper surfaces and a light grey underside, no markings"},
+		{"any_destroyer", "a destroyer warship of about 1939 under way, a long narrow grey hull shown down to the waterline with a bow wave, two funnels, gun turrets fore and aft and torpedo tubes amidships; no sea or water around it beyond a small white wake at the waterline"},
+		{"any_submarine", "a submarine of about 1940 surfaced and under way, a long low grey hull shown down to the waterline, a conning tower with a deck gun in front of it; no sea or water around it beyond a small white wake at the waterline"},
 	}},
 
 	{Name: "tech", Style: techStyle, Aspect: "1:1", Key: true, Size: 112, Items: []item{
