@@ -1502,7 +1502,13 @@ function renderResearch() {
             <div class="progress big"><div style="width:${(current.progress / current.cost) * 100}%"></div></div>
             <div class="note">${num(current.progress)} / ${num(current.cost)} points · about ${months} months</div></div>`;
     } else {
-        html += `${icon('flask', 40)}<div class="rh-main"><div class="rh-title neg">Nothing is being researched: click a glowing technology below.</div></div>`;
+        const open = techs.filter((t) => t.available && !t.researched);
+        // Nothing open: say what is waiting, and for what (a date, a treaty).
+        const next = techs.filter((t) => !t.researched && !t.available && (t.prereqs || []).every((p) => byId[p]?.researched));
+        html += open.length
+            ? `${icon('flask', 40)}<div class="rh-main"><div class="rh-title neg">Nothing is being researched: click a glowing technology below.</div></div>`
+            : `${icon('flask', 40)}<div class="rh-main"><div class="rh-title">Everything science knows is researched; points are banked for what comes next.</div>
+                <div class="note">${next.map((t) => `${esc(t.name)}: ${esc(t.reason)}`).join(' · ') || 'The tree is complete.'}</div></div>`;
     }
     html += `<div class="rh-rate" title="Research points a month come from the science budget, multiplied by education">${icon('flask', 16)} ${num(state.tech.last_points)} a month${state.tech.pool > 0 ? ` · ${num(state.tech.pool)} banked` : ''}</div></div>`;
     html += `<div id="tech-info" class="tech-info card"><span class="muted">Hover over a technology to see what it does.</span></div>`;
