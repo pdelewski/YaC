@@ -641,8 +641,11 @@ function renderMilitary() {
         act('/military/disband', { unit: b.dataset.disband, count: 1 }));
     tab.querySelectorAll('[data-dequeue]').forEach((b) => b.onclick = () => act('/military/dequeue', { index: parseInt(b.dataset.dequeue, 10) }));
     bindNavy(tab);
-    const am = $('air-apply');
-    if (am) am.onclick = () => act('/air/missions', { fighters: $('air-fighters').value, bombers: $('air-bombers').value, target: $('air-target').value });
+    tab.querySelectorAll('[data-air]').forEach((b) => b.onclick = () => {
+        const air = { fighters: state.air?.fighters || 'front', bombers: state.air?.bombers || 'support', target: state.air?.target || '' };
+        air[b.dataset.air] = b.dataset.airValue;
+        act('/air/missions', air);
+    });
     tab.querySelectorAll('[data-arms]').forEach((b) => b.onclick = async () => {
         const qty = parseInt(prompt(`How many? (${b.dataset.price} mln zł each)`, '2'), 10);
         if (!qty) return;
@@ -872,24 +875,38 @@ function renderAir() {
     const av = state.derived.air;
     if (!av) return '';
     const air = state.air || {};
+    const d = state.derived;
     const enemies = state.wars.map((w) => w.enemy);
-    let html = `<h3>✈ Air Force</h3><div class="note">Fighters ${num(av.fighters)} · bombers ${num(av.bombers)} · anti-aircraft ${num(av.aa)} (strength).
-        Aircraft fly from the armies and the garrison alike; their missions decide what they do in a war. Build fighters, bombers and
-        anti-aircraft regiments above.</div>
-        <div class="form-grid">
-          <label>Fighters<select id="air-fighters">${['front', 'defend'].map((k) => `<option value="${k}" ${(air.fighters || 'front') === k ? 'selected' : ''}>${AIR_NAMES[k]}</option>`).join('')}</select></label>
-          <label>Bombers<select id="air-bombers">${['support', 'strategic', 'naval', 'reserve'].map((k) => `<option value="${k}" ${(air.bombers || 'support') === k ? 'selected' : ''}>${AIR_NAMES[k]}</option>`).join('')}</select></label>
-          <label>Bombing target<select id="air-target"><option value="">every enemy</option>${enemies.map((id) =>
-              `<option value="${id}" ${air.target === id ? 'selected' : ''}>${esc(nationName(id))}</option>`).join('')}</select></label>
-          <div><button id="air-apply">Apply</button></div>
-          <div class="note">${esc(av.missions[air.fighters || 'front'])} ${esc(av.missions[air.bombers || 'support'])}</div>
-        </div>`;
-    const fronts = (state.derived.fronts || []).filter((f) => f.air_report);
+    const fm = air.fighters || 'front', bm = air.bombers || 'support', tg = air.target || '';
+    const tile = (id, v, label) => {
+        const u = d.unit_types.find((x) => x.id === id);
+        return `<div class="air-tile ${v >= 0.5 ? '' : 'none'}" title="${esc(label)}: strength ${num(v)}">${u ? unitPic(u, 72) : icon('plane', 40)}
+            <b>${num(v)}</b><span>${label}</span></div>`;
+    };
+    const sw = (key, list, cur) => `<div class="switch air-switch">${list.map((k) =>
+        `<button class="${cur === k ? 'on' : ''}" data-air="${key}" data-air-value="${k}" title="${esc(av.missions[k] || AIR_NAMES[k])}">${icon(AIR_ICONS[k], 14)} ${AIR_SHORT[k]}</button>`).join('')}</div>`;
+    let html = `<div class="air-head">
+        <div class="air-tiles">${tile('fighter', av.fighters, 'Fighters')}${tile('bomber', av.bombers, 'Bombers')}${tile('aa', av.aa, 'Anti-aircraft')}</div>
+        <div class="air-orders">
+          <div class="po-l">${icon('plane', 13)} Fighters ${helpTip('Aircraft fly from the armies and the garrison alike; their missions decide what they do in a war. Build fighters, bombers and anti-aircraft regiments in Forces.')}</div>
+          ${sw('fighters', ['front', 'defend'], fm)}
+          <div class="air-desc">${esc(av.missions[fm] || '')}</div>
+          <div class="po-l">${icon('plane', 13)} Bombers</div>
+          ${sw('bombers', ['support', 'strategic', 'naval', 'reserve'], bm)}
+          <div class="air-desc">${esc(av.missions[bm] || '')}</div>
+          ${enemies.length ? `<div class="po-l">${icon('flag', 13)} Bombing target</div><div class="chips">${['', ...enemies].map((id) =>
+              `<button class="chip ${tg === id ? 'on' : ''}" data-air="target" data-air-value="${id}">${id ? esc(nationName(id)) : 'Every enemy'}</button>`).join('')}</div>` : ''}
+        </div></div>`;
+    const fronts = (d.fronts || []).filter((f) => f.air_report);
     if (fronts.length) {
-        html += `<table class="grid" style="margin-top:6px"><tr><th>War</th><th>Sky</th><th>Last month</th></tr>${fronts.map((f) =>
-            `<tr><td>${esc(f.name)}</td><td>${skyBar(f.sky || 0)}</td><td class="note">${esc(f.air_report)}</td></tr>`).join('')}</table>`;
+        html += `<div class="sky-fronts">${fronts.map((f) => {
+            const sky = f.sky || 0;
+            const word = sky > 0.25 ? 'we rule the sky' : sky < -0.25 ? 'the enemy rules the sky' : 'contested';
+            return `<div class="sky-front" title="${esc(f.air_report)}"><div class="row"><b>${esc(f.name)}</b><span class="${sky > 0.25 ? 'pos' : sky < -0.25 ? 'neg' : 'muted'}">${word}</span></div>
+                <div class="th-label"><span>Ours</span><span>Theirs</span></div><div class="tug sky-tug"><span class="tug-us" style="width:${(sky + 1) * 50}%"></span><span class="tug-them" style="width:${(1 - sky) * 50}%"></span></div></div>`;
+        }).join('')}</div>`;
     } else if (state.wars.length) {
-        html += '<div class="muted">No enemy within reach of Polish aircraft.</div>';
+        html += `<div class="muted">${icon('plane', 13)} No enemy within reach of our aircraft.</div>`;
     }
     return html;
 }
@@ -1912,6 +1929,10 @@ function termChips(type, t) {
     }
     return `<div class="chips">${c.join('')}</div>`;
 }
+
+const AIR_ICONS = { front: 'sword', defend: 'stability', support: 'helmet', strategic: 'factory', naval: 'anchor', reserve: 'star' };
+
+const AIR_SHORT = { front: 'Over the front', defend: 'Defend cities', support: 'Support the army', strategic: 'Strategic bombing', naval: 'Strike fleets', reserve: 'Reserve' };
 
 // ---------- report, goals, tutorial ----------
 

@@ -795,6 +795,10 @@ The screens show state as pictures and keep the numbers for hovering:
 - Military: three painted doctrine cards (`img/doctrines/`), a training
   slider, strength bars, and units as picture cards (build 1/5, disband)
   in sections for land, air, navy, the queue and the arms market.
+- Air force: fighters, bombers and anti-aircraft as picture tiles with their
+  strength; the missions are switches that apply at once (the mission's
+  effect in a line below), the bombing target a row of chips; each war's
+  control of the sky is a bar, its last report on hover.
 - War: each front is a tug-of-war bar (our force against theirs) with
   chips for allies, commitment, losses and the sky; the directive is three
   buttons that apply at once (the walkthroughs click the button), peace
