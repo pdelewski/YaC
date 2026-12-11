@@ -740,8 +740,16 @@ The screens show state as pictures and keep the numbers for hovering:
   when it can be researched now), and each node has a painted icon
   (`img/tech/`). Hovering shows what it does in words with ▮ to ▮▮▮ for size;
   clicking an available one starts it.
-- Agreements: three loan presets (quick cash, standard, long and patient)
-  fill the form, asking for about the lender's indicative rate.
+- Agreements: offers are highlighted cards with the terms as chips and
+  Accept / Decline. Lenders are cards (indicative rate, credit still free
+  as a bar, conditions they ask) that pick the partner; the deal type is a
+  three-way switch (`#p-type` is a hidden input, so walkthrough fills still
+  work); three loan presets fill the form, asking for about the lender's
+  indicative rate; a line under the form works out the instalment, the
+  interest-only months and the interest paid in all; conditions are toggle
+  chips and the rounds of talks left are three dots. Our agreements are
+  cards with a repaid bar, the debt owed and the monthly instalment;
+  finished ones fold away.
 - Each screen (agreements, politics, military, industry, war, research,
   diplomacy, the economy panel) has a painted banner (`img/banners/`)
   fading into the panel.

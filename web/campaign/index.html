@@ -76,15 +76,13 @@
             <div id="army-panel" class="army-panel hidden"></div>
         </div>
         <div id="tab-agreements" class="tab hidden">
-            <h3>Offers waiting for an answer</h3>
             <div id="offers"></div>
-            <h3>Negotiate</h3>
-            <div id="propose-form"></div>
-            <div id="propose-result"></div>
-            <h3>Agreements</h3>
-            <div id="agreements"></div>
-            <h3>Capital markets</h3>
-            <div id="lenders"></div>
+            <details class="sect" data-sect="negotiate" open><summary data-ic="scroll"><span>Negotiate</span></summary><div class="sect-body">
+                <div id="lenders"></div>
+                <div id="propose-form"></div>
+                <div id="propose-result"></div></div></details>
+            <details class="sect" data-sect="agreements" open><summary data-ic="chain"><span>Our agreements</span></summary><div class="sect-body">
+                <div id="agreements"></div></div></details>
         </div>
         <div id="tab-politics" class="tab hidden"></div>
         <div id="tab-military" class="tab hidden"></div>

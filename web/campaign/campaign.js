@@ -342,113 +342,138 @@ function renderBudgetReport() {
     box.innerHTML = html;
 }
 
-function termsText(type, t) {
-    let s;
-    if (type === 'loan') {
-        s = `${num(t.amount)} mln zł at ${num(t.interest_rate * 100, 2)}% for ${num(t.duration_months / 12, 0)} yrs` +
-            (t.grace_months ? `, ${t.grace_months} months grace` : '');
-    } else if (type === 'arms') {
-        const u = state.derived.unit_types.find((x) => x.id === t.sector);
-        s = `${t.quantity} × ${esc(u?.name)} for ${num(t.amount)} mln zł` + (t.duration_months ? ` on credit at ${num(t.interest_rate * 100, 2)}% for ${num(t.duration_months / 12)} yrs` : ' (cash)');
-    } else if (type === 'licence') {
-        s = `${esc(state.derived.techs.find((x) => x.id === t.sector)?.name)} for ${num(t.amount)} mln zł`;
-    } else if (type === 'trade') {
-        s = `tariffs −${num(t.tariff_cut * 100)}% for ${num(t.duration_months / 12, 0)} yrs`;
-    } else {
-        s = `${esc(state.derived.sectors[t.sector] || t.sector)}: ${num(t.amount)} mln zł, ${num(t.interest_rate * 100, 1)}%/yr to the investor, ${num(t.duration_months / 12, 0)} yrs`;
-    }
-    const conds = (t.conditions || []).map((c) =>
-        `<span class="tag cond" title="${esc(state.derived.conditions[c]?.description)}">${esc(state.derived.conditions[c]?.name || c)}</span>`).join(' ');
-    return s + (conds ? ' ' + conds : '');
-}
-
 function renderOffers() {
     const offers = state.proposals || [];
     if (!offers.length) {
-        $('offers').innerHTML = loc('<div class="muted">No offers. Lenders and trading partners approach Poland from time to time; you can also negotiate below.</div>');
+        $('offers').innerHTML = loc(`<div class="no-offers">${icon('scroll', 14)} No offers waiting. Lenders and partners approach Poland from time to time; you can also ask below.</div>`);
         return;
     }
-    $('offers').innerHTML = offers.map((o) => `<div class="card">
-        <div class="row"><div><span class="title">${esc(nationName(o.partner))}</span>
-            <span class="tag">${o.kind === 'counter' ? 'counter-offer' : 'offer'} · ${o.type}</span></div>
-            <div><button class="small ok" data-accept="${o.id}">Accept</button>
-            <button class="small danger" data-decline="${o.id}">Decline</button></div></div>
-        <div>${termsText(o.type, o.terms)}</div>
-        <div class="note">${esc(o.message)} Expires after ${o.expires_turn - state.turn} month(s).</div></div>`).join('');
+    $('offers').innerHTML = `<div class="offers">${offers.map((o) => {
+        const left = o.expires_turn - state.turn;
+        return `<div class="offer-card"><div class="oc-ic">${icon(DEAL_ICONS[o.type] || 'scroll', 26)}</div>
+        <div class="oc-main"><div class="row"><span class="title">${esc(nationName(o.partner))}</span>
+            <span class="tag">${o.kind === 'counter' ? 'counter-offer' : 'offer'} · ${DEAL_NAMES[o.type] || o.type}</span>
+            <span class="tag ${left <= 1 ? 'bad' : ''}" title="${esc(o.message)}">${left} mo left</span></div>
+            ${termChips(o.type, o.terms)}<div class="note">${esc(o.message)}</div></div>
+        <div class="oc-btns"><button class="ok" data-accept="${o.id}">✓ Accept</button><button class="small danger" data-decline="${o.id}">Decline</button></div></div>`;
+    }).join('')}</div>`;
     $('offers').querySelectorAll('[data-accept]').forEach((b) => b.onclick = () => act('/respond', { id: b.dataset.accept, accept: true }));
     $('offers').querySelectorAll('[data-decline]').forEach((b) => b.onclick = () => act('/respond', { id: b.dataset.decline, accept: false }));
 }
 
 function renderAgreements() {
-    const list = [...state.agreements].sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
-    if (!list.length) { $('agreements').innerHTML = '<div class="muted">None.</div>'; return; }
-    $('agreements').innerHTML = `<table class="grid"><tr><th>Agreement</th><th>Terms</th><th class="num">Outstanding</th>
-        <th class="num">Paid/mo</th><th>Status</th><th></th></tr>` + list.map((a) => {
-        const active = a.status === 'active';
-        const debt = a.type === 'loan' || (a.type === 'arms' && a.terms.duration_months > 0);
-        let actions = '';
-        if (active && debt) {
-            actions = `<button class="small" data-repay="${a.id}" ${state.nations[me()].treasury >= a.outstanding ? '' : 'disabled'}>Repay</button>
-                <button class="small danger" data-cancel="${a.id}" title="Stop paying: default">Suspend</button>`;
-        } else if (active) {
-            actions = `<button class="small danger" data-cancel="${a.id}">${a.type === 'trade' ? 'Denounce' : 'Nationalise'}</button>`;
+    const all = state.agreements || [];
+    const active = all.filter((a) => a.status !== 'completed' && a.status !== 'cancelled');
+    const done = all.filter((a) => !active.includes(a));
+    if (!all.length) { $('agreements').innerHTML = '<div class="muted">None yet.</div>'; return; }
+    const isDebt = (a) => a.type === 'loan' || (a.type === 'arms' && a.terms.duration_months > 0);
+    const totalDebt = active.filter(isDebt).reduce((s, a) => s + a.outstanding, 0);
+    const totalPay = active.filter((a) => isDebt(a) && a.status === 'active').reduce((s, a) => s + (a.last_payment || 0), 0);
+    const card = (a) => {
+        const on = a.status === 'active';
+        const debt = isDebt(a);
+        let bar, figs, actions = '';
+        if (debt) {
+            const paid = a.terms.amount ? Math.max(0, Math.min(1, 1 - a.outstanding / a.terms.amount)) : 0;
+            bar = `<span class="track" title="Repaid ${pct(paid, 0)}"><i style="width:${paid * 100}%"></i></span>`;
+            figs = `<span title="Still owed">${icon('debt', 12)} <b>${num(a.outstanding)}</b> owed</span>${on ? `<span title="Paid last month">${icon('money', 12)} ${num(a.last_payment, 1)}/mo</span>` : ''}`;
+            if (on) actions = `<button class="small" data-repay="${a.id}" ${state.nations[me()].treasury >= a.outstanding ? '' : 'disabled'} title="Repay it all now: ${num(a.outstanding)} mln zł">Repay</button>
+                <button class="small danger" data-cancel="${a.id}" title="Stop paying: a default">Suspend</button>`;
+        } else {
+            const total = a.terms.duration_months || 1, left = Math.max(0, total - a.months_elapsed);
+            bar = `<span class="track" title="${left} months left"><i style="width:${Math.min(1, a.months_elapsed / total) * 100}%"></i></span>`;
+            figs = `<span>${icon('scroll', 12)} ${left} mo left</span>`;
+            if (on) actions = `<button class="small danger" data-cancel="${a.id}">${a.type === 'trade' ? 'Denounce' : 'Nationalise'}</button>`;
         }
-        const left = debt ? '' : ` <span class="muted">(${a.terms.duration_months - a.months_elapsed} mo left)</span>`;
-        return `<tr class="${active ? '' : 'muted'}"><td>${esc(a.name)}<br><span class="muted">${esc(a.signed_date)}</span></td>
-            <td>${termsText(a.type, a.terms)}${left}</td>
-            <td class="num">${debt ? num(a.outstanding) : '—'}</td>
-            <td class="num">${debt && active ? num(a.last_payment, 1) : '—'}</td>
-            <td>${a.status}${a.missed_in_a_row ? ` <span class="neg">(${a.missed_in_a_row} missed)</span>` : ''}</td>
-            <td>${actions}</td></tr>`;
-    }).join('') + '</table>';
+        return `<div class="deal-card ${on ? '' : 'off'} ${a.missed_in_a_row ? 'missed' : ''}">
+            <div class="dc-ic">${icon(DEAL_ICONS[a.type] || 'scroll', 20)}</div>
+            <div class="dc-main"><div class="row"><b>${esc(a.name)}</b><span class="muted">${esc(a.signed_date)}</span>
+              ${a.status !== 'active' ? `<span class="tag">${esc(a.status)}</span>` : ''}${a.missed_in_a_row ? `<span class="tag bad">${a.missed_in_a_row} missed</span>` : ''}</div>
+              ${termChips(a.type, a.terms)}${bar}<div class="dc-figs">${figs}</div></div>
+            <div class="dc-btns">${actions}</div></div>`;
+    };
+    $('agreements').innerHTML = `${totalDebt > 0 ? `<div class="chips"><span class="chip">${icon('debt', 14)}<span>Owed abroad</span><b>${num(totalDebt)} mln</b></span>
+        <span class="chip">${icon('money', 14)}<span>Instalments</span><b>${num(totalPay, 1)}/mo</b></span></div>` : ''}
+        <div class="deals">${active.map(card).join('') || '<div class="muted">No agreement in force.</div>'}</div>
+        ${done.length ? `<details class="more"><summary>Finished (${done.length})</summary><div class="deals">${done.map(card).join('')}</div></details>` : ''}`;
     $('agreements').querySelectorAll('[data-repay]').forEach((b) => b.onclick = () => act('/agreement/repay', { id: b.dataset.repay }));
     $('agreements').querySelectorAll('[data-cancel]').forEach((b) => b.onclick = () => {
-        if (confirm('Are you sure? This will damage relations (and suspending a loan is a default).')) {
-            act('/agreement/cancel', { id: b.dataset.cancel });
-        }
+        if (confirm('Are you sure? This will damage relations (and suspending a loan is a default).')) act('/agreement/cancel', { id: b.dataset.cancel });
     });
 }
 
+// renderLenders: the capital markets as cards to pick a lender from.
+
 function renderLenders() {
-    const rows = state.derived.lenders.map((l) => {
+    const sel = $('p-partner')?.value;
+    const cards = state.derived.lenders.map((l) => {
         const n = state.nations[l.id];
-        const cond = l.condition ? `${esc(state.derived.conditions[l.condition].name)} (above ${num(l.condition_above)})` : '—';
-        return `<tr><td>${esc(l.name)}</td><td class="num">${num(n.relations)}</td><td class="num">${num(l.limit)}</td>
-            <td class="num">${num(l.exposure)}</td><td class="num">${num(Math.max(0, l.free))}</td>
-            <td class="num">${num(l.indicative_rate * 100, 2)}%</td><td>${cond}</td>
-            <td>${(l.sectors || []).map((s) => esc(state.derived.sectors[s])).join(', ') || '—'}</td></tr>`;
+        const used = l.limit ? Math.min(1, l.exposure / l.limit) : 1;
+        const tip = `${l.name}: relations ${num(n.relations)}; lends up to ${num(l.limit)} mln zł, we owe ${num(l.exposure)}.` +
+            (l.condition ? ` For loans above ${num(l.condition_above)} it asks: ${state.derived.conditions[l.condition].name}.` : '') +
+            ((l.sectors || []).length ? ` Would invest in: ${l.sectors.map((s) => state.derived.sectors[s]).join(', ')}.` : '');
+        return `<button class="lender ${l.id === sel ? 'on' : ''} ${l.free <= 0 ? 'full' : ''}" data-lender="${l.id}" title="${esc(tip)}">
+            <span class="ln-name">${esc(nationName(l.id))}</span>
+            <span class="ln-rate">${num(l.indicative_rate * 100, 2)}%</span>
+            <span class="track"><i style="width:${(1 - used) * 100}%"></i></span>
+            <span class="ln-free">${l.free > 0 ? `${num(l.free)} mln free` : 'no more credit'}</span>
+            ${l.condition ? `<span class="ln-cond">${icon('scroll', 11)} conditions above ${num(l.condition_above)}</span>` : ''}</button>`;
     }).join('');
-    $('lenders').innerHTML = `<table class="grid"><tr><th>Lender</th><th class="num">Relations</th><th class="num">Limit</th>
-        <th class="num">Exposure</th><th class="num">Free</th><th class="num">Indicative rate*</th><th>Asks for large loans</th>
-        <th>Concession interest</th></tr>${rows}</table>
-        <div class="note">* for a 100 mln zł, 15-year loan without conditions. Rates depend on your credit rating, relations,
-        the lender's strategic interest and the conditions you accept. Lending dries up in a depression.</div>`;
+    $('lenders').innerHTML = `<div class="lender-head">${icon('coin', 14)} Lenders ${helpTip('The rate is indicative: for 100 mln zł over 15 years without conditions. It depends on our credit rating, relations, the lender\'s interest in us and the conditions we offer. The bar is the credit still free. Lending dries up in a depression. Click a lender to ask it.')}</div>
+        <div class="lenders">${cards}</div>`;
+    $('lenders').querySelectorAll('[data-lender]').forEach((b) => b.onclick = () => {
+        $('p-partner').value = b.dataset.lender;
+        if ($('p-type').value === 'trade') $('p-type').value = 'loan';
+        $('p-partner').onchange();
+    });
 }
 
 function buildProposeForm() {
+    // The static sections of the tab: icons once, and their open state.
+    document.querySelectorAll('#tab-agreements summary[data-ic]').forEach((s) => { s.insertAdjacentHTML('afterbegin', icon(s.dataset.ic, 17)); s.removeAttribute('data-ic'); });
+    bindSections($('tab-agreements'));
     const partners = state.nation_order.filter((id) => id !== me());
     const condBoxes = Object.values(state.derived.conditions).map((c) =>
-        `<label title="${esc(c.description)}"><input type="checkbox" name="cond" value="${c.id}"> ${esc(c.name)}</label>`).join('');
-    $('propose-form').innerHTML = `<div class="form-grid">
-        <label>Partner<select id="p-partner">${partners.map((id) => `<option value="${id}">${esc(nationName(id))}</option>`).join('')}</select></label>
-        <label>Type<select id="p-type"><option value="loan">Loan</option><option value="trade">Trade treaty</option>
-            <option value="concession">Concession</option></select></label>
-        <label class="f-amount">Amount (mln zł)<input id="p-amount" type="number" value="200" min="10" step="10"></label>
-        <label class="f-rate">Interest % / yr<input id="p-rate" type="number" value="7" min="0" max="30" step="0.25"></label>
-        <label>Duration (years)<input id="p-years" type="number" value="15" min="1" max="40"></label>
-        <label class="f-grace">Grace (months)<input id="p-grace" type="number" value="12" min="0" max="60"></label>
-        <label class="f-tariff hidden">Tariff cut %<input id="p-tariff" type="number" value="20" min="5" max="50" step="5"></label>
-        <label class="f-sector hidden">Sector<select id="p-sector">${Object.entries(state.derived.sectors).map(([k, v]) =>
-            `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
-        <div class="wide f-presets"><div class="note">Quick choices:</div><div class="preset-row">
+        `<label class="cond-toggle" title="${esc(c.description)}"><input type="checkbox" name="cond" value="${c.id}"> ${esc(c.name)}</label>`).join('');
+    const field = (cls, ic, label, input) => `<label class="pf ${cls}">${icon(ic, 13)}<span>${label}</span>${input}</label>`;
+    $('propose-form').innerHTML = `<div class="pf-top">
+        <label class="pf">${icon('flag', 13)}<span>Partner</span><select id="p-partner">${partners.map((id) => `<option value="${id}">${esc(nationName(id))}</option>`).join('')}</select></label>
+        <input type="hidden" id="p-type" value="loan">
+        <div class="switch pf-type">${['loan', 'trade', 'concession'].map((t) => `<button data-ptype="${t}">${icon(DEAL_ICONS[t], 14)} ${DEAL_NAMES[t]}</button>`).join('')}</div></div>
+        <div class="f-presets preset-row">
             <button class="small preset" data-loan="150,5,0" title="150 mln zł over 5 years, repaid from the first month: cheap overall, heavy instalments">${icon('coin', 14)} Quick cash</button>
             <button class="small preset" data-loan="300,15,12" title="300 mln zł over 15 years with a year of interest only">${icon('scroll', 14)} Standard</button>
-            <button class="small preset" data-loan="500,25,24" title="500 mln zł over 25 years with two years of interest only: light instalments, more interest in all">${icon('anchor', 14)} Long and patient</button>
-            </div></div>
-        <div class="wide"><div class="note">Conditions you offer (each lowers the rate the partner asks):</div>
-            <div class="conds">${condBoxes}</div></div>
-        <div class="wide"><button id="btn-propose" class="primary">Propose</button>
-            <span id="p-hint" class="note"></span></div></div>`;
+            <button class="small preset" data-loan="500,25,24" title="500 mln zł over 25 years with two years of interest only: light instalments, more interest in all">${icon('anchor', 14)} Long and patient</button></div>
+        <div class="pf-fields">
+          ${field('f-amount', 'coin', 'Amount, mln zł', '<input id="p-amount" type="number" value="200" min="10" step="10">')}
+          ${field('f-rate', 'growth', '<span class="f-rate-l">Interest % a year</span>', '<input id="p-rate" type="number" value="7" min="0" max="30" step="0.25">')}
+          ${field('', 'scroll', 'Years', '<input id="p-years" type="number" value="15" min="1" max="40">')}
+          ${field('f-grace', 'star', 'Grace, months', '<input id="p-grace" type="number" value="12" min="0" max="60">')}
+          ${field('f-tariff hidden', 'anchor', 'Tariff cut %', '<input id="p-tariff" type="number" value="20" min="5" max="50" step="5">')}
+          ${field('f-sector hidden', 'factory', 'Sector', `<select id="p-sector">${Object.entries(state.derived.sectors).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>`)}
+        </div>
+        <div id="p-preview" class="projection"></div>
+        <div class="pf-conds"><span class="note">Conditions we offer (each lowers the rate):</span> ${condBoxes}</div>
+        <div class="pf-go"><button id="btn-propose" class="primary">${icon('scroll', 14)} Propose</button><span id="p-hint" class="talks"></span></div>`;
+    const preview = () => {
+        const t = $('p-type').value;
+        const P = parseFloat($('p-amount').value) || 0, rate = (parseFloat($('p-rate').value) || 0) / 100;
+        const months = Math.round((parseFloat($('p-years').value) || 0) * 12), grace = Math.min(months, parseInt($('p-grace').value, 10) || 0);
+        let s = '';
+        if (t === 'loan' && P > 0 && months > 0) {
+            const r = rate / 12, n = months - grace;
+            const pay = n <= 0 ? 0 : r ? (P * r) / (1 - Math.pow(1 + r, -n)) : P / n;
+            const total = P * r * grace + pay * n - P;
+            s = `${icon('money', 15)} ${grace ? `<b>${num(P * r, 1)}</b>/mo interest only for ${grace} months, then ` : ''}<b>${num(pay, 1)}</b>/mo for ${num(n / 12, 1)} years
+                · <span title="Interest paid over the whole loan">${num(total)} mln interest in all</span>`;
+        } else if (t === 'trade') {
+            s = `${icon('anchor', 15)} Both sides cut tariffs by ${num(parseFloat($('p-tariff').value) || 0)}%: more exports, less customs revenue.`;
+        } else if (t === 'concession' && P > 0) {
+            s = `${icon('factory', 15)} The investor puts in <b>${num(P)}</b> mln and takes ${num(rate * 100, 1)}% of it a year (${num(P * rate / 12, 1)}/mo) for ${num(months / 12)} years.`;
+        }
+        $('p-preview').innerHTML = s;
+        $('p-preview').classList.toggle('hidden', !s);
+    };
     const sync = () => {
         const t = $('p-type').value;
         document.querySelectorAll('.f-amount,.f-rate').forEach((e) => e.classList.toggle('hidden', t === 'trade'));
@@ -456,10 +481,15 @@ function buildProposeForm() {
         document.querySelector('.f-presets').classList.toggle('hidden', t !== 'loan');
         document.querySelector('.f-tariff').classList.toggle('hidden', t !== 'trade');
         document.querySelector('.f-sector').classList.toggle('hidden', t !== 'concession');
-        document.querySelector('.f-rate').firstChild.textContent = t === 'concession' ? 'Revenue share % / yr' : 'Interest % / yr';
+        document.querySelector('.f-rate-l').textContent = t === 'concession' ? 'Revenue share % a year' : 'Interest % a year';
+        document.querySelectorAll('[data-ptype]').forEach((b) => b.classList.toggle('on', b.dataset.ptype === t));
+        document.querySelectorAll('[data-lender]').forEach((b) => b.classList.toggle('on', b.dataset.lender === $('p-partner').value));
         const left = state.negotiations?.[$('p-partner').value] ?? 0;
-        $('p-hint').textContent = `Rounds of talks this month: ${left}/3`;
+        $('p-hint').innerHTML = `Talks this month ${[0, 1, 2].map((i) => `<i class="${i < left ? 'used' : ''}"></i>`).join('')}`;
+        $('p-hint').title = `${left} of 3 rounds of talks with this partner used this month`;
+        preview();
     };
+    $('propose-form').querySelectorAll('[data-ptype]').forEach((b) => b.onclick = () => { $('p-type').value = b.dataset.ptype; sync(); });
     $('propose-form').querySelectorAll('[data-loan]').forEach((b) => b.onclick = () => {
         const [amount, years, grace] = b.dataset.loan.split(',');
         $('p-amount').value = amount;
@@ -469,9 +499,14 @@ function buildProposeForm() {
         const l = state.derived.lenders.find((x) => x.id === $('p-partner').value);
         if (l) $('p-rate').value = (Math.ceil(l.indicative_rate * 400) / 4).toFixed(2);
         $('propose-form').querySelectorAll('[data-loan]').forEach((x) => x.classList.toggle('on', x === b));
+        preview();
     });
+    $('propose-form').querySelectorAll('.pf-fields input').forEach((e) => e.oninput = preview);
     $('p-type').onchange = sync;
     $('p-partner').onchange = sync;
+    const first = state.derived.lenders.find((l) => l.free > 0) || state.derived.lenders[0];
+    if (first) $('p-partner').value = first.id;
+    for (const id of ['p-amount', 'p-rate', 'p-years', 'p-grace', 'p-tariff']) $(id).onchange = preview;
     sync();
     $('btn-propose').onclick = propose;
 }
@@ -1839,6 +1874,43 @@ function hemicycle(parties, shares) {
         return list[j]?.color || '#555';
     });
     return `<svg class="hemicycle" viewBox="0 0 200 106">${seats.map((s, i) => `<circle cx="${s.x.toFixed(1)}" cy="${s.y.toFixed(1)}" r="4.1" fill="${colour[i]}"/>`).join('')}</svg>`;
+}
+
+const DEAL_ICONS = { loan: 'coin', trade: 'anchor', concession: 'factory', arms: 'helmet', licence: 'flask' };
+
+const DEAL_NAMES = { loan: 'Loan', trade: 'Trade treaty', concession: 'Concession', arms: 'Arms', licence: 'Licence' };
+
+// termChips: the terms of a deal as chips, conditions as tags.
+
+function termChips(type, t) {
+    const c = [];
+    const chip = (ic, label, v, tip = '') => c.push(`<span class="chip" ${tip ? `title="${esc(tip)}"` : ''}>${icon(ic, 13)}<span>${label}</span><b>${v}</b></span>`);
+    if (type === 'loan') {
+        chip('coin', 'Amount', `${num(t.amount)} mln`);
+        chip('growth', 'Interest', `${num(t.interest_rate * 100, 2)}%`);
+        chip('scroll', 'Term', `${num(t.duration_months / 12, 0)} yrs`);
+        if (t.grace_months) chip('star', 'Grace', `${t.grace_months} mo`, 'Months of interest only before repayments start');
+    } else if (type === 'arms') {
+        const u = state.derived.unit_types.find((x) => x.id === t.sector);
+        chip('helmet', esc(u?.name || t.sector), `${t.quantity} ×`);
+        chip('coin', 'Price', `${num(t.amount)} mln`);
+        if (t.duration_months) { chip('growth', 'Interest', `${num(t.interest_rate * 100, 2)}%`); chip('scroll', 'Credit', `${num(t.duration_months / 12)} yrs`); }
+        else chip('money', 'Paid', 'in cash');
+    } else if (type === 'licence') {
+        chip('flask', esc(state.derived.techs.find((x) => x.id === t.sector)?.name || t.sector), `${num(t.amount)} mln`);
+    } else if (type === 'trade') {
+        chip('anchor', 'Tariffs', `−${num(t.tariff_cut * 100)}%`);
+        chip('scroll', 'Term', `${num(t.duration_months / 12, 0)} yrs`);
+    } else {
+        chip('factory', esc(state.derived.sectors[t.sector] || t.sector), `${num(t.amount)} mln`);
+        chip('growth', 'To the investor', `${num(t.interest_rate * 100, 1)}%/yr`);
+        chip('scroll', 'Term', `${num(t.duration_months / 12, 0)} yrs`);
+    }
+    for (const k of t.conditions || []) {
+        const x = state.derived.conditions[k];
+        c.push(`<span class="tag cond" title="${esc(x?.description)}">${esc(x?.name || k)}</span>`);
+    }
+    return `<div class="chips">${c.join('')}</div>`;
 }
 
 // ---------- report, goals, tutorial ----------

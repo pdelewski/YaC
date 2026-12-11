@@ -636,3 +636,49 @@ details.sect > summary:hover { background: rgba(212,169,74,0.07); }
 .switch button.on { background: #5a4520; border-color: var(--accent); color: #ffe3a0; }
 .loyalty { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .loyalty .eco-bar { grid-template-columns: 16px 150px 1fr 30px; }
+
+/* Agreements */
+.no-offers { color: var(--muted); font-size: 12.5px; margin: 4px 0 8px; display: flex; align-items: center; gap: 6px; }
+.offers { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.offer-card { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 7px;
+    background: rgba(212,169,74,0.08); border: 1px solid var(--accent); box-shadow: 0 0 14px rgba(212,169,74,0.12); }
+.oc-ic { color: var(--accent); display: flex; justify-content: center; }
+.offer-card .row { display: flex; gap: 8px; align-items: center; justify-content: flex-start; }
+.offer-card .note { margin-top: 3px; }
+.oc-btns { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.lender-head { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
+.lenders { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-bottom: 10px; }
+.lender { display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-align: left; padding: 7px 9px; border-radius: 6px; }
+.lender.on { border-color: var(--accent); background: #4a3a1c; }
+.lender.full { opacity: 0.55; }
+.ln-name { font-weight: bold; } .ln-rate { font-size: 20px; color: var(--accent); line-height: 1.1; }
+.lender .track { height: 5px; } .lender .track i { background: #6fae5b; }
+.ln-free, .ln-cond { font-size: 10.5px; color: var(--muted); }
+.pf-top { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.pf { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--muted); position: relative; }
+.pf > svg { position: absolute; left: 0; top: 2px; } .pf > span { padding-left: 17px; }
+.pf input, .pf select { min-width: 0; }
+.pf-type { flex: 1; min-width: 300px; }
+.f-presets { margin: 8px 0 4px; }
+.pf-fields { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 6px 0; }
+.pf-fields .hidden { display: none; }
+#p-preview { margin: 6px 0; }
+.pf-conds { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 6px 0; }
+.cond-toggle { display: inline-flex; align-items: center; padding: 3px 9px; border: 1px solid var(--line); border-radius: 12px; font-size: 12px; cursor: pointer; }
+.cond-toggle input { display: none; }
+.cond-toggle:has(input:checked) { background: #5a4520; border-color: var(--accent); color: #ffe3a0; }
+.cond-toggle:has(input:checked)::before { content: '✓ '; white-space: pre; }
+.pf-go { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.talks { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+.talks i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--accent); display: inline-block; }
+.talks i.used { background: var(--accent); }
+.deals { display: flex; flex-direction: column; gap: 5px; }
+.deal-card { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; padding: 6px 9px; border-radius: 6px;
+    background: rgba(0,0,0,0.16); border: 1px solid rgba(255,255,255,0.05); }
+.deal-card.off { opacity: 0.55; } .deal-card.missed { border-color: #a33; }
+.dc-ic { color: var(--accent); display: flex; justify-content: center; }
+.deal-card .row { display: flex; gap: 8px; align-items: baseline; justify-content: flex-start; }
+.deal-card .chips { margin: 3px 0; }
+.deal-card .track { display: block; height: 5px; } .deal-card .track i { background: #6fae5b; }
+.dc-figs { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 3px; } .dc-figs b { color: var(--text); }
+.dc-btns { display: flex; flex-direction: column; gap: 3px; }
