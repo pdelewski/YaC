@@ -296,11 +296,9 @@ func (r *recorder) germanWar() {
 				continue
 			}
 			label := strings.SplitN(Postures[posture], ":", 2)[0]
-			sel := fmt.Sprintf(`#tab-war [data-posture="%s"]`, w.Enemy)
-			fill := map[string]string{sel: posture}
-			r.click(pre, "War tab · "+w.Name, "war", "", WalkClick{Target: sel, Fill: fill, Action: "Choose the directive <b>" + htmlEsc(label) + "</b>", Why: htmlEsc(why)})
-			r.click(pre, "War tab · "+w.Name, "war", "", WalkClick{Target: fmt.Sprintf(`#tab-war [data-front="%s"]`, w.Enemy), Fill: fill,
-				Action: "Click <b>Apply</b>", Why: "The directive applies to the armies left to the general staff on this front."})
+			sel := fmt.Sprintf(`#tab-war [data-posture-set="%s"][data-posture-value="%s"]`, w.Enemy, posture)
+			r.click(pre, "War tab · "+w.Name, "war", "", WalkClick{Target: sel, Action: "Click the directive <b>" + htmlEsc(label) + "</b>",
+				Why: htmlEsc(why) + " The directive applies to the armies left to the general staff on this front."})
 			r.decided("%s: directive %s.", w.Name, htmlEsc(label))
 		}
 	}

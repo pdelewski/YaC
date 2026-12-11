@@ -706,8 +706,8 @@ func (r *recorder) policies() {
 			pre := r.capture()
 			if err := c.SetPolicy(k, v); err == nil {
 				name := strings.ReplaceAll(k, "_", " ")
-				r.click(pre, "Politics tab", "politics", "", WalkClick{Target: fmt.Sprintf(`#tab-politics [data-policy="%s"]`, k),
-					Action: fmt.Sprintf("Set <b>%s</b> to <b>%s</b>", name, v), Fill: map[string]string{fmt.Sprintf(`#tab-politics [data-policy="%s"]`, k): v},
+				r.click(pre, "Politics tab", "politics", "", WalkClick{Target: fmt.Sprintf(`#tab-politics [data-policy="%s"][data-value="%s"]`, k, v),
+					Action: fmt.Sprintf("Set <b>%s</b> to <b>%s</b>", name, v),
 					Why: who + " in the government demand it. A coalition partner whose demands are ignored leaves, and the government falls."})
 				r.decided("Policy: %s → %s.", name, v)
 			}
@@ -990,11 +990,9 @@ func (r *recorder) war() {
 				continue
 			}
 			label := strings.SplitN(Postures[posture], ":", 2)[0]
-			sel := fmt.Sprintf(`#tab-war [data-posture="%s"]`, w.Enemy)
-			fill := map[string]string{sel: posture}
-			r.click(pre, "War tab · "+w.Name, "war", "", WalkClick{Target: sel, Fill: fill, Action: "Choose the directive <b>" + htmlEsc(label) + "</b>", Why: why})
-			r.click(pre, "War tab · "+w.Name, "war", "", WalkClick{Target: fmt.Sprintf(`#tab-war [data-front="%s"]`, w.Enemy), Fill: fill,
-				Action: "Click <b>Apply</b>", Why: "The directive applies to the armies left to the general staff on this front."})
+			sel := fmt.Sprintf(`#tab-war [data-posture-set="%s"][data-posture-value="%s"]`, w.Enemy, posture)
+			r.click(pre, "War tab · "+w.Name, "war", "", WalkClick{Target: sel, Action: "Click the directive <b>" + htmlEsc(label) + "</b>",
+				Why: why + " The directive applies to the armies left to the general staff on this front."})
 			r.decided("%s: directive %s.", w.Name, htmlEsc(label))
 		}
 	}

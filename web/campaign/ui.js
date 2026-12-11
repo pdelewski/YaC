@@ -47,13 +47,13 @@ const Art = {
     sets: {},
     ready: null,
     load() {
-        this.ready = Promise.all(['events', 'tech', 'banners', 'buildings', 'portraits'].map((s) =>
+        this.ready = Promise.all(['events', 'tech', 'banners', 'buildings', 'portraits', 'units', 'goods', 'doctrines'].map((s) =>
             fetch(`img/${s}/index.json`).then((r) => (r.ok ? r.json() : [])).catch(() => [])
                 .then((ids) => { this.sets[s] = new Set(ids); })));
         return this.ready;
     },
     has(set, id) { return !!this.sets[set]?.has(id); },
-    url(set, id) { return `img/${set}/${id}.${set === 'tech' || set === 'buildings' ? 'png' : 'jpg'}`; },
+    url(set, id) { return `img/${set}/${id}.${['tech', 'buildings', 'units', 'goods'].includes(set) ? 'png' : 'jpg'}`; },
 };
 Art.load();
 
@@ -236,4 +236,41 @@ function advice(tab) {
 function buildingImg(type, size, extra = '') {
     return Art.has('buildings', type) ? `<img class="bld" src="${Art.url('buildings', type)}" width="${size}" height="${size}" alt="" ${extra}>`
         : `<span class="bld fallback" style="width:${size}px;height:${size}px" ${extra}>${icon('factory', size * 0.55)}</span>`;
+}
+
+// ---------- sections, tips, unit pictures ----------
+
+// section: a collapsible block that remembers whether it is open.
+const sectOpen = {};
+function section(id, title, ic, body, open = true, tip = '') {
+    const o = sectOpen[id] ?? open;
+    return `<details class="sect" data-sect="${id}" ${o ? 'open' : ''}><summary>${icon(ic, 17)}<span>${title}</span>${tip ? helpTip(tip) : ''}</summary><div class="sect-body">${body}</div></details>`;
+}
+function bindSections(root) {
+    root.querySelectorAll('details.sect').forEach((d) => d.addEventListener('toggle', () => { sectOpen[d.dataset.sect] = d.open; }));
+}
+// helpTip: a "?" with the explanation on hover.
+function helpTip(text) {
+    return `<span class="help-tip" title="${esc(text)}">?</span>`;
+}
+
+const UNIT_KIND_ICON = { infantry: 'helmet', cavalry: 'helmet', armour: 'tank', motorised: 'tank', artillery: 'sword', air: 'plane', airborne: 'plane' };
+// unitPic: the painted sprite of a formation for the nation played, or an icon.
+function unitPic(u, size) {
+    const kind = (typeof armyKinds !== 'undefined' && armyKinds[u.id]) || '';
+    const key = `${me()}_${kind}`;
+    if (kind && Art.has('units', key)) return `<img class="unit-pic" src="${Art.url('units', key)}" style="max-width:${size}px;max-height:${size * 0.8}px" alt="">`;
+    return `<span class="unit-pic fallback" style="width:${size}px;height:${size * 0.8}px">${icon(u.branch === 'navy' ? 'anchor' : UNIT_KIND_ICON[kind] || 'helmet', size * 0.45)}</span>`;
+}
+
+// strengthBars: our army against the other powers'.
+function strengthBars(ids) {
+    const max = Math.max(1, ...ids.map((id) => state.nations[id]?.military_stock || 0));
+    return `<div class="str-bars">${ids.map((id) => {
+        const n = state.nations[id];
+        const mine = id === me();
+        const cls = mine ? 'me' : n.relations < -20 ? 'foe' : n.relations > 30 ? 'friend' : '';
+        return `<div class="str-row ${cls}" title="${esc(nationName(id))}: ${num(n.military_stock)} · relations ${num(n.relations)}"><span class="l">${esc(nationName(id))}</span>
+            <span class="track"><i style="width:${(n.military_stock / max) * 100}%"></i></span><span class="v">${short(n.military_stock)}</span></div>`;
+    }).join('')}</div>`;
 }

@@ -502,78 +502,105 @@ function renderMilitary() {
     m.units = m.units || {};
     const d = state.derived;
     const p = state.nations[me()];
-    const ger = state.nations.GER, sov = state.nations.SOV;
-    const ratio = (x) => (p.military_stock > 0 ? x.military_stock / p.military_stock : 0);
-    let html = `<div class="card"><div class="row"><div><b>Military strength ${num(m.power)}</b>
-        · Germany ${num(ger.military_stock)} (${num(ratio(ger), 1)}×) · Soviet Union ${num(sov.military_stock)} (${num(ratio(sov), 1)}×)</div></div>
-        <div class="note">Military budget last month: ${num(state.last_budget.lines.military, 1)} mln zł · upkeep ${num(m.upkeep, 1)}
-        · free for training & production ${num(m.free, 1)} · reserves ${num(m.reserves, 2)} mln men · spare equipment ${num(m.stockpile)} mln zł</div>
-        ${m.free < 0 ? '<div class="neg">Upkeep exceeds the military budget: formations are being disbanded.</div>' : ''}</div>`;
+    // The strongest armies of the world next to ours.
+    const others = Object.keys(state.nations).filter((id) => id !== me() && state.nations[id].military_stock > 0)
+        .sort((a, b) => state.nations[b].military_stock - state.nations[a].military_stock).slice(0, 5);
+    let html = `<div class="card mil-head"><div class="mil-power"><span class="big">${short(m.power)}</span><span class="label">our strength</span></div>
+        ${strengthBars([me(), ...others])}</div>
+        <div class="chips mil-chips">
+          <span class="chip" title="Military budget last month">${icon('coin', 14)}<span>Budget</span><b>${num(state.last_budget.lines.military, 1)}</b></span>
+          <span class="chip ${m.free < 0 ? 'bad' : ''}" title="Upkeep of the formations">${icon('money', 14)}<span>Upkeep</span><b>${num(m.upkeep, 1)}</b></span>
+          <span class="chip ${m.free < 0 ? 'bad' : 'good'}" title="Left for training and production after upkeep">${icon('factory', 14)}<span>Free</span><b>${num(m.free, 1)}</b></span>
+          <span class="chip" title="Trained reservists, millions: they count much more once mobilised">${icon('people', 14)}<span>Reserves</span><b>${num(m.reserves, 2)} mln</b></span>
+          <span class="chip" title="Spare equipment, mln zł: it replaces war losses">${icon('helmet', 14)}<span>Spares</span><b>${short(m.stockpile)}</b></span>
+        </div>
+        ${m.free < 0 ? `<div class="projection bad">${icon('thermo', 15)} Upkeep exceeds the military budget: formations are being disbanded.</div>` : ''}`;
 
     if (state.tech.researched.nuclear_weapon) {
         const bombers = m.units.bomber || 0;
-        html += `<h3>☢ Atomic bombs</h3><div class="card nuke"><div class="row"><div><b>Bombs ready: ${m.nukes || 0}</b>
-            · bomber squadrons to carry them: ${num(bombers, bombers % 1 ? 1 : 0)}</div>
+        html += `<div class="card nuke"><div class="row"><div>${icon('atom', 18)} <b>Atomic bombs ready: ${m.nukes || 0}</b>
+            · bombers to carry them: ${num(bombers, bombers % 1 ? 1 : 0)}${helpTip('Paid from the treasury. A bomb is dropped from the War tab on an enemy army or capital, carried by a bomber squadron. The bomb also deters: a nuclear power is rarely attacked.')}</div>
             <div>${m.nuke_build ? `<span class="muted">Next bomb in ${m.nuke_build} month(s)</span>` :
             `<button id="btn-nuke-build" class="small">Build an atomic bomb · 300 mln zł, 6 months</button>`}</div></div>
-            <div class="note">Paid from the treasury. A bomb is dropped from the War tab on an enemy army or capital; ${bombers < 1 ? '<span class="neg">without a bomber squadron it cannot be delivered</span>' : 'a bomber squadron carries it'}.
-            The bomb also deters: a nuclear Poland is rarely attacked.</div></div>`;
+            ${bombers < 1 ? '<div class="note neg">Without a bomber squadron a bomb cannot be delivered.</div>' : ''}</div>`;
     }
-    html += `<h3>Doctrine & training</h3><div class="form-grid">
-        <label>Doctrine<select id="m-doctrine">${Object.entries(d.doctrines).map(([k, v]) =>
-            `<option value="${k}" ${k === m.doctrine ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
-        <label>Training share of free money (%)<input id="m-training" type="number" min="0" max="100" step="5" value="${Math.round(m.training_share * 100)}"></label>
-        <div><button id="m-policy">Apply</button></div>
-        <div class="note" id="m-doc-desc">${esc(d.doctrines[m.doctrine].description)}${m.doctrine_months > 0 ? ` Adapting: ${m.doctrine_months} months left (−10%).` : ''}</div></div>`;
 
-    html += `<h3>Forces</h3><table class="grid"><tr><th>Formation</th><th class="num">Count</th><th class="num">Quality</th>
-        <th class="num">Power</th><th class="num">Cost</th><th class="num">Upkeep/mo</th><th></th></tr>`;
+    // Doctrine: three cards; training as a slider.
+    const doc = militaryDraft.doctrine ?? m.doctrine;
+    const training = militaryDraft.training ?? Math.round(m.training_share * 100);
+    let body = `<div class="doc-cards">${Object.entries(d.doctrines).map(([k, v]) => `<button class="doc-card ${k === doc ? 'on' : ''}" data-doctrine="${k}" title="${esc(v.description)}">
+        ${Art.has('doctrines', k) ? `<img src="${Art.url('doctrines', k)}" alt="">` : ''}<b>${esc(v.name)}</b><span>${esc(v.description)}</span></button>`).join('')}</div>
+        <input type="hidden" id="m-doctrine" value="${doc}">
+        <div class="doc-train">${slider('m-training', `${icon('people', 14)} Training (share of the free money)`, training, 0, 100, 5, `${training}%`).replace('data-key="m-training"', 'id="m-training" data-key="m-training"')}
+        <button id="m-policy" class="${militaryDraft.doctrine !== undefined || militaryDraft.training !== undefined ? 'ok' : ''}">Apply</button></div>
+        ${m.doctrine_months > 0 ? `<div class="note">Adapting to the doctrine: ${m.doctrine_months} months left (−10%).</div>` : ''}`;
+    html += section('doctrine', 'Doctrine & training', 'stability', body, false, 'A change of doctrine takes months of adaptation, at −10%. Training spends part of the money left after upkeep on reservists.');
+
+    // Forces: a card per formation that can be built; the rest in one line.
+    const open = [], later = [];
     for (const u of d.unit_types) {
+        const locked = u.requires && !state.tech.researched[u.requires];
+        (locked && !(m.units[u.id] >= 0.05) ? later : open).push(u);
+    }
+    body = `<div class="unit-grid">${open.map((u) => {
         const n = m.units[u.id] || 0;
         const q = d.unit_quality[u.id];
         const locked = u.requires && !state.tech.researched[u.requires];
-        html += `<tr><td>${esc(u.name)}${u.tech_bonus && !state.tech.researched[u.tech_bonus] ?
-            ` <span class="muted" title="+30% with this technology">(${esc(d.techs.find((t) => t.id === u.tech_bonus)?.name)})</span>` : ''}</td>
-            <td class="num">${num(n, n % 1 ? 1 : 0)}</td><td class="num">${num(q * 100)}%</td><td class="num">${num(n * u.power * q)}</td>
-            <td class="num">${num(u.cost)}</td><td class="num">${num(u.upkeep, 1)}</td>
-            <td>${locked ? `<span class="muted">needs ${esc(d.techs.find((t) => t.id === u.requires)?.name)}</span>` :
-            `<button class="small" data-build="${u.id}" data-n="1">+1</button> <button class="small" data-build="${u.id}" data-n="5">+5</button>`}
-            ${n >= 1 ? `<button class="small danger" data-disband="${u.id}">−1</button>` : ''}</td></tr>`;
-    }
-    html += '</table>';
-    html += renderAir();
-    html += renderNavy();
+        const bonus = u.tech_bonus && !state.tech.researched[u.tech_bonus] ? d.techs.find((t) => t.id === u.tech_bonus)?.name : '';
+        return `<div class="unit-card ${n >= 0.05 ? 'has' : ''}" title="${esc(u.name)}: power ${num(n * u.power * q)} · cost ${num(u.cost)} mln zł · upkeep ${num(u.upkeep, 1)} a month${bonus ? ` · +30% with ${bonus}` : ''}">
+            ${unitPic(u, 64)}<div class="uc-name">${esc(u.name)}</div>
+            <div class="uc-count">${num(n, n % 1 ? 1 : 0)}</div>
+            <div class="uc-q" title="Quality ${num(q * 100)}%"><span class="track"><i style="width:${Math.min(1, q / 2.5) * 100}%"></i></span><span>${num(q * 100)}%</span></div>
+            <div class="uc-btns">${locked ? '' : `<button class="small" data-build="${u.id}" data-n="1">+1</button><button class="small" data-build="${u.id}" data-n="5">+5</button>`}
+            ${n >= 1 ? `<button class="small danger" data-disband="${u.id}">−1</button>` : ''}</div></div>`;
+    }).join('')}</div>`;
+    if (later.length) body += `<div class="note later">${icon('flask', 14)} Not yet: ${later.map((u) => `${esc(u.name)} <span class="muted">(${esc(d.techs.find((t) => t.id === u.requires)?.name)})</span>`).join(', ')}</div>`;
+    html += section('forces', 'Forces', 'helmet', body, true, 'Count, quality (training, equipment, technology) and buttons to order more. Hover a card for its power, cost and upkeep.');
+
+    const air = renderAir().replace(/<h3>.*?<\/h3>/, '');
+    if (air) html += section('air', 'Air force', 'plane', air, false);
+    const navy = renderNavy().replace(/<h3>.*?<\/h3>/, '');
+    if (navy) html += section('navy', 'Navy', 'anchor', navy, false);
 
     const ind = state.industry || {};
-    html += `<h3>Production queue (${m.queue.length})</h3>
-        <div class="note">Domestic capacity per month: ${Object.entries(BRANCH_NAMES).map(([b, name]) =>
-            `${name.toLowerCase()} ${num(ind.capacity?.[b] || 0)}`).join(' · ')} mln zł (Industry tab). What the factories cannot make
-        is bought abroad at +40%${ind.import_access < 1 ? ', now limited by the blockade' : ''}.</div>`;
-    html += m.queue.length ? m.queue.map((o, i) => {
+    body = m.queue.length ? `<div class="queue">${m.queue.map((o, i) => {
         const u = d.unit_types.find((x) => x.id === o.unit);
-        return `<div class="card"><div class="row"><span>${i + 1}. ${esc(u.name)}</span>
-            <button class="small danger" data-dequeue="${i}">Remove</button></div>
-            <div class="progress"><div style="width:${(o.progress / u.cost) * 100}%"></div></div></div>`;
-    }).join('') : '<div class="muted">Empty — free money buys spare equipment.</div>';
+        return `<div class="q-item" title="${esc(u.name)}: ${num(o.progress)} of ${num(u.cost)} mln zł">${unitPic(u, 36)}<span class="q-name">${i + 1}. ${esc(u.name)}</span>
+            <span class="track"><i style="width:${(o.progress / u.cost) * 100}%"></i></span><button class="small danger" data-dequeue="${i}">✕</button></div>`;
+    }).join('')}</div>` : '<div class="muted">Empty: free money buys spare equipment.</div>';
+    html += section('queue', `Production queue (${m.queue.length})`, 'factory', body, true,
+        `Domestic capacity a month: ${Object.entries(BRANCH_NAMES).map(([b, name]) => `${name.toLowerCase()} ${num(ind.capacity?.[b] || 0)}`).join(', ')} mln zł. What the factories cannot make is bought abroad at +40%${ind.import_access < 1 ? ', now limited by the blockade' : ''}.`);
 
-    html += '<h3>Arms market</h3><table class="grid"><tr><th>Seller</th><th>Formations</th><th>Production licences</th></tr>';
+    body = '<table class="grid"><tr><th>Seller</th><th>Formations</th><th>Production licences</th></tr>';
     for (const [id, cat] of Object.entries(d.arms_catalog)) {
         const n = state.nations[id];
         const units = cat.units.filter((o) => state.date.year >= o.from).map((o) =>
             `<button class="small" data-arms="${id}" data-item="${o.item}" data-price="${o.price}">${esc(d.unit_types.find((u) => u.id === o.item).name)} · ${num(o.price)}</button>`).join(' ');
         const lic = cat.licences.filter((o) => state.date.year >= o.from && !state.tech.researched[o.item]).map((o) =>
             `<button class="small" data-licence="${id}" data-item="${o.item}">${esc(d.techs.find((t) => t.id === o.item).name)} · ${num(o.price)}</button>`).join(' ');
-        html += `<tr><td>${esc(n.name)} <span class="muted">(${num(n.relations)})</span></td><td>${units || '—'}</td><td>${lic || '—'}</td></tr>`;
+        body += `<tr><td>${esc(nationName(id))} <span class="muted">(${num(n.relations)})</span></td><td>${units || '—'}</td><td>${lic || '—'}</td></tr>`;
     }
-    html += `</table><div class="note">Prices in mln zł per formation. Purchases can be paid in cash or on credit (an arms loan).
-        Licences give 70% of a technology's research at once.</div>`;
+    body += '</table>';
+    html += section('arms', 'Buy abroad', 'globe', body, false, 'Prices in mln zł a formation, paid in cash or on credit (an arms loan). A licence gives 70% of a technology at once.');
+
     const tab = $('tab-military');
     const scroll = tab.scrollTop;
     tab.innerHTML = loc(html);
     tab.scrollTop = scroll;
+    bindSections(tab);
 
     $('btn-nuke-build') && ($('btn-nuke-build').onclick = () => act('/military/nuke', {}));
-    $('m-policy').onclick = () => act('/military/policy', { doctrine: $('m-doctrine').value, training: (parseFloat($('m-training').value) || 0) / 100 });
+    tab.querySelectorAll('[data-doctrine]').forEach((b) => b.onclick = () => { militaryDraft.doctrine = b.dataset.doctrine; renderMilitary(); });
+    $('m-training').oninput = (e) => {
+        militaryDraft.training = +e.target.value;
+        e.target.closest('.slider-row').querySelector('.head span:last-child').textContent = `${e.target.value}%`;
+        $('m-policy').classList.add('ok');
+    };
+    $('m-policy').onclick = async () => {
+        const body = { doctrine: $('m-doctrine').value, training: (parseFloat($('m-training').value) || 0) / 100 };
+        militaryDraft.doctrine = militaryDraft.training = undefined;
+        await act('/military/policy', body);
+    };
     tab.querySelectorAll('[data-build]').forEach((b) => b.onclick = () => act('/military/queue', { unit: b.dataset.build, count: parseInt(b.dataset.n, 10) }));
     tab.querySelectorAll('[data-disband]').forEach((b) => b.onclick = () => confirm('Disband one formation? Its soldiers go to the reserve.') &&
         act('/military/disband', { unit: b.dataset.disband, count: 1 }));
@@ -595,6 +622,7 @@ function renderMilitary() {
         if (data) { setState(data.state); toast(`${data.result.outcome.toUpperCase()}: ${data.result.message}`); }
     });
 }
+const militaryDraft = {};
 
 const POLICY_LABELS = {
     land_reform: ['Land reform', { none: 'None', moderate: 'Moderate (parcellation with compensation)', radical: 'Radical (expropriation of estates)' }],
@@ -608,56 +636,65 @@ function renderPolitics() {
     const pol = state.politics;
     const d = state.derived;
     const party = (id) => d.parties.find((x) => x.id === id);
-    const bar = (shares) => `<div class="party-bar">${d.parties.filter((x) => (shares[x.id] || 0) > 0.003).map((x) =>
-        `<div style="width:${shares[x.id] * 100}%;background:${x.color}" title="${esc(x.name)} ${pct(shares[x.id])}"></div>`).join('')}</div>`;
-    const gov = pol.government.length ? pol.government.map((id) => esc(party(id).name)).join(' + ') : '<span class="neg">Non-party cabinet of experts</span>';
-    let html = `<div class="card"><div class="row"><div><b>${esc(REGIME_NAMES[pol.regime])}</b></div>
-        <div>${pol.regime === 'dictatorship' ? 'No elections' : `Next election: ${esc(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][pol.next_election.month - 1])} ${pol.next_election.year}`}</div></div>
-        <div>Government: ${gov}</div>
-        <table class="kv" style="margin-top:6px">
-        <tr><td>Legitimacy</td><td>${num(pol.legitimacy)}</td></tr>
-        <tr><td>Army loyalty</td><td>${num(pol.army_loyalty)}</td></tr>
-        <tr><td>Unrest (taxes lost in disloyal provinces)</td><td class="${pol.unrest > 0.01 ? 'neg' : ''}">${pct(pol.unrest)}</td></tr>
-        <tr><td>Coalition patience</td><td class="${pol.patience <= 2 ? 'neg' : ''}">${pol.patience} / 6 months</td></tr></table></div>`;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const gov = pol.government.length ? pol.government.map((id) => `<span class="swatch" style="background:${party(id).color}"></span>${esc(party(id).name)}`).join(' + ')
+        : '<span class="neg">Non-party cabinet of experts</span>';
+    const meter = (ic, label, v, max, cls, tip) => `<div class="pol-meter ${cls}" title="${esc(tip)}">${icon(ic, 18)}<div><div class="pm-v">${v}</div>
+        <span class="track"><i style="width:${Math.max(0, Math.min(1, max))*100}%"></i></span><div class="pm-l">${label}</div></div></div>`;
+    let html = `<div class="card pol-head"><div><div class="pol-regime">${esc(REGIME_NAMES[pol.regime])}</div>
+        <div class="pol-gov">${gov}</div>
+        <div class="note">${pol.regime === 'dictatorship' ? 'No elections' : `Next election: ${months[pol.next_election.month - 1]} ${pol.next_election.year}`}</div></div>
+        <div class="pol-meters">
+          ${meter('stability', 'Legitimacy', num(pol.legitimacy), pol.legitimacy / 100, pol.legitimacy < 35 ? 'bad' : pol.legitimacy < 55 ? 'warn' : 'good', 'How far people accept the government\'s right to rule.')}
+          ${meter('helmet', 'Army loyalty', num(pol.army_loyalty), pol.army_loyalty / 100, pol.army_loyalty < 40 ? 'bad' : pol.army_loyalty < 60 ? 'warn' : 'good', 'A disloyal army can make a coup when stability falls below 22.')}
+          ${meter('thermo', 'Unrest', pct(pol.unrest), pol.unrest * 5, pol.unrest > 0.01 ? 'bad' : 'good', 'Taxes lost in disloyal provinces.')}
+          ${meter('chain', 'Coalition patience', `${pol.patience}/6`, pol.patience / 6, pol.patience <= 2 ? 'bad' : 'good', 'Months the coalition still tolerates broken demands; at zero the government falls.')}
+        </div></div>`;
 
-    html += `<h3>Parties</h3><div class="note">Popular support</div>${bar(pol.support)}
-        ${pol.seats ? `<div class="note">Seats after the ${esc(pol.last_election)} election</div>${bar(pol.seats)}` : ''}
-        <table class="grid"><tr><th>Party</th><th class="num">Support</th><th class="num">Seats</th><th>Programme</th></tr>
-        ${d.parties.map((x) => `<tr><td><span class="swatch" style="background:${x.color}"></span>${esc(x.name)}${pol.government.includes(x.id) ? ' <span class="tag cond">govt</span>' : ''}</td>
-            <td class="num">${pct(pol.support[x.id])}</td><td class="num">${pol.seats ? pct(pol.seats[x.id] || 0) : '—'}</td>
-            <td class="muted">${esc(x.description)}</td></tr>`).join('')}</table>`;
+    // Parliament: seats as a hemicycle; support on hover.
+    const shares = pol.seats || pol.support;
+    let body = `<div class="parliament">${hemicycle(d.parties, shares)}<div class="party-legend">${d.parties.filter((x) => (pol.support[x.id] || 0) > 0.003 || (shares[x.id] || 0) > 0.003).map((x) =>
+        `<div class="pl-row ${pol.government.includes(x.id) ? 'gov' : ''}" title="${esc(x.description)}"><span class="swatch" style="background:${x.color}"></span>
+            <span class="pl-name">${esc(x.name)}${pol.government.includes(x.id) ? ' <span class="tag cond">govt</span>' : ''}</span>
+            <span class="pl-v" title="Seats">${pol.seats ? pct(pol.seats[x.id] || 0, 0) : '—'}</span><span class="pl-s" title="Support today">${pct(pol.support[x.id], 0)}</span></div>`).join('')}
+        <div class="note">${pol.seats ? `Seats after the ${esc(pol.last_election)} election · support today on the right` : 'Support today'}</div></div></div>`;
+    html += section('parliament', 'Parliament', 'stability', body, true, 'Hover a party for its programme.');
 
-    html += '<h3>Coalition demands</h3>';
-    html += d.demands.length ? d.demands.map((x) => `<div class="${x.met ? 'pos' : 'neg'}">${x.met ? '✓' : '✗'} ${esc(party(x.party).name)}: ${esc(x.text)}</div>`).join('') +
-        '<div class="note">Each broken demand costs stability every month and wears down the coalition\'s patience. When it runs out the government falls.</div>' :
-        '<div class="muted">No coalition to satisfy.</div>';
+    body = d.demands.length ? `<div class="chips">${d.demands.map((x) => `<span class="chip ${x.met ? 'good' : 'bad'}"><b>${x.met ? '✓' : '✗'}</b><span>${esc(party(x.party).name)}: ${esc(x.text)}</span></span>`).join('')}</div>`
+        : '<div class="muted">No coalition to satisfy.</div>';
+    html += section('demands', 'Coalition demands', 'scroll', body, true, 'Each broken demand costs stability every month and wears down the coalition\'s patience. When it runs out the government falls.');
 
-    html += '<h3>Policies</h3><div class="form-grid">';
+    body = '<div class="policies">';
     for (const [key, [label, names]] of Object.entries(POLICY_LABELS)) {
-        html += `<label>${label}<select data-policy="${key}">${d.policy_options[key].map((v) =>
-            `<option value="${v}" ${pol.policies[key] === v ? 'selected' : ''}>${esc(names[v])}</option>`).join('')}</select></label>`;
+        body += `<div class="policy"><div class="po-l">${label}</div><div class="switch">${d.policy_options[key].map((v) =>
+            `<button class="${pol.policies[key] === v ? 'on' : ''}" data-policy="${key}" data-value="${v}" title="${esc(names[v])}">${esc(names[v].split(' (')[0])}</button>`).join('')}</div></div>`;
     }
-    html += '</div>';
+    body += '</div>';
+    html += section('policies', 'Policies', 'scroll', body, true, 'Policies move party support and the loyalty of the provinces.');
 
-    html += `<h3>Regime</h3><div class="budget-buttons">
+    body = `<div class="budget-buttons">
         ${pol.regime !== 'dictatorship' ? '<button data-pact="early_election">Dissolve parliament</button>' : ''}
         ${pol.regime === 'democracy' ? '<button data-pact="authoritarian" title="Needs army loyalty ≥ 50">Strengthen the executive</button>' : ''}
         ${pol.regime !== 'dictatorship' ? '<button class="danger" data-pact="rule_by_decree" title="Needs army loyalty ≥ 60">Rule by decree</button>' : ''}
-        ${pol.regime !== 'democracy' ? '<button class="ok" data-pact="restore_democracy">Restore democracy</button>' : ''}</div>
-        <div class="note">A coup becomes possible when stability falls below 22 and the army is disloyal.</div>`;
+        ${pol.regime !== 'democracy' ? '<button class="ok" data-pact="restore_democracy">Restore democracy</button>' : ''}</div>`;
+    html += section('regime', 'Regime', 'stability', body, false, 'A coup becomes possible when stability falls below 22 and the army is disloyal.');
 
-    const provs = [...state.provinces].sort((a, b) => a.loyalty - b.loyalty);
-    html += `<h3>Loyalty of the provinces</h3><table class="grid"><tr><th>Province</th><th>Minorities</th><th class="num">Loyalty</th></tr>
-        ${provs.map((p) => `<tr><td>${esc(p.name)}</td><td class="muted">${Object.entries(p.minorities || {}).map(([k, v]) => `${k} ${pct(v, 0)}`).join(', ')}</td>
-            <td class="num ${p.loyalty < 40 ? 'neg' : ''}">${num(p.loyalty)}</td></tr>`).join('')}</table>`;
+    const provs = [...state.provinces].filter((p) => !p.ceded).sort((a, b) => a.loyalty - b.loyalty);
+    const disloyal = provs.filter((p) => p.loyalty < 40).length;
+    body = `<div class="loyalty">${provs.map((p) => `<div class="eco-bar ${p.loyalty < 40 ? 'bad' : p.loyalty < 60 ? 'warn' : 'good'}" title="${esc(p.name)}: loyalty ${num(p.loyalty)}${Object.keys(p.minorities || {}).length ? ' · minorities ' + Object.entries(p.minorities).map(([k, v]) => `${k} ${pct(v, 0)}`).join(', ') : ''}">
+        ${icon('flag', 14)}<span class="l">${esc(p.name)}</span><span class="track"><i style="width:${p.loyalty}%"></i></span><span class="v">${num(p.loyalty)}</span></div>`).join('')}</div>`;
+    html += section('loyalty', `Loyalty of the provinces${disloyal ? ` (${disloyal} disloyal)` : ''}`, 'flag', body, disloyal > 0, 'Below 40 a province is disloyal and its taxes are lost. Hover for its minorities.');
 
     const tab = $('tab-politics');
     const scroll = tab.scrollTop;
     tab.innerHTML = loc(html);
     tab.scrollTop = scroll;
-    tab.querySelectorAll('[data-policy]').forEach((s) => s.onchange = () => act('/politics/policy', { key: s.dataset.policy, value: s.value }));
+    bindSections(tab);
+    tab.querySelectorAll('[data-policy]').forEach((b) => b.onclick = () => !b.classList.contains('on') && act('/politics/policy', { key: b.dataset.policy, value: b.dataset.value }));
     tab.querySelectorAll('[data-pact]').forEach((b) => b.onclick = () => confirm(`${b.textContent}?`) && act('/politics/action', { action: b.dataset.pact }));
 }
+
+// hemicycle: a parliament of 100 seats in five arcs, parties left to right.
 
 const POSTURE_NAMES = { defend: 'Hold the line', attack: 'Offensive', delay: 'Fighting retreat' };
 const PEACE_TERMS = {
@@ -702,59 +739,64 @@ function renderIndustry() {
     if (!ind || !ind.goods) { tab.innerHTML = '<div class="muted">Industry needs the world map.</div>'; return; }
     const d = state.derived;
     const trade = state.last_budget.raw_trade || 0;
-    let html = `<div class="card"><div class="row">
-        <div><b>Raw-material trade:</b> ${num(ind.trade, 1)} mln zł/month
-          <span class="muted">(${trade >= 0 ? '+' : ''}${num(trade, 1)} compared with 1921, in the budget)</span></div>
-        <div>Imports possible: <span class="${ind.import_access < 1 ? 'neg' : ''}">${pct(ind.import_access, 0)}</span></div></div>
-        <div class="row"><div>Fuel for tanks and aircraft: <span class="${ind.fuel_factor < 0.995 ? 'neg' : 'pos'}">${pct(ind.fuel_factor, 0)}</span></div>
-        <div>Factories idle for lack of inputs: <span class="${ind.shortage > 0.005 ? 'neg' : ''}">${pct(ind.shortage, 0)}</span></div></div>
-        <div class="note">Mines and wells extract what a province has; power plants, steelworks and refineries turn it into power, steel
-        and fuel for factories and armament works. In peacetime shortages are imported and surpluses exported. In wartime the sea
-        is closed: only friendly neighbours can supply, plants in occupied provinces stop, and a fuel shortage grounds tanks and
-        aircraft. Build plants from a province's panel on the map; move them away from the border with "Evacuate".</div></div>`;
+    let html = `<div class="chips ind-chips">
+        <span class="chip ${trade >= 0 ? 'good' : 'bad'}" title="Raw-material trade: ${num(ind.trade, 1)} mln zł a month; ${trade >= 0 ? '+' : ''}${num(trade, 1)} against 1921, in the budget">${icon('anchor', 14)}<span>Trade</span><b>${trade >= 0 ? '+' : ''}${num(trade, 1)}</b></span>
+        <span class="chip ${ind.import_access < 1 ? 'bad' : 'good'}" title="How much of what we lack can be imported (wartime blockades close the sea)">${icon('globe', 14)}<span>Imports</span><b>${pct(ind.import_access, 0)}</b></span>
+        <span class="chip ${ind.fuel_factor < 0.995 ? 'bad' : 'good'}" title="Fuel for tanks and aircraft: a shortage grounds them">${icon('tank', 14)}<span>Fuel for the army</span><b>${pct(ind.fuel_factor, 0)}</b></span>
+        <span class="chip ${ind.shortage > 0.005 ? 'bad' : 'good'}" title="Factories idle for lack of inputs">${icon('factory', 14)}<span>Idle for lack of inputs</span><b>${pct(ind.shortage, 0)}</b></span>
+        ${helpTip('Mines and wells extract what a province has; power plants, steelworks and refineries turn it into power, steel and fuel for factories and armament works. In peacetime shortages are imported and surpluses exported. In wartime the sea is closed: only friendly neighbours can supply, plants in occupied provinces stop, and a fuel shortage grounds tanks and aircraft. Build plants from a province\'s panel on the map.')}</div>`;
 
-    html += `<h3>Goods (units per month)</h3><table class="grid"><tr><th>Good</th><th class="num">Production</th><th class="num">Demand</th>
-        <th class="num">Imports</th><th class="num">Exports</th><th class="num">Supplied</th><th class="num">Price</th></tr>`;
-    for (const g of d.goods) {
+    // Goods: a tile each, with supply against demand.
+    let body = `<div class="goods">${d.goods.map((g) => {
         const s = ind.goods[g.id];
-        html += `<tr><td>${esc(g.name)}${g.id === 'fuel' && s.military_use ? ` <span class="muted">(army ${num(s.military_use, 1)})</span>` : ''}</td>
-            <td class="num">${num(s.production, 1)}</td><td class="num">${num(s.demand, 1)}</td>
-            <td class="num">${s.imports > 0.05 ? num(s.imports, 1) : '—'}</td><td class="num">${s.exports > 0.05 ? num(s.exports, 1) : '—'}</td>
-            <td class="num ${s.satisfied < 0.999 ? 'neg' : ''}">${pct(s.satisfied, 0)}</td><td class="num">${g.price ? num(g.price, 1) : 'not traded'}</td></tr>`;
-    }
-    html += '</table>';
+        const art = GOOD_ART[g.id] || g.id;
+        const pic = Art.has('goods', art) ? `<img src="${Art.url('goods', art)}" alt="">` : icon('factory', 30);
+        const short_ = s.satisfied < 0.999;
+        return `<div class="good-tile ${short_ ? 'short' : ''}" title="${esc(g.name)}: produced ${num(s.production, 1)}, needed ${num(s.demand, 1)}${s.imports > 0.05 ? `, imported ${num(s.imports, 1)}` : ''}${s.exports > 0.05 ? `, exported ${num(s.exports, 1)}` : ''}${g.price ? ` · price ${num(g.price, 1)}` : ' · not traded'}${g.id === 'fuel' && s.military_use ? ` · the army uses ${num(s.military_use, 1)}` : ''}">
+            ${pic}<div class="g-name">${esc(g.name)}</div>
+            <div class="g-flow"><b>${num(s.production)}</b><span>/ ${num(s.demand)}</span></div>
+            <span class="track"><i style="width:${Math.min(1, s.satisfied) * 100}%"></i></span>
+            <div class="g-sup">${pct(s.satisfied, 0)} supplied${s.imports > 0.05 ? ` · ${icon('anchor', 11)} in` : ''}${s.exports > 0.05 ? ` · ${icon('anchor', 11)} out` : ''}</div></div>`;
+    }).join('')}</div>`;
+    html += section('goods', 'Goods', 'factory', body, true, 'Units a month: production against demand. Hover a good for imports, exports and price.');
 
-    html += `<h3>Military production capacity (mln zł per month)</h3><table class="grid"><tr><th>Branch</th><th class="num">Capacity</th>
-        <th class="num">Used last month</th></tr>`;
-    for (const [b, name] of Object.entries(BRANCH_NAMES)) {
-        html += `<tr><td>${name}</td><td class="num">${num(ind.capacity?.[b] || 0, 1)}</td><td class="num">${num(ind.capacity_used?.[b] || 0, 1)}</td></tr>`;
-    }
-    html += `</table><div class="note">Formations beyond domestic capacity are bought abroad at +40%${ind.import_access < 1 ? ' — now only as far as imports reach' : ''}.
-        Last month abroad: ${num(ind.arms_imports || 0, 1)} mln zł.</div>`;
+    body = Object.entries(BRANCH_NAMES).map(([b, name]) => {
+        const cap = ind.capacity?.[b] || 0, used = ind.capacity_used?.[b] || 0;
+        return `<div class="eco-bar" title="${name}: used ${num(used, 1)} of ${num(cap, 1)} mln zł a month">${icon(b === 'air' ? 'plane' : b === 'navy' ? 'anchor' : b === 'armour' ? 'tank' : 'helmet', 16)}
+            <span class="l">${name}</span><span class="track"><i style="width:${cap ? Math.min(1, used / cap) * 100 : 0}%"></i></span><span class="v">${num(cap)}</span></div>`;
+    }).join('') + `<div class="note">${icon('globe', 12)} Bought abroad last month: ${num(ind.arms_imports || 0, 1)} mln zł</div>`;
+    html += section('capacity', 'Arms production capacity', 'helmet', body, true,
+        `Mln zł a month; the bar is the part used last month. Formations beyond domestic capacity are bought abroad at +40%${ind.import_access < 1 ? ', now only as far as imports reach' : ''}.`);
 
+    // Plants: each province's buildings; a plant can be moved with "Move…".
     const provs = (state.provinces || []).filter((p) => !p.ceded);
-    html += `<h3>Plants by province</h3><table class="grid"><tr><th>Province</th><th>Plants (level · working)</th><th>Resources</th><th>Evacuate</th></tr>`;
+    body = '<div class="plant-provs">';
     for (const p of provs) {
         const list = plantList(p);
         const held = provinceHeld(p);
         const movable = list.filter(([t]) => !d.plant_types.find((x) => x.id === t)?.resource);
-        html += `<tr><td>${esc(p.name)}${held ? '' : ' <span class="neg">occupied</span>'}</td>
-            <td>${list.map(([t, n]) => { const w = plantWorking(t, p);
-                return `<span class="plant-chip ${w < 0.999 ? 'idle' : ''}" title="${pct(w, 0)} working">${esc(plantName(t))} ${n}</span>`; }).join(' ') || '<span class="muted">—</span>'}</td>
-            <td class="muted">${esc((p.resources || []).join(', ') || '—')}</td>
-            <td>${held && movable.length ? `<select data-ev-type="${p.region}">${movable.map(([t]) => `<option value="${t}">${esc(plantName(t))}</option>`).join('')}</select>
+        if (!list.length && !(p.resources || []).length) continue;
+        body += `<div class="plant-prov ${held ? '' : 'occupied'}"><div class="pp-name">${esc(p.name)}${held ? '' : ' <span class="tag bad">occupied</span>'}
+            ${(p.resources || []).length ? `<span class="pp-res">${p.resources.map((r) => Art.has('goods', GOOD_ART[r] || r) ? `<img src="${Art.url('goods', GOOD_ART[r] || r)}" title="Deposits: ${esc(r)}" alt="">` : esc(r)).join('')}</span>` : ''}</div>
+            <div class="built-row">${list.map(([t, n]) => { const w = plantWorking(t, p);
+                return `<div class="built ${w < 0.5 ? 'idle' : ''}" title="${esc(plantName(t))}: level ${n}, ${pct(w, 0)} working">${buildingImg(t, 40)}<b>${n}</b></div>`; }).join('')}</div>
+            ${held && movable.length ? `<details class="move-plant"><summary class="small">Move…</summary><div>
+                <select data-ev-type="${p.region}">${movable.map(([t]) => `<option value="${t}">${esc(plantName(t))}</option>`).join('')}</select>
                 → <select data-ev-to="${p.region}">${provs.filter((q) => q !== p && provinceHeld(q)).map((q) =>
                     `<option value="${q.region}">${esc(q.name)}</option>`).join('')}</select>
-                <button class="small" data-evacuate="${p.region}">Move</button>` : ''}</td></tr>`;
+                <button class="small" data-evacuate="${p.region}">Move</button></div></details>` : ''}</div>`;
     }
-    html += '</table><div class="note">Moving a plant takes three months by rail and costs 30% of its price; it does not work meanwhile. Mines and wells stay where the deposits are.</div>';
+    body += '</div>';
     if ((ind.relocations || []).length) {
-        html += '<h3>In transit</h3>' + ind.relocations.map((r) =>
-            `<div>${esc(plantName(r.type))}: ${esc(regionName(r.from))} → ${esc(regionName(r.to))}, ${r.months_left} months left</div>`).join('');
+        body += '<div class="note">In transit: ' + ind.relocations.map((r) =>
+            `${esc(plantName(r.type))} ${esc(regionName(r.from))} → ${esc(regionName(r.to))} (${r.months_left} mo)`).join(' · ') + '</div>';
     }
+    html += section('plants', 'Plants by province', 'factory', body, true,
+        'Greyed buildings stand idle. Moving a plant away from the border takes three months by rail and costs 30% of its price; it does not work meanwhile. Mines and wells stay where the deposits are.');
     const scroll = tab.scrollTop;
     tab.innerHTML = loc(html);
     tab.scrollTop = scroll;
+    bindSections(tab);
     tab.querySelectorAll('[data-evacuate]').forEach((b) => b.onclick = () => {
         const r = b.dataset.evacuate;
         const type = tab.querySelector(`[data-ev-type="${r}"]`).value;
@@ -992,37 +1034,20 @@ function renderArmies() {
     if (!d.armies) return '';
     const polish = (mapView?.m?.regions || []).map((r, i) => i).filter((i) => i > 0 &&
         (state.region_control?.[i] ? state.region_control[i] === me() : mapView.m.regions[i].owner === me()));
-    let html = `<h3>Armies</h3>
-        <div class="howto"><b>How to attack</b><ol>
-          <li>Poland must be at war with the enemy: <b>Declare war</b> at the bottom of this tab (or wait to be attacked).</li>
-          <li>On the <b>Map</b>, click your army's card. Red arrows and <b>⚔ Attack</b> markers show the enemy provinces it can attack
-              (those next to it); hover one to compare strengths, click it to attack. Or click an enemy province (red diamond) to see
-              which armies can attack it.</li>
-          <li>Read the <b>forecast</b> in the army's panel (odds, chance, losses, and why), then press <b>Week ▶</b> to fight one week and see,
-              or <b>End month</b> for all four. The army advances if it wins; armies ordered to the same province attack together.</li>
-          <li>Further away: move the army first (click a Polish province). From a port, <b>🚢 land</b> on an enemy coast once a fleet holds
-              the sea there (Military tab, Navy); <b>🪂 airborne</b> armies drop up to four provinces beyond the front.</li>
-        </ol></div>
-        <div class="note">Armies left to the <b>general staff</b> (AUTO) are deployed and ordered automatically, attacking when the front's
-        directive is Offensive; any order you give takes an army under your command. Formations not in any army form the garrison,
-        spread over the country with the borders manned first.</div>
-        <div class="note"><b>Holding</b> armies also back up the neighbouring provinces: when one is attacked they join its defence with half
-        their strength (each to one battle a week, the most dangerous first), and if one falls they counter-attack at once when the odds are good.
-        A central position can cover several provinces; the enemy, meanwhile, strikes worn-out and cut-off armies.</div>
-        <div class="note"><b>Organisation</b> falls when an army attacks (more when the attack fails), defends or marches, and recovers
-        when it holds in a quiet week (−50% attack at 0%). An army that rested a week before attacking strikes 10% harder. At war, <b>Week ▶</b>
-        fights one week at a time so you can change orders between rounds.</div>
-        <table class="grid"><tr><th>Army</th><th>Location</th><th>Orders</th><th class="num">Strength</th><th>Organisation</th><th></th></tr>`;
+    let html = '<div class="army-list">';
     for (const a of d.armies) {
-        html += `<tr class="${selectedArmy === a.id ? 'selected' : ''}"><td><b>${esc(a.name)}</b>${a.supplied === false ? ' <span class="neg">cut off</span>' : ''}</td>
-            <td>${esc(a.location_name)}</td><td>${armyOrderText(a)}${a.report ? `<div class="note">${esc(a.report)}</div>` : ''}</td>
-            <td class="num">${num(a.strength)}</td>
-            <td>${orgBar(a)}</td>
-            <td><button class="small" data-army-map="${a.id}">On map</button>
+        const kind = armyMix(a.units)[0]?.kind;
+        const pic = kind && Art.has('units', `${me()}_${kind}`) ? `<img class="unit-pic" src="${Art.url('units', `${me()}_${kind}`)}" alt="">` : `<span class="unit-pic fallback">${icon('helmet', 20)}</span>`;
+        html += `<div class="army-card ${selectedArmy === a.id ? 'selected' : ''} ${a.supplied === false ? 'cut' : ''}">${pic}
+            <div class="ac-main"><div class="ac-name"><b>${esc(a.name)}</b>${a.auto ? ' <span class="tag">auto</span>' : ''}${a.supplied === false ? ' <span class="tag bad">cut off</span>' : ''}</div>
+              <div class="ac-where">${icon('flag', 12)} ${esc(a.location_name)} · ${armyOrderText(a)}</div>
+              ${a.report ? `<div class="note">${esc(a.report)}</div>` : ''}</div>
+            <div class="ac-str"><b>${short(a.strength)}</b>${orgBar(a)}</div>
+            <div class="ac-btns"><button class="small" data-army-map="${a.id}">On map</button>
                 <button class="small" data-army-edit="${a.id}">${openArmy === a.id ? 'Close' : 'Formations'}</button>
-                ${a.auto ? '' : `<button class="small" data-army-auto="${a.id}" title="Hand the army back to the general staff">Auto</button>`}</td></tr>`;
+                ${a.auto ? '' : `<button class="small" data-army-auto="${a.id}" title="Hand the army back to the general staff">Auto</button>`}</div></div>`;
         if (openArmy === a.id) {
-            html += `<tr><td colspan="6"><table class="grid"><tr><th>Formation</th><th class="num">In army</th><th class="num">Garrison</th><th></th></tr>`;
+            html += `<div class="army-edit"><table class="grid"><tr><th>Formation</th><th class="num">In army</th><th class="num">Garrison</th><th></th></tr>`;
             for (const t of d.unit_types.filter((t) => t.branch !== 'navy')) {
                 const inArmy = a.units[t.id] || 0, pool = d.garrison[t.id] || 0;
                 if (inArmy < 0.05 && pool < 0.05) continue;
@@ -1032,10 +1057,10 @@ function renderArmies() {
                     <button class="small" data-assign="${a.id}" data-unit="${t.id}" data-count="${n999(pool)}" ${pool < 0.05 ? 'disabled' : ''}>all</button></td></tr>`;
             }
             html += `</table><div class="row" style="margin-top:6px"><div class="note">${unitSummary(a.units)}</div>
-                <button class="small danger" data-army-disband="${a.id}">Disband army</button></div></td></tr>`;
+                <button class="small danger" data-army-disband="${a.id}">Disband army</button></div></div>`;
         }
     }
-    html += `</table><div class="row" style="margin-top:6px"><div>Garrison: ${unitSummary(d.garrison)} · strength ${num(d.garrison_power)}</div></div>
+    html += `</div><div class="note" style="margin-top:6px">${icon('stability', 13)} Garrison: ${unitSummary(d.garrison)} · strength ${short(d.garrison_power)}</div>
         <div class="form-grid" style="margin-top:6px">
           <label>New army<input id="army-name" placeholder="e.g. Armia Kraków" maxlength="40"></label>
           <label>Formed in<select id="army-loc">${polish.map((r) => `<option value="${r}">${esc(regionName(r))}</option>`).join('')}</select></label>
@@ -1105,21 +1130,16 @@ function renderBattleReport() {
     const list = state.battles || [];
     if (!list.length) return '';
     const weeks = [...new Set(list.map((b) => b.week))].sort((a, b) => b - a);
-    let html = `<h3>Battles ${state.week ? `this month (week ${state.week} of 4)` : 'last month'}</h3>
-        <div class="note">Every fight of the month on the map, newest first. On the Map, battles are marked with crossed swords
-        (green: taken, blue: held, amber: our attack failed, red: lost); click one for the details.</div>`;
+    let html = '';
     for (const w of weeks) {
-        html += `<div class="battle-week"><b>Week ${w}</b>`;
+        html += `<div class="battle-week"><div class="bw-head">Week ${w}</div>`;
         list.forEach((b, i) => {
             if (b.week !== w) return;
-            const [res, cls, icon] = BATTLE_RESULT[b.result] || [b.result, '', '⚔'];
+            const [res, cls, ic] = BATTLE_RESULT[b.result] || [b.result, '', '⚔'];
             const { ours, theirs } = battleSides(b);
-            html += `<div class="battle-row res-${b.result}"><span>${icon} ${esc(battleTitle(b))}</span>
-                <span class="muted">${b.armies?.length ? esc(b.armies.join(', ')) : 'garrison'}</span>
-                <span>${num(ours)} vs ${num(theirs)}</span>
-                <span>losses ${num(b.our_loss, 1)} / ${num(b.enemy_loss, 1)}</span>
-                <span class="${cls}"><b>${res}</b></span>
-                <button class="small" data-battle="${i}" title="${esc(b.note)}">Show</button></div>`;
+            html += `<button class="battle-row2 res-${b.result}" data-battle="${i}" title="${esc(b.armies?.length ? b.armies.join(', ') : 'garrison')} · losses ours ${num(b.our_loss, 1)}, theirs ${num(b.enemy_loss, 1)}. ${esc(b.note)}">
+                <span class="br-ic">${ic}</span><span class="br-name">${esc(battleTitle(b))}</span>
+                <span class="br-odds">${short(ours)} : ${short(theirs)}</span><span class="br-res ${cls}">${res}</span></button>`;
         });
         html += '</div>';
     }
@@ -1286,89 +1306,79 @@ function renderWar() {
         html += `<div class="card result rejected"><b>The campaign is over.</b> ${esc(state.game_over_reason)}</div>`;
     }
     if (!d.fronts.length) {
-        html += `<div class="card"><b>Poland is at peace.</b>
-            <div class="note">Army in the field after mobilisation: ${num(d.war_power)} (peacetime strength ${num(state.military.power)}).
-            Reservists count for far more once mobilised.</div></div>`;
+        html += `<div class="card war-head"><div class="mil-power"><span class="big">${short(d.war_power)}</span><span class="label">mobilised</span></div>
+            <div><b>At peace.</b> Peacetime strength ${short(state.military.power)}; reservists count for far more once mobilised.</div></div>`;
     } else {
-        html += `<div class="card"><div class="row"><div><b>Mobilised army: ${num(d.war_power)}</b></div>
-            <div>Occupied: <span class="${d.occupied > 0 ? 'neg' : ''}">${pct(d.occupied)}</span> of the economy</div></div>
-            <div class="note ${d.fronts.every((f) => f.distant) ? 'hidden' : ''}">Each month is fought as four weekly rounds, province by province. The enemy concentrates on one or two
-            main thrusts (red diamonds with a light outline on the map); it breaks through where its local superiority is greatest,
-            and how often depends on its overall superiority. Armies in a fallen province fall back — or are destroyed if surrounded.</div></div>`;
+        html += `<div class="card war-head"><div class="mil-power"><span class="big">${short(d.war_power)}</span><span class="label">mobilised</span></div>
+            <div class="mil-power"><span class="big ${d.occupied > 0 ? 'neg' : ''}">${pct(d.occupied, 0)}</span><span class="label">economy occupied</span></div>
+            ${d.fronts.every((f) => f.distant) ? '' : helpTip('Each month is fought as four weekly rounds, province by province. The enemy concentrates on one or two main thrusts (red diamonds with a light outline on the map); it breaks through where its local superiority is greatest, and how often depends on its overall superiority. Armies in a fallen province fall back, or are destroyed if surrounded.')}</div>`;
     }
     for (const f of d.fronts) {
-        const ratio = f.enemy_front / Math.max(f.pol_front, 1);
+        const allies = f.allies && f.allies.length ? f.allies.map(nationName).join(', ') : 'none';
         if (f.distant) {
-            html += `<div class="card"><div class="row"><div class="title">${esc(f.name)} <span class="muted">since ${esc(f.start)}, month ${f.months || 0}</span></div>
-                <div>Pressure <span class="${f.pressure >= 0 ? 'pos' : 'neg'}">${num(f.pressure)}</span></div></div>
-                <div>Allies: ${f.allies && f.allies.length ? f.allies.map(nationName).join(', ') : '<span class="muted">none</span>'}</div>
-                <div><b>No land front.</b> The war is fought at sea, in the air and with money: destroyers, submarines, bombers,
-                fighters and missiles against the part of ${esc(f.enemy_name)}'s forces that can reach Poland.</div>
-                ${f.months ? `<div>At sea and in the air: ours <b>${num(f.pol_front)}</b> vs theirs <b>${num(f.enemy_front)}</b>
-                 (<span class="${ratio > 1.05 ? 'neg' : 'pos'}">${ratio >= 1.05 ? `enemy ${num(ratio, 1)}× stronger` : ratio <= 0.95 ? `we are ${num(1 / Math.max(ratio, 0.01), 1)}× stronger` : 'even'}</span>)
-                 · losses: ours ${num(f.pol_loss)}, theirs ${num(f.enemy_loss)}</div>` : '<div class="muted">The fighting begins with the next month.</div>'}
-                <div class="note">Each month the weaker side loses ships and aircraft, both raid each other's trade, and the war costs stability.
-                Pressure above 30 makes the enemy pay reparations; below −30 it dictates an indemnity; in between both tire of it.</div>
-                <div class="budget-buttons">${['white', 'indemnity', 'reparations'].map((k) =>
-                    `<button class="small" data-peace="${f.enemy}" data-terms="${k}" title="${esc(PEACE_TERMS[k][1])}">Offer: ${PEACE_TERMS[k][0]}</button>`).join('')}</div></div>`;
+            html += `<div class="card front"><div class="row"><div class="title">${esc(f.name)} <span class="muted">since ${esc(f.start)}, month ${f.months || 0}</span></div>
+                <span class="chip ${f.pressure >= 0 ? 'good' : 'bad'}" title="Above 30 the enemy pays reparations; below −30 it dictates an indemnity">Pressure <b>${num(f.pressure)}</b></span></div>
+                <div class="chips"><span class="chip">${icon('flag', 13)}<span>Allies</span><b>${esc(allies)}</b></span>
+                <span class="chip">${icon('anchor', 13)}<span>No land front: at sea, in the air, with money</span></span></div>
+                ${f.months ? tugBar(f.pol_front, f.enemy_front) + `<div class="note">Losses: ours ${num(f.pol_loss)}, theirs ${num(f.enemy_loss)}</div>` : '<div class="muted">The fighting begins with the next month.</div>'}
+                <div class="front-actions">${peaceMenu(f.enemy, ['white', 'indemnity', 'reparations'])}</div></div>`;
             continue;
         }
-        html += `<div class="card"><div class="row"><div class="title">${esc(f.name)} <span class="muted">since ${esc(f.start)}, week ${f.weeks}</span></div>
-            <div>War score <span class="${f.score >= 0 ? 'pos' : 'neg'}">${num(f.score)}</span></div></div>
-            <div>Allies: ${f.allies && f.allies.length ? f.allies.map(nationName).join(', ') : '<span class="muted">none</span>'}
-             · ${esc(f.enemy_name)} commits ${pct(f.commitment, 0)} of its army here</div>
-            ${f.weeks === 0 && !f.pol_front ? '<div class="muted">The fighting begins with the next month.</div>' : `<div>Our forces <b>${num(f.pol_front)}</b> vs enemy <b>${num(f.enemy_front)}</b>
-             (<span class="${ratio > 1.05 ? 'neg' : 'pos'}">${ratio >= 1.05 ? `enemy ${num(ratio, 1)}× stronger` : ratio <= 0.95 ? `we are ${num(1 / Math.max(ratio, 0.01), 1)}× stronger` : 'even'}</span>)
-             · losses: ours ${num(f.pol_loss)}, theirs ${num(f.enemy_loss)}</div>`}
-            ${f.air_report ? `<div>In the air ${skyBar(f.sky || 0)} ${esc(f.air_report)}</div>` : ''}
-            ${f.occupied.length ? `<div class="neg">Occupied by the enemy: ${f.occupied.map(esc).join(', ')}</div>` : ''}
-            ${f.taken.length ? `<div class="pos">Taken by Poland: ${f.taken.map(esc).join(', ')}</div>` : ''}
-            ${f.enemy_forces && f.enemy_forces.length ? `<div class="note">Intelligence (±20%): ${f.enemy_forces.slice().sort((a, b) => b.strength - a.strength)
-                .map((e) => `${e.thrust ? '<b class="neg">' : ''}${esc(e.name)} ${num(e.strength)}${e.thrust ? ' — main thrust</b>' : ''}`).join(' · ')}</div>` : ''}
-            <div class="form-grid" style="margin-top:6px">
-              <label>General staff directive<select data-posture="${f.enemy}">${Object.keys(d.postures).map((k) =>
-                  `<option value="${k}" ${f.posture === k ? 'selected' : ''}>${POSTURE_NAMES[k]}</option>`).join('')}</select></label>
-              <div><button data-front="${f.enemy}">Apply</button></div>
-              <div class="note">${esc(d.postures[f.posture])} Applies to armies left to the general staff on this front.</div>
+        const posture = Object.keys(d.postures).map((k) => `<button class="posture ${f.posture === k ? 'on' : ''}" data-posture-set="${f.enemy}" data-posture-value="${k}"
+            title="${esc(d.postures[k])}">${icon(POSTURE_ICONS[k] || 'flag', 15)} ${POSTURE_NAMES[k]}</button>`).join('');
+        html += `<div class="card front"><div class="row"><div class="title">${esc(f.name)} <span class="muted">since ${esc(f.start)}, week ${f.weeks}</span></div>
+            <span class="chip ${f.score >= 0 ? 'good' : 'bad'}" title="War score: what the peace can ask for">Score <b>${num(f.score)}</b></span></div>
+            ${f.weeks === 0 && !f.pol_front ? '<div class="muted">The fighting begins with the next month.</div>' : tugBar(f.pol_front, f.enemy_front)}
+            <div class="chips">
+              <span class="chip">${icon('flag', 13)}<span>Allies</span><b>${esc(allies)}</b></span>
+              <span class="chip" title="Share of its army the enemy commits here">${icon('helmet', 13)}<span>${esc(f.enemy_name)} commits</span><b>${pct(f.commitment, 0)}</b></span>
+              ${f.weeks ? `<span class="chip" title="Losses: ours / theirs">${icon('sword', 13)}<span>Losses</span><b class="neg">${short(f.pol_loss)}</b>/<b class="pos">${short(f.enemy_loss)}</b></span>` : ''}
+              ${f.air_report ? `<span class="chip" title="${esc(f.air_report)}">${icon('plane', 13)}<span>Sky</span>${skyBar(f.sky || 0)}</span>` : ''}
             </div>
+            ${f.occupied.length ? `<div class="chips">${f.occupied.map((n) => `<span class="chip bad">${icon('flag', 13)}<span>${esc(n)}</span></span>`).join('')}</div>` : ''}
+            ${f.taken.length ? `<div class="chips">${f.taken.map((n) => `<span class="chip good">${icon('flag', 13)}<span>${esc(n)}</span></span>`).join('')}</div>` : ''}
+            ${f.enemy_forces && f.enemy_forces.length ? `<div class="intel">${icon('scroll', 13)} <span class="muted">Intelligence (±20%):</span> ${f.enemy_forces.slice().sort((a, b) => b.strength - a.strength).slice(0, 6)
+                .map((e) => `<span class="${e.thrust ? 'thrust' : ''}" title="${e.thrust ? 'Main thrust' : ''}">${esc(e.name)} ${short(e.strength)}</span>`).join(' · ')}</div>` : ''}
+            <div class="front-actions"><div class="postures" title="Directive for the armies left to the general staff on this front">${posture}</div>
+              ${peaceMenu(f.enemy, Object.keys(PEACE_TERMS))}</div>
             ${state.tech.researched.nuclear_weapon && f.nuke_targets?.length ? `<div class="form-grid nuke" style="margin-top:6px">
               <label>☢ Atomic strike (${state.military.nukes || 0} ready)<select data-nuke-target="${f.enemy}">${f.nuke_targets.map((t) =>
                   `<option value="${t.region}">${t.kind === 'capital' ? 'Capital: ' + esc(t.name) : 'Army in ' + esc(t.name) + ' (' + num(t.strength) + ')'}</option>`).join('')}</select></label>
               <div><button class="danger" data-nuke="${f.enemy}" ${state.military.nukes > 0 && (state.military.units.bomber || 0) >= 1 ? '' : 'disabled'}>Drop the bomb</button></div>
-              <div class="note">Two bombs, or one on the capital, force a surrender. Every nation will turn against Poland; a nuclear enemy strikes back.</div>
-            </div>` : ''}
-            <div class="budget-buttons">${Object.entries(PEACE_TERMS).map(([k, [label, desc]]) =>
-                `<button class="small" data-peace="${f.enemy}" data-terms="${k}" title="${esc(desc)}">Offer: ${label}</button>`).join('')}</div></div>`;
+              <div class="note">Two bombs, or one on the capital, force a surrender. Every nation will turn against us; a nuclear enemy strikes back.</div>
+            </div>` : ''}</div>`;
     }
-    html += renderBattleReport();
-    html += renderArmies();
+    const battles = renderBattleReport();
+    if (battles) html += section('battles', `Battles ${state.week ? `this month (week ${state.week} of 4)` : 'last month'}`, 'sword', battles, true,
+        'Every fight of the month, newest first. On the map battles are crossed swords (green: taken, blue: held, amber: our attack failed, red: lost); click one for the details.');
+    const armies = renderArmies();
+    if (armies) html += section('armies', 'Armies', 'helmet', armies, true, ARMY_HELP);
     // Declaring war.
     const targets = state.nation_order.filter((id) => id !== me() && !(state.control || {})[id] &&
         !d.fronts.some((f) => f.enemy === id) && (state.free || ['GER', 'SOV', 'LTU', 'CZE', 'ROU', 'LVA', 'HUN'].includes(id)));
+    let other = '';
     // Free history: the wars between the powers can be joined.
     if (state.free && (state.ai_wars || []).length) {
-        html += `<h3>Wars between the powers</h3>`;
         for (const w of state.ai_wars) {
             const side = (ids) => ids.map(nationName).join(', ');
-            html += `<div class="card"><b>${esc(w.name)}</b> <span class="muted">since ${esc(w.start)}</span>
+            other += `<div class="card"><b>${esc(w.name)}</b> <span class="muted">since ${esc(w.start)}</span>
                 <div>${esc(side(w.side_a))} <span class="muted">against</span> ${esc(side(w.side_b))}</div>
                 <div class="budget-buttons"><button class="small danger" data-join="${w.id}" data-side="a">Join ${esc(nationName(w.side_a[0]))}'s side</button>
                 <button class="small danger" data-join="${w.id}" data-side="b">Join ${esc(nationName(w.side_b[0]))}'s side</button></div></div>`;
         }
+        html += section('aiwars', 'Wars between the powers', 'globe', other, false);
     }
-    html += `<h3>Declare war</h3><div class="budget-buttons">${targets.map((id) =>
-        `<button class="small danger" data-declare="${id}">${esc(nationName(id))}</button>`).join('')}</div>
-        <div class="note">Starting a war breaks any pact (everyone trusts Poland less), costs stability and is not covered by guarantees.
-        Allies decide for themselves whether to join.${state.free ? ' Free history: any nation can be attacked; with no land front the war is fought at sea, in the air and with money.' : ''}</div>`;
+    html += section('declare', 'Declare war', 'sword', `<div class="budget-buttons">${targets.map((id) =>
+        `<button class="small danger" data-declare="${id}">${esc(nationName(id))}</button>`).join('')}</div>`, false,
+        `Starting a war breaks any pact (everyone trusts us less), costs stability and is not covered by guarantees. Allies decide for themselves whether to join.${state.free ? ' Free history: any nation can be attacked; with no land front the war is fought at sea, in the air and with money.' : ''}`);
 
     const tab = $('tab-war');
     const scroll = tab.scrollTop;
     tab.innerHTML = loc(html);
     tab.scrollTop = scroll;
-    tab.querySelectorAll('[data-front]').forEach((b) => b.onclick = () => {
-        const id = b.dataset.front;
-        act('/war/front', { enemy: id, posture: tab.querySelector(`[data-posture="${id}"]`).value });
-    });
+    bindSections(tab);
+    tab.querySelectorAll('[data-posture-set]').forEach((b) => b.onclick = () =>
+        act('/war/front', { enemy: b.dataset.postureSet, posture: b.dataset.postureValue }));
     bindArmies(tab);
     tab.querySelectorAll('[data-battle]').forEach((b) => b.onclick = () => showBattle(+b.dataset.battle));
     tab.querySelectorAll('[data-peace]').forEach((b) => b.onclick = async () => {
@@ -1594,65 +1604,69 @@ function syncMap() {
 function renderWorld() {
     const d = state.derived;
     const treatiesWith = (id) => state.treaties.filter((t) => t.has_pol !== false && ((t.a === me() && t.b === id) || (t.b === me() && t.a === id)));
-    let html = `<div class="card"><div class="row"><div><b>Alignment: ${esc(d.alignment)}</b></div>
-        <div class="muted">Intermarium candidates: ${d.intermarium.map(nationName).join(', ')}</div></div></div>`;
+    let html = `<div class="chips"><span class="chip">${icon('flag', 14)}<span>Alignment</span><b>${esc(d.alignment)}</b></span>
+        ${d.intermarium.length ? `<span class="chip" title="Candidates for an Intermarium bloc">${icon('chain', 14)}<span>Intermarium</span><b>${d.intermarium.map(nationName).map(esc).join(', ')}</b></span>` : ''}</div>`;
 
-    html += `<h3>Threats</h3><table class="grid"><tr><th>Power</th><th class="num">Hostility</th><th class="num">Its force</th>
-        <th class="num">Our deterrence</th><th class="num">Ratio</th><th>War preparations</th><th>Assessment</th></tr>
-        ${d.threats.map((t) => `<tr><td><b>${esc(nationName(t.nation))}</b></td><td class="num">${num(t.hostility)}</td>
-            <td class="num">${num(t.force)}</td><td class="num">${num(t.deterrence)}</td>
-            <td class="num ${t.ratio > 1.5 ? 'neg' : 'pos'}">${num(t.ratio, 1)}×</td>
-            <td><div class="progress" style="width:120px"><div style="width:${t.tension}%;background:${t.tension >= 70 ? 'var(--red)' : 'var(--accent)'}"></div></div></td>
-            <td class="${t.tension >= 30 ? 'neg' : ''}">${esc(t.assessment)}</td></tr>`).join('')}</table>
-        <div class="note">Deterrence = our military strength plus allies' strength weighted by how reliable they are (France 30%, Britain 20%, neighbours 70–90%).
-        A power with territorial claims prepares for war when it is hostile and much stronger than our deterrence.</div>`;
+    if (d.threats.length) {
+        let body = `<div class="threats">${d.threats.map((t) => `<div class="threat ${t.tension >= 30 ? 'hot' : ''}">
+            <div class="row"><b>${esc(nationName(t.nation))}</b><span class="${t.tension >= 30 ? 'neg' : 'muted'}">${esc(t.assessment)}</span></div>
+            <div class="th-label"><span>Our deterrence</span><span>Its force</span></div>${tugBar(t.deterrence, t.force)}
+            <div class="th-prep" title="War preparations ${num(t.tension)}%"><span>War preparations</span><span class="track"><i style="width:${t.tension}%;background:${t.tension >= 70 ? '#d0503f' : 'var(--accent)'}"></i></span></div>
+            </div>`).join('')}</div>`;
+        html += section('threats', 'Threats', 'sword', body, true,
+            'Deterrence is our military strength plus our allies\' strength weighted by how reliable they are (France 30%, Britain 20%, neighbours 70–90%). A power with territorial claims prepares for war when it is hostile and much stronger than our deterrence.');
+    }
 
     if (d.world_wars.length) {
-        html += `<h3>Wars in the world</h3>${d.world_wars.map((w) => {
-            const pos = (w.progress + 100) / 2;
-            return `<div class="card"><div class="row"><b>${esc(w.name)}</b><span class="muted">since ${esc(w.start)}</span></div>
-                <div class="row"><span>${w.side_a.map(nationName).join(', ')} <span class="muted">(${num(w.strength_a)})</span></span>
-                <span>${w.side_b.map(nationName).join(', ')} <span class="muted">(${num(w.strength_b)})</span></span></div>
-                <div class="progress"><div style="width:${pos}%;background:var(--red)"></div></div>
-                ${w.taken?.length ? `<div class="note">Last month: ${w.taken.slice(0, 6).map(esc).join('; ')}${w.taken.length > 6 ? ` and ${w.taken.length - 6} more` : ''}.</div>` : ''}
-                ${w.front?.length ? `<button class="small" data-war-map="${w.id}">Show the front on the map</button>` : '<div class="note">No land front: fought at sea and in the air.</div>'}</div>`;
-        }).join('')}`;
+        const body = d.world_wars.map((w) => `<div class="card"><div class="row"><b>${esc(w.name)}</b><span class="muted">since ${esc(w.start)}</span></div>
+            <div class="th-label"><span>${w.side_a.map(nationName).map(esc).join(', ')}</span><span>${w.side_b.map(nationName).map(esc).join(', ')}</span></div>
+            ${tugBar(w.strength_a, w.strength_b).replace(/we are|enemy/g, (m) => (m === 'we are' ? 'left' : 'right'))}
+            ${w.taken?.length ? `<div class="note">Last month: ${w.taken.slice(0, 6).map(esc).join('; ')}${w.taken.length > 6 ? ` and ${w.taken.length - 6} more` : ''}.</div>` : ''}
+            ${w.front?.length ? `<button class="small" data-war-map="${w.id}">${icon('globe', 13)} Show the front on the map</button>` : '<div class="note">No land front: fought at sea and in the air.</div>'}</div>`).join('');
+        html += section('worldwars', 'Wars in the world', 'globe', body, true);
     }
-    html += `<h3>Nations</h3><table class="grid"><tr><th>Nation</th><th class="num">GDP</th><th class="num">Growth</th>
-        <th class="num">Military</th><th class="num">Relations</th><th>Treaties with Poland</th><th>Diplomacy</th></tr>`;
+
+    const cards = [], gone = [];
     for (const id of state.nation_order) {
         if (id === me()) continue;
         const n = state.nations[id];
-        const gone = state.control && state.control[id];
-        const rel = `<span class="${n.relations >= 0 ? 'pos' : 'neg'}">${num(n.relations)}</span>`;
-        const tr = treatiesWith(id).map((t) => `<span class="tag cond" title="${esc(t.name)} (since ${esc(t.since)})${t.against ? ' — only against ' + esc(nationName(t.against)) : ''}">${TREATY_NAMES[t.type]}${t.against ? '*' : ''}</span>
-            <button class="small danger" data-cancel-treaty="${t.id}" title="Denounce">✕</button>`).join(' ');
+        const by = state.control && state.control[id];
+        if (by) { gone.push(`${esc(nationName(id))} <span class="muted">(${esc(nationName(by))})</span>`); continue; }
+        const tr = treatiesWith(id).map((t) => `<span class="tag cond" title="${esc(t.name)} (since ${esc(t.since)})${t.against ? ' — only against ' + esc(nationName(t.against)) : ''}">${TREATY_NAMES[t.type]}${t.against ? '*' : ''}
+            <button class="x" data-cancel-treaty="${t.id}" title="Denounce">✕</button></span>`).join('');
         const w = d.willingness[id];
-        const btn = (typ, label) => {
+        const btn = (typ, label, ic) => {
             if (treatiesWith(id).some((t) => t.type === typ && !t.against)) return '';
             const x = w[typ];
-            if (x.reason && x.score <= -100) return `<button class="small" disabled title="${esc(x.reason)}">${label}</button>`;
+            if (x.reason && x.score <= -100) return `<button class="small" disabled title="${esc(label)}: ${esc(x.reason)}">${icon(ic, 13)} ${label}</button>`;
             const cls = x.score >= x.need ? 'ok' : '';
-            return `<button class="small ${cls}" data-treaty="${typ}" data-partner="${id}" title="Willingness ${num(x.score)} / needs ${num(x.need)}">${label}</button>`;
+            return `<button class="small ${cls}" data-treaty="${typ}" data-partner="${id}" title="${label}: willingness ${num(x.score)}, needs ${num(x.need)}${cls ? ' — likely to accept' : ''}">${icon(ic, 13)} ${label}</button>`;
         };
-        html += `<tr><td><b>${esc(n.name)}</b>${gone ? ` <span class="tag">annexed by ${esc(nationName(gone))}</span>` : ''}<div class="muted" style="font-size:12px">${esc(n.agenda)}</div></td>
-            <td class="num">${num(n.gdp)}</td><td class="num">${signed(n.gdp_growth)}</td><td class="num">${num(n.military_stock)}</td>
-            <td class="num">${rel}</td><td>${tr || '<span class="muted">—</span>'}</td>
-            <td>${gone ? '' : `<button class="small" data-mission="${id}" title="10 mln zł: relations +5">Mission</button>
-                ${btn('nonaggression', 'Pact')} ${btn('alliance', 'Alliance')} ${(w.guarantee.score > -100) ? btn('guarantee', 'Guarantee') : ''}
-                ${id === 'LTU' && !state.flags.wilno_compromise ? '<button class="small" data-wilno="1" title="Autonomy for Wilno: Lithuania +50, stability −6">Wilno compromise</button>' : ''}`}</td></tr>`;
+        const cls = n.relations <= -40 ? 'hostile' : n.relations >= 40 ? 'friendly' : '';
+        cards.push(`<div class="nation-card ${cls}" title="${esc(n.agenda)}">
+            <div class="row"><b>${esc(nationName(id))}</b><span class="nc-rel ${n.relations >= 0 ? 'pos' : 'neg'}">${n.relations >= 0 ? '+' : ''}${num(n.relations)}</span></div>
+            ${relBar(n.relations)}
+            <div class="nc-figs"><span title="GDP, mln zł a year · growth ${num(n.gdp_growth * 100, 1)}%">${icon('gdp', 12)} ${short(n.gdp)} <span class="${n.gdp_growth >= 0 ? 'pos' : 'neg'}">${n.gdp_growth >= 0 ? '▲' : '▼'}</span></span>
+              <span title="Military strength">${icon('helmet', 12)} ${short(n.military_stock)}</span></div>
+            ${tr ? `<div class="nc-treaties">${tr}</div>` : ''}
+            <div class="nc-btns"><button class="small" data-mission="${id}" title="Mission: 10 mln zł, relations +5">${icon('people', 13)} Mission</button>
+                ${btn('nonaggression', 'Pact', 'scroll')}${btn('alliance', 'Alliance', 'chain')}${(w.guarantee.score > -100) ? btn('guarantee', 'Guarantee', 'stability') : ''}
+                ${id === 'LTU' && !state.flags.wilno_compromise ? '<button class="small" data-wilno="1" title="Autonomy for Wilno: Lithuania +50, stability −6">Wilno compromise</button>' : ''}</div></div>`);
     }
-    html += '</table><div class="note">Green buttons: the partner is likely to accept. * = alliance limited to one aggressor.</div>';
+    html += section('nations', 'Nations', 'flag', `<div class="nation-grid">${cards.join('')}</div>` +
+        (gone.length ? `<div class="note">${icon('flag', 12)} Annexed: ${gone.join(', ')}</div>` : ''), true,
+        'Hover a nation for its aims. Green buttons: the partner is likely to accept. * = an alliance limited to one aggressor.');
 
     const foreign = state.treaties.filter((t) => t.a !== me() && t.b !== me() && !t.secret);
-    html += `<h3>Treaties between other powers</h3>${foreign.map((t) => `<div>${esc(t.name)} <span class="muted">(${esc(nationName(t.a))} – ${esc(nationName(t.b))}, ${esc(t.since)})</span></div>`).join('') || '<span class="muted">—</span>'}`;
     const flags = Object.entries(state.flags).filter(([, v]) => v).map(([k]) => `<span class="tag">${esc(k.replace(/_/g, ' '))}</span>`).join(' ');
-    html += `<h3>State of the world</h3><div>${flags || '<span class="muted">—</span>'}</div>`;
+    html += section('others', 'Treaties between other powers', 'scroll', `${foreign.map((t) => `<div>${esc(t.name)} <span class="muted">(${esc(nationName(t.a))} – ${esc(nationName(t.b))}, ${esc(t.since)})</span></div>`).join('') || '<span class="muted">—</span>'}
+        <div style="margin-top:8px">${flags}</div>`, false);
 
     const tab = $('tab-world');
     const scroll = tab.scrollTop;
     tab.innerHTML = loc(html);
     tab.scrollTop = scroll;
+    bindSections(tab);
     tab.querySelectorAll('[data-war-map]').forEach((b) => b.onclick = () => {
         const w = state.derived.world_wars.find((x) => x.id === b.dataset.warMap);
         // Frame the main front: its densest part (Europe before the
@@ -1775,6 +1789,56 @@ function renderAdvisers() {
     const a = activeTab !== 'map' && activeTab !== 'charts' ? advice(activeTab) : null;
     slot.classList.toggle('hidden', !a);
     slot.innerHTML = a ? adviserCard(...a) : '';
+}
+
+const POSTURE_ICONS = { attack: 'sword', defend: 'stability', delay: 'growth' };
+
+// tugBar: our strength against theirs as one bar; the split is the balance.
+
+function tugBar(ours, theirs) {
+    const tot = Math.max(1, ours + theirs);
+    const ratio = theirs / Math.max(ours, 1);
+    const verdict = ratio >= 1.05 ? `enemy ${num(ratio, 1)}× stronger` : ratio <= 0.95 ? `we are ${num(1 / Math.max(ratio, 0.01), 1)}× stronger` : 'even';
+    return `<div class="tug" title="Ours ${num(ours)} · theirs ${num(theirs)}"><span class="tug-us" style="width:${(ours / tot) * 100}%">${short(ours)}</span>
+        <span class="tug-them" style="width:${(theirs / tot) * 100}%">${short(theirs)}</span><span class="tug-v ${ratio > 1.05 ? 'bad' : 'good'}">${verdict}</span></div>`;
+}
+
+function peaceMenu(enemy, keys) {
+    return `<details class="peace-menu"><summary class="small">${icon('flag', 14)} Offer peace…</summary><div class="peace-opts">${keys.map((k) =>
+        `<button class="small" data-peace="${enemy}" data-terms="${k}" title="${esc(PEACE_TERMS[k][1])}"><b>${PEACE_TERMS[k][0]}</b><span>${esc(PEACE_TERMS[k][1])}</span></button>`).join('')}</div></details>`;
+}
+
+const ARMY_HELP = 'To attack: be at war with the enemy; on the Map click your army, then an enemy province next to it (red arrows and ⚔ markers); read the forecast, then press Week ▶. Further away: move the army first; from a port land on an enemy coast once a fleet holds the sea; airborne armies drop up to four provinces beyond the front. ' +
+    'Armies left to the general staff (AUTO) are ordered automatically, attacking when the directive is Offensive; any order you give takes an army under your command. Formations in no army form the garrison. ' +
+    'Holding armies back up neighbouring provinces with half their strength and counter-attack when one falls. Organisation falls when an army fights or marches and recovers in a quiet week; a rested army strikes 10% harder.';
+
+const GOOD_ART = { ore: 'iron' };
+
+function relBar(v) {
+    const w = Math.min(100, Math.abs(v)) / 2;
+    return `<span class="rel-bar" title="Relations ${num(v)}"><i class="${v >= 0 ? 'pos' : 'neg'}" style="width:${w}%;left:${v >= 0 ? 50 : 50 - w}%"></i></span>`;
+}
+
+function hemicycle(parties, shares) {
+    const rows = 5, R0 = 38, R1 = 92, seats = [];
+    const radii = Array.from({ length: rows }, (_, i) => R0 + ((R1 - R0) * i) / (rows - 1));
+    const per = radii.map((r) => Math.round((100 * r) / radii.reduce((a, b) => a + b, 0)));
+    per[rows - 1] += 100 - per.reduce((a, b) => a + b, 0);
+    radii.forEach((r, i) => {
+        for (let k = 0; k < per[i]; k++) {
+            const a = Math.PI - (Math.PI * (k + 0.5)) / per[i];
+            seats.push({ a, x: 100 + r * Math.cos(a), y: 100 - r * Math.sin(a) });
+        }
+    });
+    seats.sort((p, q) => q.a - p.a);
+    const list = parties.filter((x) => (shares[x.id] || 0) > 0);
+    const total = list.reduce((s, x) => s + shares[x.id], 0) || 1;
+    let acc = 0, j = 0;
+    const colour = seats.map((_, i) => {
+        while (j < list.length - 1 && i + 0.5 > ((acc + shares[list[j].id]) / total) * seats.length) { acc += shares[list[j].id]; j++; }
+        return list[j]?.color || '#555';
+    });
+    return `<svg class="hemicycle" viewBox="0 0 200 106">${seats.map((s, i) => `<circle cx="${s.x.toFixed(1)}" cy="${s.y.toFixed(1)}" r="4.1" fill="${colour[i]}"/>`).join('')}</svg>`;
 }
 
 // ---------- report, goals, tutorial ----------

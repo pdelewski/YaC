@@ -237,4 +237,19 @@ var sets = []*set{
 		{"banker", "an international banker, a slim man in his fifties in a pinstripe suit with a pocket watch chain"},
 		{"admiral", "a naval chief of staff, a weather-beaten officer in his fifties in a plain dark navy uniform without any badges"},
 	}},
+
+	{Name: "goods", Style: techStyle, Aspect: "1:1", Key: true, Size: 96, Items: []item{
+		{"coal", "a heap of shiny black coal lumps in a small mine cart"},
+		{"iron", "a pile of rust-red iron ore rocks"},
+		{"oil", "a wooden barrel of crude oil with black oil dripping"},
+		{"steel", "a stack of steel I-beams and a steel ingot"},
+		{"fuel", "a green metal jerrycan of fuel"},
+		{"power", "a large bright electric lightning bolt over a porcelain insulator"},
+	}},
+
+	{Name: "doctrines", Style: eventStyle, Aspect: "4:3", Key: false, Size: 480, Items: []item{
+		{"defensive", "a line of concrete bunkers and trenches with infantry and field guns behind barbed wire, seen from behind the line"},
+		{"mobile", "a column of tanks, armoured cars and lorries racing across open plains with cavalry on the flank, dust rising"},
+		{"mass", "a vast parade ground filled with thousands of reservists in long rows, drilling with rifles"},
+	}},
 }

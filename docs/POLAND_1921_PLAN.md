@@ -760,8 +760,28 @@ The screens show state as pictures and keep the numbers for hovering:
   port) and offers projects as a grid of building tiles. In Industry map
   mode each province shows its plants as small buildings with their level.
   The buildings set removes any magenta cast (`Despill`), smoke included.
+- Long screens are folding sections (`section()` in `ui.js`, open or
+  closed remembered per section); explanations moved into ⓘ tips.
+- Military: three painted doctrine cards (`img/doctrines/`), a training
+  slider, strength bars, and units as picture cards (build 1/5, disband)
+  in sections for land, air, navy, the queue and the arms market.
+- War: each front is a tug-of-war bar (our force against theirs) with
+  chips for allies, commitment, losses and the sky; the directive is three
+  buttons that apply at once (the walkthroughs click the button), peace
+  offers fold into a menu, armies are cards with their picture and
+  strength, battles compact rows grouped by week.
+- Industry: a tile per good (`img/goods/`, `ore` uses the `iron` picture)
+  with production against demand, red when short; capacity bars per arms
+  branch; each province's plants as buildings with "Move…" folded away.
+- Diplomacy: threats as deterrence-against-force bars with a war
+  preparations meter; nations as cards with a relations bar from −100 to
+  +100, treaty badges (✕ denounces) and the treaty buttons.
+- Politics: regime and government with meters for legitimacy, army
+  loyalty, unrest and coalition patience; the parliament as a 100-seat
+  hemicycle; policies as switches (one click; the walkthroughs click the
+  option); provinces' loyalty as bars, folded unless some are disloyal.
 
-The art comes from `cmd/sprites` (`-set units|tech|events|banners|buildings|portraits|all`).
+The art comes from `cmd/sprites` (`-set units|tech|events|banners|buildings|portraits|goods|doctrines|all`).
 Prompts keep people anonymous (no likeness of a real person) and forbid
 lettering, emblems and political symbols. Rate limits (20 a minute) are
 waited out, and an image whose original is in `.cache/sprites/<set>/` is
