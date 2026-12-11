@@ -19,6 +19,9 @@ const PAINT_COLORS = {
 };
 const PAINT_HEIGHT = { Mountains: 1.0, Hills: 0.45, Ice: 0.25, Tundra: 0.12, Forest: 0.12, Jungle: 0.1, Desert: 0.08 };
 const SEA_SHALLOW = [86, 170, 186], SEA_DEEP = [20, 52, 98], LAKE = [70, 140, 180];
+// The atlas look (political and other modes): paper land with soft relief,
+// a muted sea with water lines along the coasts.
+const PAPER = [234, 224, 198], ATLAS_SHALLOW = [168, 196, 200], ATLAS_DEEP = [104, 138, 162], ATLAS_LINE = [78, 112, 138];
 
 // Value noise on a 256×256 lattice (deterministic).
 const NOISE = (() => {
@@ -287,11 +290,37 @@ class WorldMapView {
             }
         }
         const nearWater = distanceField(DW, DH, (() => { const w = new Uint8Array(N); for (let k = 0; k < N; k++) w[k] = R[k] ? 1 : 0; return w; })());
+        // A smoothed copy for the atlas water lines (the raw field is stepped).
+        const coastD = new Float32Array(N);
+        for (let k = 0; k < N; k++) coastD[k] = nearWater[k];
+        {
+            const tmp = new Float32Array(N), Rb = 2;
+            for (let pass = 0; pass < 2; pass++) {
+                for (let y = 0; y < DH; y++) {
+                    let acc = 0;
+                    for (let x = -Rb; x <= Rb; x++) acc += coastD[y * DW + Math.max(0, Math.min(DW - 1, x))];
+                    for (let x = 0; x < DW; x++) {
+                        tmp[y * DW + x] = acc / (2 * Rb + 1);
+                        acc += coastD[y * DW + Math.min(DW - 1, x + Rb + 1)] - coastD[y * DW + Math.max(0, x - Rb)];
+                    }
+                }
+                for (let x = 0; x < DW; x++) {
+                    let acc = 0;
+                    for (let y = -Rb; y <= Rb; y++) acc += tmp[Math.max(0, Math.min(DH - 1, y)) * DW + x];
+                    for (let y = 0; y < DH; y++) {
+                        coastD[y * DW + x] = acc / (2 * Rb + 1);
+                        acc += tmp[Math.min(DH - 1, y + Rb + 1) * DW + x] - tmp[Math.max(0, y - Rb) * DW + x];
+                    }
+                }
+            }
+        }
         const cv = document.createElement('canvas');
         cv.width = DW; cv.height = DH;
         const ctx = cv.getContext('2d');
         const img = ctx.createImageData(DW, DH);
         const px = img.data;
+        const atlas = ctx.createImageData(DW, DH);
+        const ax = atlas.data;
         for (let y = 0; y < DH; y++) {
             for (let x = 0; x < DW; x++) {
                 const k = y * DW + x;
@@ -299,6 +328,7 @@ class WorldMapView {
                 let r, g, b;
                 if (R[k]) {
                     r = bil(cr, u, v); g = bil(cg, u, v); b = bil(cb, u, v);
+                    const tr = r, tg = g, tb = b;
                     const tk = Math.max(0, Math.min(H - 1, Math.round(v))) * W + Math.max(0, Math.min(W - 1, Math.round(u)));
                     const tn = terrains[this.landT[tk] >= 0 ? this.landT[tk] : grass];
                     const uu = (x + 0.5) / F, vv = (y + 0.5) / F;
@@ -310,6 +340,15 @@ class WorldMapView {
                     const hl = fh[x > 0 ? k - 1 : k], hr = fh[x + 1 < DW ? k + 1 : k];
                     const hu = fh[y > 0 ? k - DW : k], hd = fh[y + 1 < DH ? k + DW : k];
                     const shade = Math.max(0.6, Math.min(1.35, 1 + 4 * ((hl - hr) + (hu - hd))));
+                    // Atlas: paper with a hint of the terrain, the relief and a faint grain.
+                    {
+                        const as = 1 + (shade - 1) * 0.45, grain = 0.975 + 0.05 * fbm(uu * 2.2, vv * 2.2);
+                        const f = as * grain, T = 0.22;
+                        ax[k * 4] = (PAPER[0] + (tr - PAPER[0]) * T) * f;
+                        ax[k * 4 + 1] = (PAPER[1] + (tg - PAPER[1]) * T) * f;
+                        ax[k * 4 + 2] = (PAPER[2] + (tb - PAPER[2]) * T) * f;
+                        ax[k * 4 + 3] = 255;
+                    }
                     r *= lum * shade; g *= lum * shade; b *= lum * shade;
                     // Snow on the high peaks.
                     const snow = Math.max(0, Math.min(1, (fh[k] - 0.55) * 5));
@@ -325,24 +364,44 @@ class WorldMapView {
                     // Bright shallows along the shore.
                     const sd = nearWater[k] / 3; // fine pixels to the nearest land
                     if (sd < 7) { const f = (1 - sd / 7) * 0.3; r += (150 - r) * f; g += (215 - g) * f; b += (215 - b) * f; }
+                    // Atlas sea: muted, deepening gently, with three water lines echoing the coast.
+                    {
+                        const n2 = 0.985 + 0.03 * fbm(x * 0.03, y * 0.03);
+                        let ar = (ATLAS_SHALLOW[0] + (ATLAS_DEEP[0] - ATLAS_SHALLOW[0]) * t) * n2;
+                        let ag = (ATLAS_SHALLOW[1] + (ATLAS_DEEP[1] - ATLAS_SHALLOW[1]) * t) * n2;
+                        let ab = (ATLAS_SHALLOW[2] + (ATLAS_DEEP[2] - ATLAS_SHALLOW[2]) * t) * n2;
+                        let line = 0;
+                        const cd = coastD[k] / 3;
+                        for (const [c, w] of [[2.4, 0.7], [4.4, 0.5], [6.9, 0.32]]) line = Math.max(line, w * Math.max(0, 1 - Math.abs(cd - c) / 0.45));
+                        ar += (ATLAS_LINE[0] - ar) * line; ag += (ATLAS_LINE[1] - ag) * line; ab += (ATLAS_LINE[2] - ab) * line;
+                        ax[k * 4] = ar; ax[k * 4 + 1] = ag; ax[k * 4 + 2] = ab; ax[k * 4 + 3] = 255;
+                    }
                 }
                 px[k * 4] = r; px[k * 4 + 1] = g; px[k * 4 + 2] = b; px[k * 4 + 3] = 255;
             }
         }
         ctx.putImageData(img, 0, 0);
         this.baseImg = cv;
+        const acv = document.createElement('canvas');
+        acv.width = DW; acv.height = DH;
+        acv.getContext('2d').putImageData(atlas, 0, 0);
         // Smaller copies for zoomed-out views (no shimmering when shrunk).
-        this.baseMips = [cv];
-        let prev = cv;
-        for (let i = 0; i < 2; i++) {
-            const m = document.createElement('canvas');
-            m.width = Math.ceil(prev.width / 2); m.height = Math.ceil(prev.height / 2);
-            const mc = m.getContext('2d');
-            mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = 'high';
-            mc.drawImage(prev, 0, 0, m.width, m.height);
-            this.baseMips.push(m);
-            prev = m;
-        }
+        const mips = (c0) => {
+            const out = [c0];
+            let prev = c0;
+            for (let i = 0; i < 2; i++) {
+                const m = document.createElement('canvas');
+                m.width = Math.ceil(prev.width / 2); m.height = Math.ceil(prev.height / 2);
+                const mc = m.getContext('2d');
+                mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = 'high';
+                mc.drawImage(prev, 0, 0, m.width, m.height);
+                out.push(m);
+                prev = m;
+            }
+            return out;
+        };
+        this.baseMips = mips(cv);
+        this.atlasMips = mips(acv);
     }
 
     // Boundaries between fine regions, chained into smoothed polylines in
@@ -501,9 +560,13 @@ class WorldMapView {
             return hl ? hexRGB(hl) : o.color ? hexRGB(o.color) : null;
         });
         const regCol = new Uint32Array(nr); // packed little-endian RGBA, 0 = none
+        const homeCol = new Uint32Array(nr); // the original owner's colour where occupied
         for (let r = 1; r < nr; r++) {
             const c = cols[this.regOwner[r]];
             if (this.regOwner[r] && c) regCol[r] = (255 << 24 | c[2] << 16 | c[1] << 8 | c[0]) >>> 0;
+            const home = this.ownerIndex[this.m.regions[r].owner];
+            const hc = home ? cols[home] : null;
+            if (hc && home !== this.regOwner[r] && regCol[r]) homeCol[r] = (255 << 24 | hc[2] << 16 | hc[1] << 8 | hc[0]) >>> 0;
         }
         const { width: DW, height: DH, region: R } = this.d;
         if (!this.politicalImg) {
@@ -513,7 +576,7 @@ class WorldMapView {
         }
         // A light wash inside each nation and a bright band along its edge
         // (land borders and coasts), as modern strategy maps draw them.
-        const key = this.mode + '|' + Array.from(regCol).join(',');
+        const key = this.mode + '|' + Array.from(regCol).join(',') + '|' + Array.from(homeCol).join(',');
         if (key !== this.politicalKey) {
             this.politicalKey = key;
             const N = DW * DH;
@@ -527,7 +590,7 @@ class WorldMapView {
                     (y > 0 && own[k - DW] !== o) || (y + 1 < DH && own[k + DW] !== o)) edge[k] = 1;
             }
             const dist = distanceField(DW, DH, edge);
-            const inner = { diplomatic: 0.62, political: 0.3, industry: 0.22 }[this.mode] ?? 0.1;
+            const inner = { diplomatic: 0.62, political: 0.42, industry: 0.3 }[this.mode] ?? 0.1;
             const band = this.mode === 'terrain' ? 0.45 : 0.85;
             const BAND = 5 * 3; // fine pixels × 3
             const alpha = new Uint8Array(256);
@@ -536,9 +599,15 @@ class WorldMapView {
                 alpha[d] = Math.round(255 * (inner + (band - inner) * f * f));
             }
             const px = new Uint32Array(this.politicalData.data.buffer);
+            // Occupied land: diagonal stripes of the occupier over the original owner.
+            const P = 7;
             for (let k = 0; k < N; k++) {
                 const r = R[k];
-                const c = r && r !== DETAIL_LAND ? regCol[r] : 0;
+                let c = r && r !== DETAIL_LAND ? regCol[r] : 0;
+                if (c && homeCol[r] && dist[k] >= 6) {
+                    const x = k % DW, y = (k / DW) | 0;
+                    if ((x + y) % P >= 3) c = homeCol[r];
+                }
                 px[k] = c ? ((c & 0x00ffffff) | (alpha[dist[k]] << 24)) >>> 0 : 0;
             }
             this.politicalImg.getContext('2d').putImageData(this.politicalData, 0, 0);
@@ -727,7 +796,8 @@ class WorldMapView {
         if (!textured) {
             const lv = z * this.dpr >= F * 0.75 ? 0 : z * this.dpr >= F * 0.375 ? 1 : 2;
             const s = F / (1 << lv);
-            ctx.drawImage(this.baseMips[lv], tx0 * s, ty0 * s, (tx1 - tx0) * s, (ty1 - ty0) * s, ox, oy, dw, dh);
+            const mips = this.mode === 'terrain' ? this.baseMips : this.atlasMips;
+            ctx.drawImage(mips[lv], tx0 * s, ty0 * s, (tx1 - tx0) * s, (ty1 - ty0) * s, ox, oy, dw, dh);
         }
         else {
         this.drawTextured(ctx, tx0, ty0, tx1, ty1, this.waterT, true);

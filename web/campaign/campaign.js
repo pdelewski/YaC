@@ -1697,7 +1697,8 @@ function renderMapLegend() {
         rows.push('<span class="lg-note">A picture per plant in the province; the number is how many. Faded: idle for want of goods or workers.</span>');
     } else {
         const own = mapView.m?.owners?.find((o) => o.id === me());
-        rows.push(sw(own?.color || '#888', esc(nationName(me()))) + '<span class="lg-note">Occupied land takes the occupier\'s colour.</span>');
+        rows.push(sw(own?.color || '#888', esc(nationName(me()))) +
+            `<span class="lg-item"><i class="lg-sw" style="background:repeating-linear-gradient(135deg, ${own?.color || '#888'} 0 3px, #b9a98a 3px 6px)"></i>Occupied (stripes: the occupier's colour over the owner's)</span>`);
     }
     if (state.wars.length || (state.derived.world_wars || []).length) {
         const war = [];

@@ -834,6 +834,12 @@ The screens show state as pictures and keep the numbers for hovering:
   occupied.
 - Province names have a dark halo to read on any terrain; a fleet counter
   widens to fit its whole name.
+- The atlas look (political, diplomatic and industry modes): paper-toned
+  land with a hint of its terrain and soft relief, a muted sea deepening
+  gently, and three water lines echoing every coast (from a smoothed
+  distance to the shore). The terrain mode keeps the painted map.
+- Occupied land is striped: the occupier's colour over the original owner's,
+  so the map tells occupation from annexation.
 - War: each front is a tug-of-war bar (our force against theirs) with
   chips for allies, commitment, losses and the sky; the directive is three
   buttons that apply at once (the walkthroughs click the button), peace
