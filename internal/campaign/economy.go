@@ -12,7 +12,7 @@ const (
 	researchPerZloty = 5.0   // research points per mln zł of science spending
 	// techProductivityScale damps the productivity effects listed in the tech
 	// tree (calibrated so that a full tree adds ~25% to output).
-	techProductivityScale = 0.6
+	techProductivityScale = 0.4
 )
 
 func clamp(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
@@ -140,7 +140,7 @@ func (c *Campaign) economyTick() {
 		target = math.Max(target, 0.15) // nobody trusts the Polish mark
 	}
 	n.Inflation += 0.15 * (target - n.Inflation)
-	n.Inflation = math.Max(n.Inflation, -0.1)
+	n.Inflation = clamp(n.Inflation, -0.1, 10) // an economy in ruins: printing against almost no output
 	if n.CurrencyReformed && n.Inflation > 1.0 {
 		n.CurrencyReformed = false
 		n.Stability -= 10
@@ -148,7 +148,7 @@ func (c *Campaign) economyTick() {
 	}
 
 	// --- Capital, infrastructure, human capital ---------------------------
-	confidence := clamp(n.Stability/60, 0.5, 1.3) / (1 + 0.8*n.Inflation) * cycle * cycle
+	confidence := clamp(n.Stability/60, 0.5, 1.15) / (1 + 0.8*n.Inflation) * cycle * cycle
 	privateInvestment := monthlyGDP * 0.095 * confidence
 
 	foreignArms := 0.0
@@ -157,15 +157,16 @@ func (c *Campaign) economyTick() {
 	}
 	militarySpillover := rep.Lines.Military * 0.15 * (1 - foreignArms) * (1 + mods.Industry)
 
-	n.Capital += privateInvestment + rep.Lines.Industry*0.8*(1+mods.Industry) +
+	n.Capital += privateInvestment + rep.Lines.Industry*0.55*(1+mods.Industry) +
 		rep.Lines.Infrastructure*0.5 + militarySpillover - n.Capital*depreciation/12
 
 	infraShare := rep.Lines.Infrastructure * 12 / math.Max(n.GDP, 1) // a fully occupied country has none
-	n.Infrastructure += (2.0*infraShare*(1+mods.Infrastructure) - 0.01) / 12
+	// Each step costs more than the last: railways first reach the towns, then the villages.
+	n.Infrastructure += (2.0*infraShare*(1+mods.Infrastructure)/n.Infrastructure - 0.01) / 12
 	n.Infrastructure = math.Max(n.Infrastructure, 0.5)
 
 	eduShare := rep.Lines.Education * 12 / math.Max(n.GDP, 1)
-	n.HumanCapital += (0.8*eduShare*(1+mods.Education) - 0.004) / 12
+	n.HumanCapital += (0.8*eduShare*(1+mods.Education)/n.HumanCapital - 0.004) / 12
 	n.HumanCapital = math.Max(n.HumanCapital, 0.5)
 
 	n.Integration = math.Min(1, n.Integration+0.004*(s.Administration/0.3)*(1+mods.Integration))
@@ -226,6 +227,19 @@ func (c *Campaign) updateRating(n *Nation) {
 		s += 8
 	}
 	s -= 15 * math.Min(float64(n.MissedPayments), 2)
+	// Lenders watch the central bank: printing money to pay the bills, or
+	// creditors collecting from pledged revenue, cost the rating at once.
+	// (Before a currency reform the inflation term already says it all.)
+	if n.CurrencyReformed {
+		printed := n.PrintingAvg * 12 / math.Max(n.GDP, 1)
+		s -= math.Min(20, 800*printed)
+	}
+	for _, a := range c.Agreements {
+		if a.Seizing {
+			s -= 10
+			break
+		}
+	}
 	if n.DefaultMonths > 0 {
 		s -= 45
 	}

@@ -78,6 +78,21 @@ GDP = A · K^0.35 · (L · H)^0.65 · tradeFactor · cycleFactor · inflationPen
 **Indicators:** GDP, GDP per capita, growth, inflation, unemployment (from
 cycle), stability, debt/GDP, credit rating (AAA…D), foreign reserves.
 
+**Calibration (December 2026 play test).** A passive Poland (default budget,
+currency reform only when it comes by itself) reaches about 930 zł per head
+in August 1939, as in history (≈ 950). A strong player (early reform, a
+balanced budget at 15–17% tax, investment in railways, schools and industry)
+reached 1,725 before the tuning, and the 1,300 zł "economic miracle" in 1935;
+after it, about 1,450, crossing 1,300 in 1937 and 1,400 in 1939. The levers:
+infrastructure and human capital grow by `share / current level` (each step
+costs more than the last), technology productivity ×0.4 (was 0.6), the
+industry line adds 0.55 of capital per złoty (was 0.8), and business
+confidence stops rising above stability 69. The goal is now 1,400 zł.
+Credit rating: after a currency reform, money printing (up to −20) and
+creditors collecting from pledged revenue (−10) cost the rating at once;
+inflation is capped at 1,000% a year (an occupied country printing against
+almost no output showed millions of per cent).
+
 ### 3.3 Agreements (economic diplomacy) — first-class feature
 The player negotiates with other nations; AI nations also make offers.
 
