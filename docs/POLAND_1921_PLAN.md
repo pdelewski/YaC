@@ -826,6 +826,14 @@ The screens show state as pictures and keep the numbers for hovering:
   zoomed out (to 60% at world view).
 - "⛶ Wide" on the Map tab folds the side panels into thin strips (click one
   to unfold); other tabs keep them, and the choice is remembered.
+- Provinces that changed hands this month are washed and outlined in green
+  (won), red (lost) or orange (other powers' wars), pulsing for a moment
+  when the month turns.
+- The map tooltip over one of our provinces adds population, loyalty, forts,
+  the port and the plants (pictures with counts), and who holds it if
+  occupied.
+- Province names have a dark halo to read on any terrain; a fleet counter
+  widens to fit its whole name.
 - War: each front is a tug-of-war bar (our force against theirs) with
   chips for allies, commitment, losses and the sky; the directive is three
   buttons that apply at once (the walkthroughs click the button), peace

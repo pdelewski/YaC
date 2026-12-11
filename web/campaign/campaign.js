@@ -1253,6 +1253,19 @@ function chooseArmy(id) {
 }
 
 // hoverAction: what a click would do with the selected army or fleet.
+// provinceGlance: a few facts about one of our provinces for the map tooltip.
+function provinceGlance(r) {
+    const prov = r && (state?.provinces || []).find((p) => p.region === r);
+    if (!prov) return '';
+    const held = regionController(r);
+    const plants = plantList(prov).map(([t, n]) => `<span class="tg-plant">${buildingImg(t, 20)}${n > 1 ? `<b>${n}</b>` : ''}</span>`).join('');
+    const loyal = prov.loyalty >= 60 ? 'pos' : prov.loyalty < 40 ? 'neg' : '';
+    return `<div class="tip-glance">
+        ${held && held !== me() ? `<div class="neg">Held by ${esc(nationName(held))}</div>` : ''}
+        <div>${icon('people', 12)} ${num(prov.population, 2)} mln · loyalty <b class="${loyal}">${num(prov.loyalty)}</b>${prov.fortification ? ` · fort ${prov.fortification}/5` : ''}${prov.port ? ` · ${icon('anchor', 12)} port` : ''}</div>
+        ${plants ? `<div class="tg-plants">${plants}</div>` : ''}</div>`;
+}
+
 function hoverAction(info) {
     const r = info.region;
     if (selectedFleet) {
@@ -1519,6 +1532,23 @@ function syncWarMap() {
     for (const w of state.derived.world_wars || []) fronts.push({ a: w.side_a, b: w.side_b, ours: false });
     const fkey = JSON.stringify(fronts);
     if (fkey !== syncWarMap.fronts) { syncWarMap.fronts = fkey; mapView.setFronts(fronts); }
+    // Provinces that changed hands this month.
+    if (!syncWarMap.byName) {
+        syncWarMap.byName = {};
+        regs.forEach((r, i) => { if (i && r?.name && !(r.name in syncWarMap.byName)) syncWarMap.byName[r.name] = i; });
+    }
+    const byName = syncWarMap.byName, changed = [];
+    const add = (name, kind) => { const r = byName[name]; if (r) changed.push({ region: r, kind }); };
+    for (const w of state.wars) {
+        (w.month_taken || []).forEach((n) => add(n, 'taken'));
+        (w.month_freed || []).forEach((n) => add(n, 'taken'));
+        (w.month_lost || []).forEach((n) => add(n, 'lost'));
+    }
+    for (const w of state.derived.world_wars || []) {
+        for (const t of w.taken || []) { const m = / (?:re)?takes (.+)$/.exec(t); if (m) add(m[1], 'other'); }
+    }
+    const ckey = JSON.stringify(changed);
+    if (ckey !== syncWarMap.changed) { syncWarMap.changed = ckey; mapView.setChanged(changed); }
     renderMapLegend();
     // Places hit by an atomic bomb.
     mapView.markers = Object.keys(state.nuked || {}).map((r) => regs[r] && { x: regs[r].x, y: regs[r].y, r: 11, label: '☢', color: '#e0b030' }).filter(Boolean);
@@ -1679,6 +1709,7 @@ function renderMapLegend() {
                 ln('#4caf50', 'Advanced', 'dash'), ln('#e04a3a', 'Retreated', 'dash'), sw('#8e2a22', 'Enemy force (estimate)', 'box'),
                 sw('#a58f62', 'Out of supply', 'box'));
         }
+        war.push(ln('#5adc6a', 'Won this month'), ln('#ff5040', 'Lost this month'));
         rows.push(war.join(''));
     }
     const open = localStorage.getItem('mapLegend') !== 'closed';
@@ -2601,7 +2632,7 @@ function initMap() {
             const lat = `${Math.abs(info.lat).toFixed(1)}°${info.lat >= 0 ? 'N' : 'S'}`;
             const lon = `${Math.abs(info.lon).toFixed(1)}°${info.lon >= 0 ? 'E' : 'W'}`;
             tip.innerHTML = loc(`<b>${esc(info.regionName || 'Sea')}</b>${info.owner?.name ? ` · ${esc(info.owner.id === 'POL' ? nationName('POL') : info.owner.name)}` : ''}<br>
-                ${esc(info.terrain)}${info.river ? ', river' : ''} · ${lat} ${lon}${hoverAction(info)}`);
+                ${esc(info.terrain)}${info.river ? ', river' : ''} · ${lat} ${lon}${provinceGlance(info.region)}${hoverAction(info)}`);
             tip.style.left = `${e.offsetX + 14}px`;
             tip.style.top = `${e.offsetY + 14}px`;
             tip.classList.remove('hidden');

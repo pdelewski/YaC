@@ -558,6 +558,7 @@ class WorldMapView {
             c.prov = WorldMapView.pathOf(prov);
         }
         this.buildFronts();
+        if (this.changedList && !this.changed) this.setChanged(this.changedList);
         this.selectRegion(this.selected, false);
     }
 
@@ -580,6 +581,39 @@ class WorldMapView {
             });
             if (ls.length) this.frontPaths.push({ path: WorldMapView.pathOf(ls), ours: f.ours });
         }
+    }
+
+    // setChanged: provinces that changed hands this month, [{region, kind}]
+    // with kind taken | lost | other; outlined in green, red or orange, with
+    // a pulse when the list is new.
+    setChanged(list) {
+        this.changedList = list || [];
+        if (!this.lines || !this.d || !this.regOwner) return; // built once the map is loaded
+        const col = { taken: '90,220,106', lost: '255,80,64', other: '240,160,64' };
+        const by = {};
+        for (const c of list || []) (by[c.kind] ||= []).push(c.region);
+        this.changed = this.lines ? Object.entries(by).map(([k, rs]) => ({
+            rgb: col[k] || col.other,
+            path: WorldMapView.pathOf(this.lines.filter((l) => rs.includes(l.a) || rs.includes(l.b))),
+        })) : [];
+        // A colour wash over the provinces, on the fine province grid.
+        const { width: DW, height: DH, region: R } = this.d;
+        if (!this.changedImg) { this.changedImg = document.createElement('canvas'); this.changedImg.width = DW; this.changedImg.height = DH; }
+        const cc = this.changedImg.getContext('2d');
+        const img = cc.createImageData(DW, DH), px = new Uint32Array(img.data.buffer);
+        const fill = new Map();
+        for (const c of list || []) {
+            const [r, g, b] = (col[c.kind] || col.other).split(',').map(Number);
+            fill.set(c.region, (255 << 24 | b << 16 | g << 8 | r) >>> 0);
+        }
+        if (fill.size) for (let k = 0; k < DW * DH; k++) { const v = fill.get(R[k]); if (v) px[k] = v; }
+        cc.putImageData(img, 0, 0);
+        this.changedAt = performance.now();
+        const step = () => {
+            this.draw();
+            if (performance.now() - this.changedAt < 3000) requestAnimationFrame(step); else this.render();
+        };
+        if (this.ready && this.changed.length) requestAnimationFrame(step); else this.render();
     }
 
     setRegionOwners(map) {
@@ -723,6 +757,12 @@ class WorldMapView {
             ctx.drawImage(this.politicalImg, tx0 * F, ty0 * F, (tx1 - tx0) * F, (ty1 - ty0) * F, ox, oy, dw, dh);
         }
         ctx.globalAlpha = 1;
+        if (this.changed?.length && this.changedImg) {
+            const t = (performance.now() - (this.changedAt || 0)) / 1000;
+            ctx.globalAlpha = t < 3 ? 0.45 + 0.3 * Math.sin(t * Math.PI * 2) : 0.5;
+            ctx.drawImage(this.changedImg, tx0 * F, ty0 * F, (tx1 - tx0) * F, (ty1 - ty0) * F, ox, oy, dw, dh);
+            ctx.globalAlpha = 1;
+        }
 
         this.drawRivers(x0, y0, x1, y1);
 
@@ -743,6 +783,19 @@ class WorldMapView {
         if (z >= 4) stroke('prov', 'rgba(255,250,235,0.38)', Math.min(1.1, z / 14), [3, 3]);
         stroke('nat', 'rgba(255,255,255,0.35)', Math.max(2, Math.min(4.5, z / 4)));
         stroke('nat', 'rgba(20,14,8,0.85)', Math.max(0.9, Math.min(1.8, z / 10)));
+        // Provinces that changed hands: a glowing outline, pulsing at first.
+        if (this.changed?.length) {
+            const t = (performance.now() - (this.changedAt || 0)) / 1000;
+            const pulse = t < 3 ? 0.55 + 0.45 * Math.sin(t * Math.PI * 2) : 0.6;
+            for (const c of this.changed) {
+                ctx.strokeStyle = `rgba(${c.rgb},${0.35 * pulse})`;
+                ctx.lineWidth = 10 / z;
+                ctx.stroke(c.path);
+                ctx.strokeStyle = `rgba(${c.rgb},0.95)`;
+                ctx.lineWidth = 2.4 / z;
+                ctx.stroke(c.path);
+            }
+        }
         // Front lines: ours bold red, other powers' wars thinner and dashed.
         for (const f of this.frontPaths || []) {
             ctx.setLineDash(f.ours ? [] : [7 / z, 4 / z]);
@@ -888,13 +941,18 @@ class WorldMapView {
         this.fleetHits = [];
         for (const f of this.fleets) {
             const [px, py] = this.toScreen(f.x, f.y);
+            const text = `${f.label} ${kNum(f.strength)}`.toUpperCase();
+            ctx.save();
+            ctx.font = 'bold 8.5px "DIN Condensed", "Arial Narrow", "Roboto Condensed", sans-serif';
+            ctx.letterSpacing = '0.5px';
+            const W = Math.max(70, Math.min(150, ctx.measureText(text).width + 22));
+            ctx.restore();
             const sx = Math.round(px - W / 2), sy = Math.round(py - H / 2);
             const sel = f.id === this.selectedFleet;
             counterPlate(ctx, sx, sy, W, H, NAVY_TOKEN, sel, this.me);
             shipPicture(ctx, sx + 8 + (W - 8) / 2, sy + 13, 0.85, STENCIL);
             if ((f.ships?.submarine || 0) >= 0.5) shipPicture(ctx, sx + W - 12, sy + 6, 0.3, STENCIL, true);
-            const name = f.label.length > 11 ? f.label.slice(0, 10) + '.' : f.label;
-            stencilText(ctx, `${name} ${kNum(f.strength)}`.toUpperCase(), sx + 4 + W / 2, sy + H - 6, 8.5);
+            stencilText(ctx, text, sx + 4 + W / 2, sy + H - 6, 8.5);
             const badge = { raid: '≈', bombard: '✸', move: '➜' }[f.order];
             if (badge) orderBadge(ctx, sx + W, sy, badge, { raid: '#1d5d9b', bombard: '#c0392b', move: '#1d5d9b' }[f.order]);
             this.fleetHits.push({ id: f.id, x: sx, y: sy, w: W, h: H });
@@ -1528,18 +1586,20 @@ class WorldMapView {
             }
         } else if (z >= 11) {
             // Province names.
-            ctx.font = `italic ${Math.min(16, z * 0.7)}px Georgia`;
+            ctx.font = `${Math.min(15, z * 0.65)}px Georgia`;
             for (let i = 1; i < this.m.regions.length; i++) {
                 const r = this.m.regions[i];
                 if (r.x < x0 || r.x > x1 || r.y < y0 || r.y > y1 || r.tiles < 6) continue;
                 const [sx, sy] = this.toScreen(r.x, r.y);
                 const tw = ctx.measureText(r.name).width;
                 if (this.freeSpot && !this.freeSpot(sx - tw / 2, sy - 24, tw, 16)) continue;
-                ctx.save();
-                ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 4;
-                ctx.fillStyle = 'rgba(255,244,215,0.88)';
+                // A dark halo so the name reads on any terrain.
+                ctx.lineJoin = 'round';
+                ctx.strokeStyle = 'rgba(20,14,8,0.8)';
+                ctx.lineWidth = 3.5;
+                ctx.strokeText(r.name, sx, sy - 16);
+                ctx.fillStyle = 'rgba(255,244,215,0.95)';
                 ctx.fillText(r.name, sx, sy - 16);
-                ctx.restore();
             }
         }
         ctx.textAlign = 'left';
