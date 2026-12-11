@@ -180,3 +180,36 @@ func TestReckoningReturnsSovietLand(t *testing.T) {
 		t.Error("the army should be cut by a third")
 	}
 }
+
+// After a peace Germany keeps it for three years: no new ultimatum, and
+// Barbarossa goes around Poland instead of through it.
+func TestTruceAfterPeace(t *testing.T) {
+	c := mapCampaign(t)
+	c.Date = Date{1941, 6}
+	c.makePeace(c.startWar("GER", false), "white")
+	c.changeRelations("GER", -100, -100) // as hostile as it gets
+	c.barbarossa()
+	if c.aiWarBetween("GER", "SOV") == nil {
+		t.Fatal("bound by the peace, Germany should attack the Soviet Union around Poland")
+	}
+	for m := 0; m < 30; m++ {
+		c.Tension["GER"] = 100
+		c.checkUltimatums()
+		for _, pe := range c.PendingEvents {
+			if pe.ID == "ultimatum:GER" {
+				t.Fatalf("an ultimatum %d months after the peace", m)
+			}
+		}
+		c.Turn++
+	}
+	c.Turn = c.Truce["GER"]
+	c.Tension["GER"] = 100
+	c.checkUltimatums()
+	found := false
+	for _, pe := range c.PendingEvents {
+		found = found || pe.ID == "ultimatum:GER"
+	}
+	if !found {
+		t.Error("after the truce a hostile Germany at full readiness should send its ultimatum again")
+	}
+}

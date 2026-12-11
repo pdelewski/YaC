@@ -506,7 +506,15 @@ func (c *Campaign) barbarossa() {
 			_ = w
 		}
 	default:
-		// Poland stands in the way.
+		// Poland stands in the way. A Germany bound by a recent peace, or
+		// clearly weaker than what Poland and its allies could field, goes
+		// for the Soviet Union around Poland instead of through it.
+		ratio := c.attackForce("GER") / math.Max(c.Deterrence("GER"), 1)
+		if c.inTruce("GER") || ratio < 1 {
+			c.startAIWar("German-Soviet War", []string{"GER"}, []string{"SOV"})
+			c.logf("world", "Germany will not risk a war with Poland: it attacks the Soviet Union from East Prussia and the Baltic, around Poland.")
+			break
+		}
 		if c.allied(c.me(), "SOV") || c.Hostility("GER") > 30 {
 			c.Tension["GER"] = 100
 			c.logf("warning", "Germany masses its armies on the Polish border: the road to Moscow runs through Warsaw.")

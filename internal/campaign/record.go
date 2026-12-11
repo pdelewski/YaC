@@ -708,7 +708,7 @@ func (r *recorder) policies() {
 				name := strings.ReplaceAll(k, "_", " ")
 				r.click(pre, "Politics tab", "politics", "", WalkClick{Target: fmt.Sprintf(`#tab-politics [data-policy="%s"][data-value="%s"]`, k, v),
 					Action: fmt.Sprintf("Set <b>%s</b> to <b>%s</b>", name, v),
-					Why: who + " in the government demand it. A coalition partner whose demands are ignored leaves, and the government falls."})
+					Why:    who + " in the government demand it. A coalition partner whose demands are ignored leaves, and the government falls."})
 				r.decided("Policy: %s → %s.", name, v)
 			}
 		}

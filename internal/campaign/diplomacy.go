@@ -266,6 +266,13 @@ func (c *Campaign) Threats() []ThreatView {
 // Poland's deterrence by this factor.
 const warThreshold = 1.25
 
+// truceMonths: how long a power keeps a peace it signed with the player
+// before it may prepare a new war against them.
+const truceMonths = 36
+
+// inTruce: the power signed a peace with the player less than three years ago.
+func (c *Campaign) inTruce(id string) bool { return c.Turn < c.Truce[id] }
+
 // diplomacyTick runs AI diplomacy for one month: tension towards Poland.
 func (c *Campaign) diplomacyTick() {
 	if c.Tension == nil {
@@ -278,7 +285,7 @@ func (c *Campaign) diplomacyTick() {
 	for _, t := range c.Threats() {
 		old := c.Tension[t.Nation]
 		v := old
-		if c.ready(t.Nation) && t.Hostility >= 30 && t.Ratio > warThreshold {
+		if c.ready(t.Nation) && t.Hostility >= 30 && t.Ratio > warThreshold && !c.inTruce(t.Nation) {
 			v += math.Min(12, 6*(t.Ratio-warThreshold)+t.Hostility/12)
 		} else {
 			v -= 3

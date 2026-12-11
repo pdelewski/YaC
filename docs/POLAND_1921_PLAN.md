@@ -348,6 +348,13 @@ in phase 8.
 - Peace: white peace, peace on the front line, victor's peace; the enemy
   offers peace when exhausted or when it has lost key regions. Annexed
   regions add population and capital; ceded provinces are lost.
+- Truce: a power that signs a peace keeps it for three years (`Truce`,
+  `truceMonths`): its war readiness does not grow and it sends no
+  ultimatum. Barbarossa does not go through Poland while Germany is in a
+  truce with it, or while Germany is weaker than Poland's deterrence: it
+  attacks the Soviet Union around Poland instead. (Before, a peace with
+  Germany in 1941 or later was followed the same month by the same
+  ultimatum, and so on without end.)
 - Capitulation ends the campaign (game-over screen). Air power and supply
   are abstracted into unit power, terrain and infrastructure for now.
 - Calibration: a passive Poland that refuses Germany's demands is attacked

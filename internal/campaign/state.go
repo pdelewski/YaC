@@ -134,6 +134,8 @@ type Campaign struct {
 	Treaties []*Treaty          `json:"treaties"`
 	Control  map[string]string  `json:"control"` // annexed nation -> controller
 	Tension  map[string]float64 `json:"tension"` // war preparation against Poland, 0..100
+	// Truce: the turn until which a former enemy keeps the peace it signed.
+	Truce map[string]int `json:"truce,omitempty"`
 
 	FiredEvents   map[string]bool `json:"fired_events"`
 	PendingEvents []PendingEvent  `json:"pending_events"`

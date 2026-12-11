@@ -892,6 +892,10 @@ func (c *Campaign) makePeace(w *War, terms string) {
 	}
 	c.removeWar(w)
 	c.Tension[w.Enemy] = 0
+	if c.Truce == nil {
+		c.Truce = map[string]int{}
+	}
+	c.Truce[w.Enemy] = c.Turn + truceMonths
 	c.changeRelations(w.Enemy, 30, 10)
 	if w.Enemy == "POL" && (terms == "annex" || terms == "uti_possidetis") {
 		c.partitionPoland()
@@ -980,7 +984,7 @@ func (c *Campaign) checkUltimatums() {
 		if len(c.pack().Claims[id]) == 0 && c.polish() {
 			continue
 		}
-		if c.Tension[id] < 100 || c.AtWar(id) || c.hasPendingPeace(id) {
+		if c.Tension[id] < 100 || c.AtWar(id) || c.hasPendingPeace(id) || c.inTruce(id) {
 			continue
 		}
 		pending := false
