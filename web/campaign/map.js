@@ -784,11 +784,11 @@ class WorldMapView {
         ctx.fillRect(0, 0, vw, vh);
 
         this.drawMarkers();
+        this.layoutCounters();
         this.drawCities(x0, y0, x1, y1);
         this.drawLabels(x0, y0, x1, y1);
         if (this.mode === 'industry') this.drawIndustry();
         this.drawSeaZones();
-        this.layoutCounters();
         this.drawEnemyForces();
         this.drawArrows();
         this.drawTargets();
@@ -1117,6 +1117,9 @@ class WorldMapView {
     // layoutCounters: where each army and enemy counter goes on screen. Armies
     // in one province sit side by side; counters of neighbouring provinces
     // that would overlap are pushed apart, each keeping a pin to its province.
+    // counterScale: counters shrink when the map is zoomed out.
+    counterScale() { return Math.max(0.6, Math.min(1, this.zoom / 6)); }
+
     layoutCounters() {
         const boxes = [];
         this.enemyForces.forEach((f, i) => {
@@ -1143,7 +1146,11 @@ class WorldMapView {
                 boxes.push({ key: 'a' + a.id, x: mx - W / 2 - 2, y: cy - H - 32, w: W + 4, h: H + 18, ax: cx, ay: cy, army: true });
             });
         }
-        for (const b of boxes) { b.x0 = b.x; b.y0 = b.y; }
+        const sc = this.counterScale();
+        for (const b of boxes) {
+            b.x = b.ax + (b.x - b.ax) * sc; b.y = b.ay + (b.y - b.ay) * sc; b.w *= sc; b.h *= sc;
+            b.x0 = b.x; b.y0 = b.y;
+        }
         const GAP = 3;
         for (let it = 0; it < 40; it++) {
             let moved = false;
@@ -1165,6 +1172,7 @@ class WorldMapView {
             }
             if (!moved) break;
         }
+        this.counterBoxes = boxes;
         this.counterPos = {};
         for (const b of boxes) this.counterPos[b.key] = { dx: Math.round(b.x - b.x0), dy: Math.round(b.y - b.y0), ax: b.ax, ay: b.ay };
     }
@@ -1180,15 +1188,18 @@ class WorldMapView {
             const W = spr ? 76 : 58, H = spr ? 40 : 34;
             const [ax, ay] = this.toScreen(f.x, f.y);
             const off = this.counterPos?.['e' + i] || { dx: 0, dy: 0 };
-            const px = ax + off.dx, py = ay + off.dy;
-            const sx = Math.round(px - W / 2), sy = Math.round(py - H / 2);
             if (Math.hypot(off.dx, off.dy) > 8) {
                 // Moved aside: a pin back to the province.
                 ctx.strokeStyle = 'rgba(90,10,6,0.9)'; ctx.lineWidth = 1.5;
-                ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(ax, ay); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(ax + off.dx, ay + off.dy); ctx.lineTo(ax, ay); ctx.stroke();
                 ctx.fillStyle = '#8e2a22';
                 ctx.beginPath(); ctx.arc(ax, ay, 3, 0, Math.PI * 2); ctx.fill();
             }
+            const sc = this.counterScale();
+            ctx.save();
+            ctx.translate(ax + off.dx, ay + off.dy); ctx.scale(sc, sc); ctx.translate(-ax, -ay);
+            const px = ax, py = ay;
+            const sx = Math.round(px - W / 2), sy = Math.round(py - H / 2);
             if (f.thrust) {
                 // A spearhead: a red glow behind the counter.
                 ctx.save();
@@ -1211,6 +1222,7 @@ class WorldMapView {
                 natoBox(ctx, 'infantry', sx + 10, sy + 6, W - 20, 15, '?');
                 stencilText(ctx, String(f.label ?? kNum(f.strength)).toUpperCase(), px, sy + H - 6, 9);
             }
+            ctx.restore();
         });
         ctx.textAlign = 'left';
     }
@@ -1239,18 +1251,23 @@ class WorldMapView {
                 }
                 const [cx, cy] = this.toScreen(ax, ay);
                 const off = this.counterPos?.['a' + a.id] || { dx: 0, dy: 0 };
-                const mx = Math.round(cx - ((list.length - 1) * COL) / 2 + i * COL) + off.dx;
-                const sx = mx - W / 2, sy = Math.round(cy - H - 22) + off.dy;
+                const sc = this.counterScale();
+                const T = (x, y) => [cx + off.dx + (x - cx) * sc, cy + off.dy + (y - cy) * sc];
+                const mx = Math.round(cx - ((list.length - 1) * COL) / 2 + i * COL);
+                const sx = mx - W / 2, sy = Math.round(cy - H - 22);
                 const sel = a.id === this.selectedArmy;
                 const mix = a.mix && a.mix.length ? a.mix : [{ kind: 'infantry', share: 1 }];
                 // A map pin in the province.
+                const [pinX, pinY] = T(mx, sy + H + 5);
                 ctx.strokeStyle = 'rgba(20,14,10,0.85)';
                 ctx.lineWidth = 1.5;
-                ctx.beginPath(); ctx.moveTo(mx, sy + H + 5); ctx.lineTo(cx, cy); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(pinX, pinY); ctx.lineTo(cx, cy); ctx.stroke();
                 ctx.fillStyle = '#1a140e';
                 ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, Math.PI * 2); ctx.fill();
                 ctx.fillStyle = col[0];
                 ctx.beginPath(); ctx.arc(cx, cy, 2, 0, Math.PI * 2); ctx.fill();
+                ctx.save();
+                ctx.translate(cx + off.dx, cy + off.dy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
                 // The counter: uniform-coloured plate, flag tab on the left.
                 counterPlate(ctx, sx, sy, W, H, a.supplied === false ? UNSUPPLIED_TOKEN : col, sel, this.me);
                 if (a.supplied === false) {
@@ -1292,7 +1309,9 @@ class WorldMapView {
                 }
                 const badge = { delay: '↩', attack: '⚔', move: '➜' }[a.order];
                 if (badge) orderBadge(ctx, sx + W, sy, badge, { attack: '#c0392b', delay: '#b07a1a', move: '#1d5d9b' }[a.order]);
-                this.armyHits.push({ id: a.id, x: sx, y: sy - 9, w: W, h: H + 15 });
+                ctx.restore();
+                const [hx, hy] = T(sx, sy - 9);
+                this.armyHits.push({ id: a.id, x: hx, y: hy, w: W * sc, h: (H + 15) * sc });
             });
         }
         ctx.textAlign = 'left';
@@ -1382,7 +1401,7 @@ class WorldMapView {
         ctx.font = `${z >= 14 ? 13 : 11}px Georgia`;
         ctx.textBaseline = 'middle';
         // Labels never overlap: the larger cities claim their place first.
-        this.taken = [];
+        this.taken = (this.counterBoxes || []).map((b) => [b.x, b.y, b.w, b.h]);
         const free = (x, y, w, h) => {
             for (const t of this.taken) if (x < t[0] + t[2] && t[0] < x + w && y < t[1] + t[3] && t[1] < y + h) return false;
             this.taken.push([x, y, w, h]);
@@ -1468,20 +1487,41 @@ class WorldMapView {
         ctx.textBaseline = 'middle';
         if (z < 9) {
             // Country names, sized by area.
-            for (const l of this.ownerLabels) {
+            // The largest nations place their names first; a name that would
+            // cover another, a city or a counter tries a spot just above or
+            // below, and a small nation's name gives way altogether.
+            const order = [...this.ownerLabels].sort((a, b) => b.n - a.n);
+            const hits = (x, y, w, h) => (this.taken || []).some((t) => x < t[0] + t[2] && t[0] < x + w && y < t[1] + t[3] && t[1] < y + h);
+            for (const l of order) {
                 if (l.x < x0 || l.x > x1 || l.y < y0 || l.y > y1) continue;
-                const size = Math.min(30, Math.sqrt(l.n) * z * 0.16);
-                if (size < 9) continue;
+                let size = Math.min(30, Math.sqrt(l.n) * z * 0.16);
+                const name = this.m.owners[l.i].name.toUpperCase();
+                // A long name no wider than about twice the country.
                 ctx.font = `600 ${size}px Georgia`;
                 ctx.letterSpacing = `${Math.round(size * 0.18)}px`;
-                const name = this.m.owners[l.i].name.toUpperCase();
+                const span = Math.sqrt(l.n) * z * 2;
+                const w0 = ctx.measureText(name).width;
+                if (w0 > span) size *= span / w0;
+                if (size < 9) { ctx.letterSpacing = '0px'; continue; }
+                ctx.font = `600 ${size}px Georgia`;
+                ctx.letterSpacing = `${Math.round(size * 0.18)}px`;
+                // Keep the whole name on screen.
+                const vw = this.canvas.width / this.dpr, tw = ctx.measureText(name).width;
+                let [lx, ly0] = this.toScreen(l.x, l.y);
+                if (tw < vw - 16) lx = Math.max(tw / 2 + 8, Math.min(vw - tw / 2 - 8, lx));
+                let ly = null;
+                for (const k of [0, -1.2, 1.2, -2.4, 2.4]) {
+                    const y = ly0 + k * size;
+                    if (!hits(lx - tw / 2, y - size / 2, tw, size)) { ly = y; break; }
+                }
+                if (ly === null) {
+                    if (size < 18) { ctx.letterSpacing = '0px'; continue; }
+                    ly = ly0;
+                }
+                (this.taken ||= []).push([lx - tw / 2, ly - size / 2, tw, size]);
                 ctx.save();
                 ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 1;
                 ctx.fillStyle = 'rgba(255,248,228,0.92)';
-                // Keep the whole name on screen.
-                const vw = this.canvas.width / this.dpr, tw = ctx.measureText(name).width;
-                let [lx, ly] = this.toScreen(l.x, l.y);
-                if (tw < vw - 16) lx = Math.max(tw / 2 + 8, Math.min(vw - tw / 2 - 8, lx));
                 ctx.fillText(name, lx, ly);
                 ctx.restore();
                 ctx.letterSpacing = '0px';

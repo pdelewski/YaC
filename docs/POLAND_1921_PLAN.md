@@ -819,6 +819,13 @@ The screens show state as pictures and keep the numbers for hovering:
   pushed apart on screen, each keeping a pin to its province.
 - Diplomatic colours follow the nation played (us blue, at war red); they
   assumed Poland before.
+- Labels: counters claim their place on the map first, then cities, then
+  country names, largest nations first; a name that would cover something
+  tries a spot just above or below, a long name shrinks to about twice its
+  country's width, and a small nation's name gives way. Counters shrink when
+  zoomed out (to 60% at world view).
+- "⛶ Wide" on the Map tab folds the side panels into thin strips (click one
+  to unfold); other tabs keep them, and the choice is remembered.
 - War: each front is a tug-of-war bar (our force against theirs) with
   chips for allies, commitment, losses and the sky; the directive is three
   buttons that apply at once (the walkthroughs click the button), peace

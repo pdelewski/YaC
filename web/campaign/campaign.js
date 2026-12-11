@@ -2618,10 +2618,21 @@ function initMap() {
     $('map-home').onclick = () => view(...(HOME_VIEW[me()] || HOME_VIEW.POL))();
     $('map-europe').onclick = view(15, 50, 4.5);
     $('map-world').onclick = view(10, 20, 1.4);
-    $('map-big').onclick = () => {
-        document.body.classList.toggle('bigmap');
-        $('map-big').classList.toggle('active', document.body.classList.contains('bigmap'));
+    // The wide map: on the Map tab the side panels fold to thin strips
+    // (click one to unfold them); the choice is remembered.
+    const wide = (on) => {
+        document.body.classList.toggle('bigmap', on);
+        $('map-big').classList.toggle('active', on);
+        localStorage.setItem('wideMap', on ? '1' : '0');
     };
+    $('map-big').onclick = () => wide(!document.body.classList.contains('bigmap'));
+    for (const id of ['left', 'right']) {
+        $(id).addEventListener('click', (e) => {
+            if (document.body.classList.contains('bigmap') && document.body.classList.contains('on-map')) { e.stopPropagation(); wide(false); }
+        }, true);
+    }
+    wide(localStorage.getItem('wideMap') === '1');
+    document.body.classList.toggle('on-map', activeTab === 'map');
     mapFx = new MapFx(mapView, $('map-fx'));
 }
 
@@ -2851,6 +2862,7 @@ function bindTopbar() {
     };
     document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
         activeTab = b.dataset.tab;
+        document.body.classList.toggle('on-map', activeTab === 'map');
         document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
         document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== 'tab-' + activeTab));
         if (activeTab === 'charts') renderCharts();

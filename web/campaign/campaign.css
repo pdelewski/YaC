@@ -281,8 +281,12 @@ tr.selected td { background: rgba(255,213,74,0.08); }
     color: var(--text, #f5ead0); font-size: 12.5px; cursor: pointer; }
 .map-news .item:hover { background: rgba(255,213,74,0.12); }
 .map-news .item .ic { display: inline-block; width: 20px; }
-body.bigmap main { grid-template-columns: 1fr; }
-body.bigmap #left, body.bigmap #right { display: none; }
+body.bigmap.on-map main { grid-template-columns: 30px 1fr 30px; }
+body.bigmap.on-map #left, body.bigmap.on-map #right { overflow: hidden; padding: 0; cursor: pointer; display: flex; justify-content: center; }
+body.bigmap.on-map #left > *, body.bigmap.on-map #right > * { display: none !important; }
+body.bigmap.on-map #left::before, body.bigmap.on-map #right::before { content: attr(data-strip); writing-mode: vertical-rl; color: var(--accent);
+    font-size: 13px; letter-spacing: 1px; padding: 10px 0; }
+body.bigmap.on-map #left:hover, body.bigmap.on-map #right:hover { border-color: var(--accent); }
 #map-big.active { border-color: var(--accent); color: var(--accent); }
 .plan-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .plan-card { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 12px; background: rgba(255,255,255,0.03);
