@@ -512,6 +512,11 @@ func (r *recorder) events() {
 				why = "Our allies are still fighting: a separate peace would break the alliance and leave us alone later."
 			}
 		}
+		if enemy := strings.TrimPrefix(pe.ID, "peace:"); enemy != pe.ID && (enemy == "GER" || enemy == "ITA" || enemy == "JPN") &&
+			(c.me() == "GBR" || c.me() == "USA" || c.me() == "SOV") && c.occupiedShare() < 0.35 {
+			ch = 1
+			why = "As in history: no separate peace with the Axis — the war ends with its surrender."
+		}
 		if strings.HasPrefix(pe.ID, "peace:") && r.ger() {
 			ch, why = r.germanPeace(pe)
 		}
@@ -999,6 +1004,9 @@ func (r *recorder) war() {
 		if c.japanPlayed() && w.Enemy == "CHN" && c.polFront(w) > 1.5*w.EnemyFront {
 			posture = "attack"
 			why = "Our divisions outgun China's armies several times over: we push inland, city by city."
+		} else if !c.polish() && !w.Distant && c.polFront(w) > 1.5*w.EnemyFront {
+			posture = "attack"
+			why = fmt.Sprintf("Our forces on this front (%s) are half again the enemy's (%s): we go over to the offensive.", fmtNum(w.PolFront), fmtNum(w.EnemyFront))
 		}
 		if w.Posture != posture {
 			pre := r.capture()

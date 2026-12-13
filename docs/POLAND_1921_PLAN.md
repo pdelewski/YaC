@@ -1089,6 +1089,27 @@ piece held by whoever held its parent, the player's own provinces split by
 area. The oil of the Indies is Sumatra's (60%) and Borneo's (40%); the
 narrow seas and the provinces' weights follow the finer map.
 
+### Balance across the nations
+
+A survey plays every nation on autopilot to 1946 (three seeds each). From it:
+each nation's economy has a productivity `Drift` so that one following history
+grows as its real economy did 1921–38 (all within 2%); the Soviet Union no
+longer grows sevenfold. A player's land fronts outside Europe, North Africa
+and the Middle East (and Asia, when Japan fights) run only where the two
+sides' own lands meet, so a fallen France's colonies do not carry a German
+army to Nigeria and India; an enemy keeps fewer troops on a front far from
+its capital (`frontReach`). Distant wars take no share of the land army. In
+AI wars the weaker side loses ground as fast as the stronger gains it, a
+war with no land contact moves slowly, and a player fighting without a land
+front still draws on the enemy. Outside Poland's campaign a great power at
+war with the player surrenders when it loses its capital and half its land
+or its army, or (Japan against an American player) after the bomb; a
+democratic great power offers a fascist player no white peace; America
+declares war on a fascist European player fighting Britain or Russia; the
+Soviet Union, invaded by a player, calls up its reserves and goes over to a
+war economy. Autopilots of Allied powers refuse a separate peace with the
+Axis, and outside Poland attack at 1.5× superiority.
+
 ### Carriers and the Pacific at sea (`carriers.go`)
 
 Naval Aviation (from 1922, after Modern Aviation) unlocks the aircraft

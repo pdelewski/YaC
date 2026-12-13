@@ -82,6 +82,9 @@ func (c *Campaign) aiMilitaryShareNow(id string) float64 {
 		return 0
 	}
 	if !c.polish() && c.AtWar(id) && c.profile(id).Great {
+		if w := c.war("SOV"); id == "SOV" && w != nil && w.Weeks >= 26 {
+			return 0.22 // "everything for the front": the evacuated factories produce again in the Urals
+		}
 		return 0.14 // total war against the player
 	}
 	if c.aiAtWar(id) {
@@ -240,8 +243,62 @@ func (c *Campaign) sideStrength(w *AIWar, side []string) float64 {
 	return s
 }
 
+// greatPowerSurrenders: a great power at war with the player (other than
+// Poland) gives up —
+// and is occupied, as a power beaten in an AI war is — when its capital
+// and most of its land are lost, when its army is a tenth of what it went
+// to war with, or (Japan, fighting an American player) after the bomb.
+func (c *Campaign) greatPowerSurrenders() {
+	if c.polish() {
+		return // Poland's wars end by the Polish campaign's own peace rules
+	}
+	for _, w := range append([]*War(nil), c.Wars...) {
+		id := w.Enemy
+		e := c.Nations[id]
+		if e == nil || !c.profile(id).Great || id == "CHN" || c.controller(id) != id ||
+			id == "GER" && c.Flags[FlagGermanyDefeated] || id == "SOV" && c.Flags[FlagSovietDefeated] || id == "JPN" && c.Flags[FlagJapanDefeated] {
+			continue
+		}
+		held, total := 0, 0
+		for r, reg := range c.Regions {
+			if r > 0 && reg.Owner == id {
+				total++
+				if c.regionController(r) == id {
+					held++
+				}
+			}
+		}
+		capitalLost := false
+		if pk := nationPacks[id]; pk != nil {
+			if r := c.regionByName(pk.Capital); r > 0 {
+				capitalLost = c.regionController(r) != id
+			}
+		}
+		why := ""
+		switch {
+		case total > 0 && capitalLost && float64(held) < 0.5*float64(total):
+			why = fmt.Sprintf("its capital and %d of its %d provinces are in our hands", total-held, total)
+		case w.EnemyStart > 0 && e.MilitaryStock < 0.1*w.EnemyStart && w.Weeks > 26:
+			why = "its army is broken"
+		case id == "JPN" && c.me() == "USA" && c.Flags[FlagUSBomb] && !c.Date.Before(1945, 8):
+			why = "atomic bombs have destroyed Hiroshima and Nagasaki"
+		default:
+			continue
+		}
+		winners := []string{c.me()}
+		for _, a := range w.Allies {
+			if c.Nations[a] != nil && c.controller(a) == a && (c.aiWarBetween(id, a) != nil || c.allied(c.me(), a)) {
+				winners = append(winners, a)
+			}
+		}
+		c.logf("war", "%s surrenders unconditionally: %s.", e.Name, why)
+		c.endAIWar(&AIWar{Name: w.Name, SideA: winners, SideB: []string{id}}, true)
+	}
+}
+
 // worldTick runs AI wars and the scripted-but-conditional world after 1939.
 func (c *Campaign) worldTick() {
+	c.greatPowerSurrenders()
 	c.farEastTick()
 	c.triggerAIWars()
 	c.callToArms()
@@ -253,16 +310,27 @@ func (c *Campaign) worldTick() {
 			c.endAIWar(w, a > b)
 			continue
 		}
+		a += c.distantPlayerFront(w.SideB)
+		b += c.distantPlayerFront(w.SideA)
 		ratio := a / b
-		delta := clamp(9*(ratio-1), -12, 12) + (rng.Float64()-0.5)*4
+		// The weaker side loses ground as fast as the stronger would gain it.
+		gain := ratio - 1
+		if ratio < 1 {
+			gain = 1 - 1/ratio
+		}
+		delta := clamp(9*gain, -12, 12) + (rng.Float64()-0.5)*4
 		// Russia's depth: a war against the USSR goes slowly for the attacker.
 		if delta > 0 && contains(w.SideB, "SOV") || delta < 0 && contains(w.SideA, "SOV") {
 			delta *= 0.5
 		}
 		delta = c.farEastWarDelta(w, delta)
-		w.Progress += delta
+		reach := 1.0
+		if w.Theatre != TheatreAsia && !c.landContact(w) {
+			reach = 0.25 // no front between them: a war at sea and in the air
+		}
+		w.Progress += delta * reach
 		// Attrition, spread over members by size.
-		la, lb := c.farEastAttrition(w, b*0.02, a*0.02)
+		la, lb := c.farEastAttrition(w, b*0.02*reach, a*0.02*reach)
 		c.attrition(w.SideA, la, a)
 		c.attrition(w.SideB, lb, b)
 		// The front on the map follows the war, week by week.
@@ -276,6 +344,52 @@ func (c *Campaign) worldTick() {
 			c.endAIWar(w, w.Progress > 0)
 		}
 	}
+}
+
+// landContact: do the two sides of an AI war meet on land in its theatre?
+func (c *Campaign) landContact(w *AIWar) bool {
+	if len(c.Regions) == 0 {
+		return true
+	}
+	inA, inB := map[string]bool{}, map[string]bool{}
+	for _, id := range w.SideA {
+		inA[id] = true
+		if c.AtWar(id) {
+			inB[c.me()] = true // the player fighting them is the other side's road
+		}
+	}
+	for _, id := range w.SideB {
+		inB[id] = true
+		if c.AtWar(id) {
+			inA[c.me()] = true
+		}
+	}
+	if inA[c.me()] && inB[c.me()] {
+		return true
+	}
+	for r := 1; r < len(c.Regions); r++ {
+		if !inA[c.regionController(r)] || !c.inTheatre(w, r) {
+			continue
+		}
+		for _, nb := range c.Regions[r].Neighbours {
+			if inB[c.regionController(nb)] && c.inTheatre(w, nb) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// distantPlayerFront: a player at war with this side without a land front
+// still draws on it — the bombing, the convoys, the armies it lands, the
+// supplies it sends to those who fight on land.
+func (c *Campaign) distantPlayerFront(side []string) float64 {
+	for _, id := range side {
+		if w := c.war(id); w != nil && w.Distant && c.controller(id) == id {
+			return 0.4 * c.warPower()
+		}
+	}
+	return 0
 }
 
 func (c *Campaign) attrition(side []string, loss, total float64) {
@@ -486,6 +600,14 @@ func (c *Campaign) triggerAIWars() {
 				break
 			}
 		}
+	}
+	// …and against a fascist player fighting Britain or Russia.
+	if c.me() != "USA" && !c.polish() && c.me() != "JPN" && c.camp(c.me()) == CampFascist && c.usEntersEurope() &&
+		!c.AtWar("USA") && c.controller("USA") == "USA" && !c.Flags["us_against_player"] &&
+		(c.AtWar("GBR") && c.controller("GBR") == "GBR" || c.AtWar("SOV") && c.controller("SOV") == "SOV") {
+		c.Flags["us_against_player"] = true
+		c.logf("war", "The United States declares war on %s: American armies and bombers are coming to Europe.", c.Player().Name)
+		c.startWar("USA", false)
 	}
 	if c.me() != "USA" && c.usEntersEurope() && c.Flags[FlagNazi] {
 		for _, w := range c.AIWars {

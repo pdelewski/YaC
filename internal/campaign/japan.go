@@ -16,6 +16,7 @@ var japanPack = &nationPack{
 		"Hara Takashi heads the first true party cabinet; the navy wants its eight-eight fleet, and America and Britain are calling a conference in Washington " +
 		"to stop the race at sea.",
 	HumanCapital: 0.9, Infrastructure: 0.85, Integration: 0.8, Utilization: 0.85,
+	Drift:     0.003,
 	Inflation: 0.05, Treasury: 300, Stability: 55,
 	Budget: Budget{TaxRate: 0.12, SpendingRatio: 1.25, Shares: BudgetShares{
 		Military: 0.42, Industry: 0.10, Infrastructure: 0.12, Education: 0.12, Science: 0.03, Administration: 0.21}},
@@ -54,8 +55,8 @@ var japanPack = &nationPack{
 		"Japan":         {"Tokyo", 35.0, 0.6, "", nil, []string{"timber", "fish"}},
 		"Western Japan": {"Fukuoka", 16.0, 0.22, "", nil, []string{"coal", "fish"}},
 		"Hokkaido":      {"Sapporo", 5.0, 0.06, "", nil, []string{"coal", "timber", "fish"}},
-		"Korea":   {"Keijō", 17.3, 0.08, "", map[string]float64{"korean": 0.97}, []string{"coal", "iron"}},
-		"Formosa": {"Taihoku", 3.7, 0.04, "", map[string]float64{"taiwanese": 0.95}, []string{"timber", "salt"}},
+		"Korea":         {"Keijō", 17.3, 0.08, "", map[string]float64{"korean": 0.97}, []string{"coal", "iron"}},
+		"Formosa":       {"Taihoku", 3.7, 0.04, "", map[string]float64{"taiwanese": 0.95}, []string{"timber", "salt"}},
 	},
 	Armies: []armySeed{
 		{"Home Army", "Japan", share(0.55, "infantry", "cavalry", "artillery", "fighter", "bomber")},

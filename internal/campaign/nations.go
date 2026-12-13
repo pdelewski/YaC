@@ -25,6 +25,11 @@ type nationPack struct {
 	Budget                                                 Budget
 	IndustryLevel                                          float64 // plants per unit of GDP, Poland = 1
 	Literacy, ProvinceInfra                                float64 // province averages
+	// Drift: the yearly change of productivity the model itself does not
+	// explain — economies at the frontier (Britain, America, France) grow
+	// more slowly than ones catching up, and the game's economy, calibrated
+	// on Poland's, would otherwise make every one of them grow as fast.
+	Drift float64
 
 	// Government: names for the seven party slots (the game's rules treat
 	// them as right, centre, agrarian, socialist, minorities, the ruling
@@ -523,6 +528,7 @@ var nationPacks = map[string]*nationPack{
 			"the rouble is worthless, the sailors of Kronstadt and the peasants of Tambov are in revolt and famine is coming to the Volga. " +
 			"The war with Poland is over; the peace is being negotiated at Riga.",
 		HumanCapital: 0.75, Infrastructure: 0.6, Integration: 0.6, Utilization: 0.55,
+		Drift:     -0.032,
 		Inflation: 6.0, Treasury: 150, Stability: 35,
 		Budget: Budget{TaxRate: 0.10, SpendingRatio: 1.4, Shares: BudgetShares{
 			Military: 0.40, Industry: 0.12, Infrastructure: 0.10, Education: 0.10, Science: 0.03, Administration: 0.25}},
@@ -607,6 +613,7 @@ var nationPacks = map[string]*nationPack{
 		Intro: "January 1921. The Weimar Republic has survived the revolution and the Kapp Putsch. The Allies demand 132 billion gold marks " +
 			"in reparations, the army is limited to 100,000 men, Upper Silesia awaits its plebiscite and the mark is sliding.",
 		HumanCapital: 1.4, Infrastructure: 1.5, Integration: 0.95, Utilization: 0.82,
+		Drift:     -0.004,
 		Inflation: 1.0, Treasury: 400, Stability: 45,
 		Budget: Budget{TaxRate: 0.12, SpendingRatio: 1.3, Shares: BudgetShares{
 			Military: 0.10, Industry: 0.10, Infrastructure: 0.12, Education: 0.15, Science: 0.05, Administration: 0.48}},
@@ -664,6 +671,7 @@ var nationPacks = map[string]*nationPack{
 		Intro: "January 1921. France has won the war at the price of 1.4 million dead and a devastated north. " +
 			"Germany must pay; the Rhineland is occupied; new allies in Warsaw and Prague are to hold Germany from the east.",
 		HumanCapital: 1.3, Infrastructure: 1.4, Integration: 0.95, Utilization: 0.85,
+		Drift:     -0.014,
 		Inflation: 0.15, Treasury: 500, Stability: 58,
 		Budget: Budget{TaxRate: 0.13, SpendingRatio: 1.25, Shares: BudgetShares{
 			Military: 0.25, Industry: 0.10, Infrastructure: 0.15, Education: 0.12, Science: 0.04, Administration: 0.34}},
@@ -720,6 +728,7 @@ var nationPacks = map[string]*nationPack{
 		Intro: "January 1921. The Empire is larger than ever and deeply in debt. Ireland is at war, India stirs, " +
 			"the Navy is the world's largest — for now — and the City wants the gold standard back.",
 		HumanCapital: 1.4, Infrastructure: 1.6, Integration: 0.9, Utilization: 0.9,
+		Drift:     -0.003,
 		Inflation: 0.10, Treasury: 600, Stability: 60,
 		Budget: Budget{TaxRate: 0.15, SpendingRatio: 1.1, Shares: BudgetShares{
 			Military: 0.20, Industry: 0.08, Infrastructure: 0.12, Education: 0.12, Science: 0.05, Administration: 0.43}},
@@ -771,6 +780,7 @@ var nationPacks = map[string]*nationPack{
 		Intro: "January 1921. The United States is the world's creditor and its largest economy. The Senate has rejected the League of Nations; " +
 			"a post-war slump grips the country, and President-elect Harding promises a 'return to normalcy'.",
 		HumanCapital: 1.4, Infrastructure: 1.5, Integration: 1, Utilization: 0.86,
+		Drift:     -0.010,
 		Inflation: 0.0, Treasury: 2000, Stability: 65,
 		Budget: Budget{TaxRate: 0.07, SpendingRatio: 0.95, Shares: BudgetShares{
 			Military: 0.20, Industry: 0.05, Infrastructure: 0.20, Education: 0.10, Science: 0.05, Administration: 0.40}},
@@ -818,6 +828,7 @@ var nationPacks = map[string]*nationPack{
 		Intro: "January 1921. Italy won the war but not the peace — a 'mutilated victory'. Factories are occupied, D'Annunzio has just been driven out of Fiume, " +
 			"and Mussolini's squads are burning socialist halls in the Po valley.",
 		HumanCapital: 0.95, Infrastructure: 1.0, Integration: 0.85, Utilization: 0.8,
+		Drift:     -0.016,
 		Inflation: 0.3, Treasury: 200, Stability: 40,
 		Budget: Budget{TaxRate: 0.12, SpendingRatio: 1.35, Shares: BudgetShares{
 			Military: 0.25, Industry: 0.08, Infrastructure: 0.12, Education: 0.12, Science: 0.03, Administration: 0.40}},

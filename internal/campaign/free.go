@@ -133,13 +133,19 @@ func (c *Campaign) distantMonth(w *War, rng *rand.Rand) {
 		terms = "reparations"
 	case w.Pressure < -30:
 		terms = "indemnity"
-	case w.Months >= 9:
+	case w.Months >= 9 && !c.noCompromise(w.Enemy):
 		terms = "white"
 	}
 	if terms != "" {
 		w.PeaceOffered = w.Weeks
 		c.offerPeace(w, terms)
 	}
+}
+
+// noCompromise: a democratic great power makes no compromise peace with a
+// fascist aggressor — Britain in 1940 did not.
+func (c *Campaign) noCompromise(id string) bool {
+	return c.camp(c.me()) == CampFascist && c.camp(id) == CampDemocracy && c.profile(id).Great
 }
 
 // indemnity: what a beaten Poland pays, 4% of a year's GDP.

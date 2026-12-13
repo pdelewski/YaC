@@ -213,7 +213,8 @@ func TestGermanWalkthrough(t *testing.T) {
 	if c.me() != "GER" || c.GameOver || !c.AtWar("SOV") {
 		t.Fatalf("at the end: player %s, game over %v, at war with the USSR %v", c.me(), c.GameOver, c.AtWar("SOV"))
 	}
-	if !c.controlsRegion("Kiev") || c.controller("POL") != "GER" {
-		t.Errorf("Kiev held %v, Poland controlled by %s", c.controlsRegion("Kiev"), c.controller("POL"))
+	// The Ukraine: Kiev, or Odessa when Britain fights on and the army is smaller.
+	if !c.controlsRegion("Kiev") && !c.controlsRegion("Odessa") || c.controller("POL") != "GER" {
+		t.Errorf("Kiev held %v, Odessa held %v, Poland controlled by %s", c.controlsRegion("Kiev"), c.controlsRegion("Odessa"), c.controller("POL"))
 	}
 }

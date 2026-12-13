@@ -171,6 +171,9 @@ func (c *Campaign) economyTick() {
 
 	n.Integration = math.Min(1, n.Integration+0.004*(s.Administration/0.3)*(1+mods.Integration))
 	n.Utilization += (1 - n.Utilization) * 0.03 / (1 + n.Inflation)
+	if c.Date.Before(1950, 1) {
+		n.TFP *= 1 + c.pack().Drift/12
+	}
 	n.PopGrowth = popGrowthFor(c.Date, n.PopGrowth)
 	n.Population *= 1 + n.PopGrowth/12
 

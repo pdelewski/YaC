@@ -225,7 +225,7 @@ func (c *Campaign) frontRegions(id string) (ours, theirs []int) {
 	seenO, seenT := map[int]bool{}, map[int]bool{}
 	for _, r := range c.polishRegions() {
 		for _, nb := range c.Regions[r].Neighbours {
-			if c.regionController(nb) == id {
+			if c.regionController(nb) == id && c.frontInTheatre(id, r, nb) {
 				if !seenO[r] {
 					seenO[r] = true
 					ours = append(ours, r)
@@ -238,6 +238,26 @@ func (c *Campaign) frontRegions(id string) (ours, theirs []int) {
 		}
 	}
 	return ours, theirs
+}
+
+// frontInTheatre: can a land front with id run between our region r and
+// its region nb? In Europe, North Africa and the Middle East anywhere; in
+// Asia when Japan is in the war; elsewhere only where our own land borders
+// the enemy's own — a defeated France's African colonies do not carry a
+// German army to Nigeria, nor lost colonies lead it on to India.
+func (c *Campaign) frontInTheatre(id string, r, nb int) bool {
+	theatre := func(x int) bool {
+		lon := -180 + c.Regions[x].X*0.4
+		lat := 75 - c.Regions[x].Y*0.25
+		if lon > -30 && lon < 60 && lat > 25 {
+			return true
+		}
+		return (id == "JPN" || c.me() == "JPN") && (lon > 88 || lon < -130)
+	}
+	if theatre(r) && theatre(nb) {
+		return true
+	}
+	return c.Regions[nb].Owner == id && (c.Regions[r].Owner == c.me() || theatre(r))
 }
 
 // enemyCommitment is the share of the enemy's army facing Poland.
@@ -260,7 +280,35 @@ func (c *Campaign) enemyCommitment(w *War) float64 {
 		}
 		other += weight
 	}
-	return clamp(0.9-0.8*other, 0.35, 0.9) * (1 - c.farEastShare(w.Enemy))
+	return clamp(0.9-0.8*other, 0.35, 0.9) * (1 - c.farEastShare(w.Enemy)) * c.frontReach(w.Enemy)
+}
+
+// frontReach: how much of its army a great power can keep supplied on our
+// front — all of it within some 12° of its capital, less and less beyond
+// (Germany could keep a few divisions in Libya, not the Wehrmacht).
+func (c *Campaign) frontReach(id string) float64 {
+	pk := nationPacks[id]
+	if pk == nil || len(c.Regions) == 0 {
+		return 1
+	}
+	home := c.regionByName(pk.Capital)
+	if home <= 0 || c.regionController(home) != id {
+		return 1
+	}
+	_, theirs := c.frontRegions(id)
+	if len(theirs) == 0 {
+		return 1
+	}
+	h := c.Regions[home]
+	d := math.Inf(1)
+	for _, r := range theirs {
+		g := c.Regions[r]
+		lat := 75 - (g.Y+h.Y)/2*0.25
+		dx := (g.X - h.X) * 0.4 * math.Cos(lat*math.Pi/180)
+		dy := (g.Y - h.Y) * 0.25
+		d = math.Min(d, math.Hypot(dx, dy))
+	}
+	return clamp(1-(d-12)/25, 0.25, 1)
 }
 
 // alliedFrontSupport is what allies add directly to the Polish front.
@@ -300,12 +348,34 @@ func (c *Campaign) normaliseAllocations() {
 	}
 }
 
+// landAllocation: the share of the army on this front, counting only the
+// wars with a land front — a war fought at sea and in the air needs no
+// divisions.
+func (c *Campaign) landAllocation(w *War) float64 {
+	sum := 0.0
+	for _, o := range c.Wars {
+		if !o.Distant {
+			sum += o.Allocation
+		}
+	}
+	if sum <= 0 {
+		return w.Allocation
+	}
+	return w.Allocation / sum
+}
+
 // startWar begins a war between Poland and id.
 func (c *Campaign) startWar(id string, aggressor bool) *War {
 	if w := c.war(id); w != nil {
 		return w
 	}
 	e := c.Nations[id]
+	if id == "SOV" && !c.polish() && !c.Flags[FlagSovietDefeated] && !c.Flags["red_army_mobilised"] {
+		// The reservists of the military districts: Russia's depth in men.
+		c.Flags["red_army_mobilised"] = true
+		e.MilitaryStock *= 1.25
+		c.logf("war", "The Soviet Union calls up its reserves: millions of men report to the military districts, and the factories of the west are loaded onto trains for the Urals.")
+	}
 	w := &War{ID: c.newID("w"), Enemy: id, Start: c.Date.String(), Aggressor: aggressor, Posture: "defend",
 		Name: fmt.Sprintf("%s-%s War", c.playerAdj(), adjective(id)), EnemyStart: e.MilitaryStock, PolStart: c.militaryPower()}
 	if aggressor {
@@ -557,7 +627,7 @@ func (c *Campaign) combatWeek(w *War, power, r1, r2 float64) {
 		def /= float64(len(ours))
 		fort /= float64(len(ours))
 	}
-	pol := power*w.Allocation + c.alliedFrontSupport(w)
+	pol := power*c.landAllocation(w) + c.alliedFrontSupport(w)
 	enemy := e.MilitaryStock * c.enemyCommitment(w)
 	// Mechanised enemies break through faster; the 1939 Wehrmacht had a doctrine edge.
 	enemyEdge := 1.0
