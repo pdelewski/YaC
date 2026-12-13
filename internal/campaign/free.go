@@ -38,6 +38,26 @@ func (c *Campaign) polishReach(w *War) float64 {
 	return p
 }
 
+// seaDependence: how much an economy lives on shipping, and so how much a
+// blockade and the raids on its trade hurt it. Britain and Japan import
+// their food, oil and ore; Germany and Russia live mostly off the
+// continent (Germany's output grew until 1944 under the blockade).
+func seaDependence(id string) float64 {
+	switch id {
+	case "GBR", "JPN":
+		return 1
+	case "ITA":
+		return 0.8
+	case "FRA", "NLD":
+		return 0.6
+	case "GER", "POL":
+		return 0.4
+	case "USA", "SOV", "CHN":
+		return 0.25
+	}
+	return 0.6
+}
+
 // enemyReachShare: the part of a nation's forces that can fight far away.
 func enemyReachShare(id string) float64 {
 	switch {
@@ -97,8 +117,8 @@ func (c *Campaign) distantMonth(w *War, rng *rand.Rand) {
 	if !c.Date.Before(1936, 1) {
 		era = 1
 	}
-	e.GDP *= 1 - 0.004*clamp(ratio, 0, 3)
-	p.GDP *= 1 - 0.006*clamp(1/math.Max(ratio, 0.01), 0, 3)*era
+	e.GDP *= 1 - 0.004*clamp(ratio, 0, 3)*seaDependence(w.Enemy)
+	p.GDP *= 1 - 0.006*clamp(1/math.Max(ratio, 0.01), 0, 3)*era*seaDependence(c.me())
 	p.Stability = clamp(p.Stability-0.5, 0, 100)
 
 	// Pressure: who is winning; distance tires both sides.

@@ -301,7 +301,7 @@ func (c *Campaign) seaReachable(id, zone string) bool {
 			continue // blocked by our fleet
 		}
 		for _, nb := range seaZones[seaZoneIdx[z]].Adj {
-			if seen[nb] || nb == "black" {
+			if seen[nb] || nb == "black" || c.strait(nb) && c.holdsShore(nb) {
 				continue
 			}
 			seen[nb] = true
@@ -323,4 +323,21 @@ func (c *Campaign) threatenedCoast(zone string) string {
 		names = append(names[:4], "…")
 	}
 	return strings.Join(names, ", ")
+}
+
+// strait: a narrow sea that mines, coastal guns and aircraft can close.
+func (c *Campaign) strait(zone string) bool {
+	return zone == "straits"
+}
+
+// holdsShore: the player holds land on this sea — through a narrow
+// strait no invasion fleet passes under its guns (the Allies never sent
+// one into the Baltic).
+func (c *Campaign) holdsShore(zone string) bool {
+	for r, g := range c.Regions {
+		if r > 0 && c.regionController(r) == c.me() && containsStr(g.Zones, zone) {
+			return true
+		}
+	}
+	return false
 }

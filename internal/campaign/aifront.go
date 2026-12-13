@@ -109,6 +109,9 @@ func (c *Campaign) aiTake(w *AIWar, inAtt, inDef map[string]bool, rng *rand.Rand
 		return false
 	}
 	who := c.aiTaker(w, from, best)
+	if w.Theatre != TheatreAsia {
+		who = c.strongestAt(w, best, inAtt, who)
+	}
 	c.setRegionController(best, who)
 	w.Attacks = append(w.Attacks, [2]int{from, best})
 	w.Taken = append(w.Taken, fmt.Sprintf("%s takes %s", nationLabel(c, who), c.Regions[best].Name))
@@ -193,4 +196,24 @@ func (c *Campaign) aiWarNews(w *AIWar) {
 		list = append(append([]string(nil), list[:6]...), fmt.Sprintf("and %d more", len(w.Taken)-6))
 	}
 	c.logf("world", "%s: %s.", w.Name, strings.Join(list, "; "))
+}
+
+// strongestAt: of the attackers touching r, the one with most strength to
+// spare takes it — the Wehrmacht, not its Italian ally, takes Paris.
+func (c *Campaign) strongestAt(w *AIWar, r int, inAtt map[string]bool, who string) string {
+	side := w.SideA
+	if !contains(side, who) {
+		side = w.SideB
+	}
+	bs := -1.0
+	for _, nb := range c.aiNeighbours(w, r) {
+		id := c.regionController(nb)
+		if !inAtt[id] {
+			continue
+		}
+		if s := c.sideStrength(w, []string{id}); s > bs {
+			who, bs = id, s
+		}
+	}
+	return who
 }

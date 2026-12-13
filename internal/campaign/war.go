@@ -282,6 +282,35 @@ func (c *Campaign) enemyCommitment(w *War) float64 {
 		}
 		other += weight
 	}
+	// Any other great power at war with the enemy on its own front ties down
+	// its divisions too, ally of ours or not: a France that would not fight
+	// for Poland but fights for itself still holds the Rhine.
+	seen := map[string]bool{c.me(): true}
+	for _, a := range w.Allies {
+		seen[a] = true
+	}
+	for _, aw := range c.AIWars {
+		var foes []string
+		switch {
+		case contains(aw.SideA, w.Enemy):
+			foes = aw.SideB
+		case contains(aw.SideB, w.Enemy):
+			foes = aw.SideA
+		default:
+			continue
+		}
+		if c.theatreShare(w.Enemy, aw) < 0.5 {
+			continue // a war on the far side of the world
+		}
+		for _, a := range foes {
+			an := c.Nations[a]
+			if seen[a] || an == nil || !c.profile(a).Great || c.controller(a) != a {
+				continue
+			}
+			seen[a] = true
+			other += 0.25 + math.Min(1.5, an.MilitaryStock/math.Max(e.MilitaryStock, 1))
+		}
+	}
 	return clamp(0.9-0.8*other, 0.35, 0.9) * (1 - c.farEastShare(w.Enemy)) * c.frontReach(w.Enemy)
 }
 

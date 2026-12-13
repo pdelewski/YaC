@@ -1154,6 +1154,23 @@ the West. The results led to these rules:
   strong as 60% of the player's army. A pact holds until mid-1942. Each
   rival strikes once.
 
+### Poland and Germany revisited
+
+- **The road through the player** (`landContact`). A war between two AI
+  sides counts the player's land as a road only for a member that borders
+  the player. France, allied to Poland, no longer conquers Russia through it.
+- **Who takes a province** (`strongestAt`). In Europe, a province goes to
+  the attacker with the most strength to spare among those touching it.
+  The Wehrmacht takes Paris, not Italy.
+- **Every great power at war with the enemy ties down its divisions**
+  (`enemyCommitment`), not only the player's formal allies.
+- **The blockade** (`seaDependence`) hurts an economy as much as it lives
+  on shipping: Britain and Japan fully, Germany and Poland at 0.4, the USA
+  and the USSR at 0.25.
+- **Narrow straits** (`strait`, `holdsShore`). An invasion fleet cannot pass
+  or use the Danish Straits while the player holds land on them. The
+  Allies land on the North Sea coast or through the Channel instead.
+
 ### Carriers and the Pacific at sea (`carriers.go`)
 
 Naval Aviation (from 1922, after Modern Aviation) unlocks the aircraft

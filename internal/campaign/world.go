@@ -361,17 +361,29 @@ func (c *Campaign) landContact(w *AIWar) bool {
 	inA, inB := map[string]bool{}, map[string]bool{}
 	for _, id := range w.SideA {
 		inA[id] = true
-		if c.AtWar(id) {
-			inB[c.me()] = true // the player fighting them is the other side's road
-		}
 	}
 	for _, id := range w.SideB {
 		inB[id] = true
-		if c.AtWar(id) {
-			inA[c.me()] = true
-		}
 	}
-	if inA[c.me()] && inB[c.me()] {
+	// The player fighting one side on land is a road for those of the
+	// other side that border the player: Germany can march on Russia
+	// through Poland; France, beyond Germany, cannot.
+	road := func(enemies, friends []string) bool {
+		front := false
+		for _, id := range enemies {
+			front = front || c.AtWar(id) && c.borders(id)
+		}
+		if !front {
+			return false
+		}
+		for _, id := range friends {
+			if c.borders(id) {
+				return true
+			}
+		}
+		return false
+	}
+	if road(w.SideA, w.SideB) || road(w.SideB, w.SideA) {
 		return true
 	}
 	for r := 1; r < len(c.Regions); r++ {
