@@ -94,14 +94,21 @@ func (c *Campaign) distantMonth(w *War, rng *rand.Rand) {
 	luck := 0.8 + 0.4*rng.Float64()
 
 	// Sea and air battles: losses fall on the fleet and the air force.
-	frac := 0.04 * clamp(1/math.Max(ratio, 0.01), 0.3, 3) / luck
+	// The weaker side loses more, but not without limit: a fleet and an air
+	// force that are outmatched avoid battle (a fleet in being, fighters kept
+	// back to defend the homeland) rather than being destroyed.
+	frac := 0.04 * clamp(1/math.Max(ratio, 0.01), 0.3, 1.5) / luck
 	lost := 0.0
 	port := c.portShips()
+	airWar := c.inReach(w.Enemy) // the air forces fight it out in the air war (air.go)
 	for id, n := range c.Military.Units {
 		if isShip(id) {
 			n = port[id] // fleets at sea fight their own battles
 		}
 		if ut := unitTypeByID[id]; ut != nil && reachWeight[id] > 0 {
+			if airWar && ut.Branch == "air" {
+				continue // counted once, not twice
+			}
 			d := n * frac
 			c.Military.Units[id] -= d
 			lost += d * ut.Power * c.unitQuality(ut)
@@ -119,7 +126,7 @@ func (c *Campaign) distantMonth(w *War, rng *rand.Rand) {
 	}
 	e.GDP *= 1 - 0.004*clamp(ratio, 0, 3)*seaDependence(w.Enemy)
 	p.GDP *= 1 - 0.006*clamp(1/math.Max(ratio, 0.01), 0, 3)*era*seaDependence(c.me())
-	p.Stability = clamp(p.Stability-0.5, 0, 100)
+	p.Stability = clamp(p.Stability-0.5*c.warWeariness(), 0, 100)
 
 	// Pressure: who is winning; distance tires both sides.
 	w.Pressure += clamp(3*math.Log(math.Max(ratio, 0.01)), -6, 6) + 1.5

@@ -202,7 +202,9 @@ func (c *Campaign) airMonth() {
 		air.skyByWar[w.Enemy] = sky
 		// Dogfights.
 		if pf > 0 && f.ef > 0 {
-			fLost += c.airLoss(fighterWeight, 0.03*clamp(f.ef/math.Max(pf, 1), 0.3, 3)*share)
+			// An outmatched fighter arm husbands itself: losses grow with the
+			// odds only up to a point.
+			fLost += c.airLoss(fighterWeight, 0.03*clamp(f.ef/math.Max(pf, 1), 0.3, 2)*share)
 			c.enemyLoss(w, math.Min(f.ef*0.1, pf*0.05*luck))
 		}
 		parts := []string{skyText(sky)}
@@ -255,7 +257,7 @@ func (c *Campaign) airMonth() {
 			p := c.Player()
 			hit = math.Min(hit, p.Capital*0.02) // a month of raids burns a part of a country, not all of it
 			p.Capital = math.Max(0, p.Capital-hit*2)
-			p.Stability = clamp(p.Stability-math.Min(1.5, hit/200), 0, 100)
+			p.Stability = clamp(p.Stability-math.Min(1.5, hit/200)*c.warWeariness(), 0, 100)
 			c.enemyLoss(w, math.Min(eb*0.2, defence*0.04))
 			if r := target; r > 0 && hit >= 5 {
 				text := fmt.Sprintf("%s bombs %s: %.0f %s of capital destroyed.", e.Name, c.Regions[r].Name, hit*2, c.mlnUnit())

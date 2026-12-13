@@ -573,7 +573,7 @@ func (c *Campaign) applyLosses(frac float64) {
 	frac = clamp(frac, 0, 0.9)
 	m := &c.Military
 	for id := range m.Units {
-		m.Units[id] *= 1 - frac
+		m.Units[id] *= 1 - frac*landLossWeight(id)
 	}
 	m.Reserves *= 1 - frac*0.8
 	m.Stockpile *= 1 - frac

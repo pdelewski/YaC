@@ -453,6 +453,19 @@ func (c *Campaign) politicsStability() float64 {
 	return s
 }
 
+// warWeariness: how much the casualties and the bombing shake the state. A
+// dictatorship hides its losses and punishes defeatism — the Reich held
+// together until the end; a democracy feels every one.
+func (c *Campaign) warWeariness() float64 {
+	switch c.Politics.Regime {
+	case RegimeDictatorship:
+		return 0.5
+	case RegimeAuthoritarian:
+		return 0.75
+	}
+	return 1
+}
+
 // SetPolicy changes a domestic policy.
 func (c *Campaign) SetPolicy(key, value string) error {
 	opts, ok := PolicyOptions[key]

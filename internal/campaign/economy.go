@@ -79,7 +79,13 @@ func (c *Campaign) economyTick() {
 	// --- Output -----------------------------------------------------------
 	n.GDP = c.potentialGDP(n) * c.outputFactor(n)
 	monthlyGDP := n.GDP / 12
-	n.Unemployment = clamp(baseUnemployment+1.2*math.Max(0, 1-cycle)+0.3*(1-n.Utilization), 0, 0.5)
+	slack := 1.2*math.Max(0, 1-cycle) + 0.3*(1-n.Utilization)
+	if len(c.Wars) > 0 {
+		// The army and the war industries take the unemployed: every
+		// belligerent of 1939–45 ran short of labour, not of jobs.
+		slack *= 0.25
+	}
+	n.Unemployment = clamp(baseUnemployment+slack, 0, 0.5)
 
 	// --- Revenue ----------------------------------------------------------
 	b := &n.Budget

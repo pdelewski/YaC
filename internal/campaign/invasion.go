@@ -141,7 +141,7 @@ func (c *Campaign) planInvasion(w *War, def map[int]float64) {
 		if !c.seaReachable(w.Enemy, z.ID) {
 			continue
 		}
-		ours := 0.0
+		ours := c.homeFleet(z.ID)
 		for _, f := range c.Fleets {
 			if f.Zone == z.ID && f.Order != FleetRaid {
 				ours += c.fleetPower(f, true)
@@ -176,6 +176,15 @@ func (c *Campaign) enemyLandings(rng *rand.Rand, week int, enemies map[string]*W
 		}
 		if o := c.SeaControl[z]; o != w.Enemy && !(o != "" && enemies[o] != nil) {
 			continue // our ships still hold the sea
+		}
+		if home := c.homeFleet(z); home > 0 {
+			theirs := c.presence(w.Enemy, z)/(1-invasionFleetShare) + c.navy(w.Enemy)*invasionFleetShare
+			if home*(0.8+0.4*rng.Float64()) > 0.5*theirs {
+				c.logf("war", "The fleet sorties from its harbours against the invasion force of %s in the %s: the transports turn back.",
+					c.Nations[w.Enemy].Name, seaZones[seaZoneIdx[z]].Name)
+				w.Invasion = ""
+				continue
+			}
 		}
 		t, tv := 0, 0.0
 		for r, v := range c.landingTargets(w, z, def) {
@@ -340,4 +349,33 @@ func (c *Campaign) holdsShore(zone string) bool {
 		}
 	}
 	return false
+}
+
+// homeFleet: the warships in port, which sortie against an invasion of the
+// home waters — the seas of our naval bases, or of our coasts when no
+// bases are listed. A navy does not need to be at sea to defend its coast.
+func (c *Campaign) homeFleet(zone string) float64 {
+	// The main base gets the whole fleet in time; a minor one a part of it.
+	weight := 0.0
+	if bases := navalBases[c.me()]; bases != nil {
+		top := 0.0
+		for _, v := range bases {
+			top = math.Max(top, v)
+		}
+		if top > 0 {
+			weight = bases[zone] / top
+		}
+	} else if c.holdsShore(zone) {
+		weight = 1
+	}
+	if weight <= 0 {
+		return 0
+	}
+	p := 0.0
+	for id, n := range c.portShips() {
+		if ut := unitTypeByID[id]; ut != nil {
+			p += n * ut.Power * c.unitQuality(ut)
+		}
+	}
+	return p * weight
 }

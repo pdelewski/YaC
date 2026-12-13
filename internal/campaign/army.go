@@ -1112,13 +1112,28 @@ func (c *Campaign) moveArmies(steps int) {
 	}
 }
 
+// landLossWeight: how much of a land battle's losses a formation takes.
+// Aircraft are lost in the air war (air.go) and at sea (free.go); on the
+// ground battle they lose only the machines caught on their airfields.
+func landLossWeight(id string) float64 {
+	if ut := unitTypeByID[id]; ut != nil {
+		switch ut.Branch {
+		case "air":
+			return 0.25
+		case "navy":
+			return 0
+		}
+	}
+	return 1
+}
+
 // armyLoss destroys a share of an army.
 func (c *Campaign) armyLoss(a *Army, frac float64) {
 	frac = clamp(frac, 0, 0.9)
 	m := &c.Military
 	share := c.armyReserveShare(a)
 	for _, id := range sortedKeys(a.Units) {
-		l := a.Units[id] * frac
+		l := a.Units[id] * frac * landLossWeight(id)
 		a.Units[id] -= l
 		m.Units[id] = math.Max(0, m.Units[id]-l)
 	}
@@ -1585,7 +1600,7 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		ratio := w.EnemyFront / math.Max(w.PolFront, 1)
 		w.Report = fmt.Sprintf("our forces %.0f vs enemy %.0f (%s)", w.PolFront, w.EnemyFront, balanceText(ratio))
 		w.PolLoss += polLossByWar[w.Enemy]
-		c.Player().Stability = clamp(c.Player().Stability-0.4*polLossByWar[w.Enemy]/math.Max(w.PolStart, 1)*100, 0, 100)
+		c.Player().Stability = clamp(c.Player().Stability-0.4*polLossByWar[w.Enemy]/math.Max(w.PolStart, 1)*100*c.warWeariness(), 0, 100)
 		c.checkExhaustion(w, ratio)
 	}
 }

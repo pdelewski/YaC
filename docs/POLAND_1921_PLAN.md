@@ -1171,6 +1171,30 @@ the West. The results led to these rules:
   or use the Danish Straits while the player holds land on them. The
   Allies land on the North Sea coast or through the Channel instead.
 
+### The air war, the home fleet and wartime stability
+
+- **Aircraft are not ground troops** (`landLossWeight`). In land battles,
+  air units take a quarter of the losses and warships none. Air units fight
+  their own war in `air.go`.
+- **Air losses count once.** When the enemy is within reach of the air war,
+  the sea-and-air war (`free.go`) costs only ships.
+- **An outmatched air force or fleet husbands itself.** Losses grow with the
+  odds only up to 2× (dogfights) and 1.5× (sea and air). Before this, a
+  weaker force died ever faster, a spiral that took the Luftwaffe from 174
+  fighter squadrons to 11 in fifteen months.
+- **The home fleet** (`homeFleet`). Warships in port sortie against an
+  invasion of their home waters, weighted by how much of the navy the base
+  holds. They count when the enemy plans a landing, and they can turn back
+  the transports.
+- **War absorbs the unemployed.** At war, unemployment from slack capacity
+  and the business cycle falls by three quarters. Before this, unemployment
+  rose to 23% in 1945 Germany and dragged stability to zero.
+- **War weariness by regime** (`warWeariness`). Casualties, bombing and the
+  war at sea cost a dictatorship half as much stability as a democracy,
+  and an authoritarian state three quarters.
+- **The British autopilot builds a navy**: destroyers, fighters and
+  submarines first, plus carriers once `naval_aviation` is researched.
+
 ### Carriers and the Pacific at sea (`carriers.go`)
 
 Naval Aviation (from 1922, after Modern Aviation) unlocks the aircraft
