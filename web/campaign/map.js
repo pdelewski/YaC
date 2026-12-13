@@ -1793,17 +1793,76 @@ class WorldMapView {
         c.addEventListener('wheel', (e) => {
             e.preventDefault();
             if (!this.ready) return;
-            const [tx, ty] = this.toTile(e.offsetX, e.offsetY);
-            const f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-            this.zoom = Math.max(1.2, Math.min(64, this.zoom * f));
-            // keep the point under the cursor fixed
-            const [nx, ny] = this.toTile(e.offsetX, e.offsetY);
-            this.cx += tx - nx;
-            this.cy += ty - ny;
-            this.render();
+            // In proportion to the scroll: a mouse notch (~100 px) is ~15%,
+            // a trackpad pinch (ctrlKey, small deltas) follows the fingers.
+            let d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+            d = Math.max(-150, Math.min(150, d));
+            this.zoomBy(Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0015)), e.offsetX, e.offsetY);
         }, { passive: false });
+        // Touch: one finger pans, two fingers pinch. A tap still clicks
+        // (the browser makes mouse events from it).
+        let touch = null;
+        const touchPoints = (e) => {
+            const r = c.getBoundingClientRect();
+            return [...e.touches].map((t) => [t.clientX - r.left, t.clientY - r.top]);
+        };
+        const touchState = (e) => {
+            const p = touchPoints(e);
+            if (p.length === 1) return { x: p[0][0], y: p[0][1], cx: this.cx, cy: this.cy };
+            const [a, b] = p;
+            return { mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], dist: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 };
+        };
+        c.addEventListener('touchstart', (e) => { if (this.ready) touch = touchState(e); }, { passive: true });
+        c.addEventListener('touchmove', (e) => {
+            if (!touch || !this.ready) return;
+            e.preventDefault();
+            const now = touchState(e);
+            if (now.dist && touch.dist) {
+                this.zoomBy(now.dist / touch.dist, now.mid[0], now.mid[1]);
+                this.cx -= (now.mid[0] - touch.mid[0]) / this.zoom;
+                this.cy -= (now.mid[1] - touch.mid[1]) / this.zoom;
+                this.render();
+            } else if (!now.dist && !touch.dist) {
+                this.cx = touch.cx - (now.x - touch.x) / this.zoom;
+                this.cy = touch.cy - (now.y - touch.y) / this.zoom;
+                this.render();
+                return; // keep the start point of the drag
+            }
+            touch = now;
+        }, { passive: false });
+        c.addEventListener('touchend', (e) => { touch = e.touches.length ? touchState(e) : null; });
+    }
+
+    // zoomBy scales the map by f, keeping the screen point (sx, sy) — by
+    // default the centre — where it is.
+    zoomBy(f, sx, sy) {
+        if (!this.ready) return;
+        if (sx === undefined) { sx = this.canvas.width / (2 * this.dpr); sy = this.canvas.height / (2 * this.dpr); }
+        const [tx, ty] = this.toTile(sx, sy);
+        this.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.zoom * f));
+        const [nx, ny] = this.toTile(sx, sy);
+        this.cx += tx - nx;
+        this.cy += ty - ny;
+        this.render();
+    }
+
+    // zoomStep: one press of + or −, eased.
+    zoomStep(dir) {
+        const base = this.zoomTarget ?? this.zoom; // quick presses add up
+        const target = this.zoomTarget = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, base * (dir > 0 ? 1.6 : 1 / 1.6)));
+        const from = this.zoom, t0 = performance.now(), ms = 180;
+        cancelAnimationFrame(this.zoomAnim);
+        const step = (t) => {
+            const k = Math.min(1, (t - t0) / ms), e = 1 - (1 - k) * (1 - k);
+            this.zoomBy((from * Math.pow(target / from, e)) / this.zoom);
+            if (k < 1) this.zoomAnim = requestAnimationFrame(step);
+            else this.zoomTarget = null;
+        };
+        this.zoomAnim = requestAnimationFrame(step);
     }
 }
+
+const MIN_ZOOM = 1.2, MAX_ZOOM = 64;
 
 // Unit tokens: each nation's colours (light, dark) for its shields.
 const TOKEN_COLOURS = { // uniform colours

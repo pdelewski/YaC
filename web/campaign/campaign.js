@@ -2700,6 +2700,8 @@ function initMap() {
     $('map-home').onclick = () => view(...(HOME_VIEW[me()] || HOME_VIEW.POL))();
     $('map-europe').onclick = view(15, 50, 4.5);
     $('map-world').onclick = view(10, 20, 1.4);
+    $('map-zoom-in').onclick = () => mapView.zoomStep(1);
+    $('map-zoom-out').onclick = () => mapView.zoomStep(-1);
     // The wide map: on the Map tab the side panels fold to thin strips
     // (click one to unfold them); the choice is remembered.
     const wide = (on) => {
@@ -2954,6 +2956,9 @@ function bindTopbar() {
     });
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && selectedArmy) chooseArmy(null);
+        const onMap = e.target === document.body && !$('tab-map').classList.contains('hidden') && $('tab-map').offsetParent;
+        if (onMap && !e.metaKey && !e.ctrlKey && (e.key === '+' || e.key === '=')) { mapView.zoomStep(1); e.preventDefault(); return; }
+        if (onMap && !e.metaKey && !e.ctrlKey && (e.key === '-' || e.key === '_')) { mapView.zoomStep(-1); e.preventDefault(); return; }
         if (!$('walk').classList.contains('hidden') && walk.steps && walk.i >= 0 && e.target === document.body) {
             if (e.key === 'ArrowRight') { stopWalkAuto(); showWalkStep(walk.i + 1); e.preventDefault(); return; }
             if (e.key === 'ArrowLeft') { stopWalkAuto(); showWalkStep(walk.i - 1); e.preventDefault(); return; }
