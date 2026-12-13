@@ -1089,6 +1089,26 @@ piece held by whoever held its parent, the player's own provinces split by
 area. The oil of the Indies is Sumatra's (60%) and Borneo's (40%); the
 narrow seas and the provinces' weights follow the finer map.
 
+### Carriers and the Pacific at sea (`carriers.go`)
+
+Naval Aviation (from 1922, after Modern Aviation) unlocks the aircraft
+carrier (cost 250, upkeep 5, power 160: about eight destroyers). In a
+battle at sea each side's ships count for more by its lead in air power
+(the carriers' share of the fleet; the computer's navies have carriers in
+the share their country built them — Japan up to 35% until Midway, America
+up to 45% with the Essex class); a carrier fleet covers a landing in its
+zone (up to +40%) and its aircraft add to a bombardment. The Pacific has
+the seas of the island war: the Sea of Japan, the East China Sea, the
+Philippine Sea, the Java Sea, the Coral Sea, the Central Pacific and
+Hawaiian waters. Against a Japan the player governs, the US Pacific Fleet
+is a wreck after Pearl Harbor and grows from 40% to 140% by 1944, its
+bases moving west year by year (Hawaii and the Coral Sea, the Solomons
+and the Gilberts, the Marianas and Leyte, Okinawa); Britain's Far Eastern
+fleet is gone. The Indies' tankers get through as far as the South China
+and Java Seas are not the enemy's. China has no navy at sea. The autopilot
+gives Japan aviation research first and builds about one carrier to eight
+escorts; America never offers Japan peace after Pearl Harbor.
+
 ### Alliances for any pair (`camps.go`)
 
 Diplomacy no longer assumes the player is Poland. Every nation has a camp

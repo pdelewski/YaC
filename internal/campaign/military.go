@@ -29,6 +29,7 @@ var UnitTypes = []UnitType{
 	{"bomber", "Bomber squadron", "air", 18, 0.6, 30, "aviation", "aviation"},
 	{"destroyer", "Destroyer", "navy", 25, 0.5, 20, "", ""},
 	{"submarine", "Submarine", "navy", 15, 0.3, 15, "", ""},
+	{"carrier", "Aircraft carrier", "navy", 250, 5, 160, "radar", "naval_aviation"},
 	{"jet_fighter", "Jet fighter wing", "air", 40, 1.0, 90, "satellites", "jet_propulsion"},
 	{"helicopter", "Helicopter regiment", "air", 30, 0.8, 60, "", "helicopters"},
 	{"mbt", "Tank brigade (MBT)", "armour", 90, 2.5, 220, "precision_weapons", "main_battle_tank"},

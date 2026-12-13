@@ -1064,7 +1064,7 @@ class WorldMapView {
             const sx = Math.round(px - W / 2), sy = Math.round(py - H / 2);
             const sel = f.id === this.selectedFleet;
             counterPlate(ctx, sx, sy, W, H, NAVY_TOKEN, sel, this.me);
-            shipPicture(ctx, sx + 8 + (W - 8) / 2, sy + 13, 0.85, STENCIL);
+            shipPicture(ctx, sx + 8 + (W - 8) / 2, sy + 13, 0.85, STENCIL, (f.ships?.carrier || 0) >= 0.5 ? 'carrier' : false);
             if ((f.ships?.submarine || 0) >= 0.5) shipPicture(ctx, sx + W - 12, sy + 6, 0.3, STENCIL, true);
             stencilText(ctx, text, sx + 4 + W / 2, sy + H - 6, 8.5);
             const badge = { raid: '≈', bombard: '✸', move: '➜' }[f.order];
@@ -2076,14 +2076,23 @@ function armyPicture(ctx, kind, x, y, s, color) {
     ctx.restore();
 }
 
-// shipPicture: a warship in profile (or a submarine) centred at (x, y).
+// shipPicture: a warship in profile (or a submarine, or a carrier) centred at (x, y).
 function shipPicture(ctx, x, y, s, color, sub) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
     ctx.fillStyle = color;
     ctx.strokeStyle = color;
-    if (sub) {
+    if (sub === 'carrier') {
+        // Hull, the flight deck overhanging bow and stern, the island to starboard.
+        ctx.beginPath();
+        ctx.moveTo(-18, 1); ctx.lineTo(18, 1); ctx.lineTo(15, 6); ctx.lineTo(-16, 6); ctx.closePath(); ctx.fill();
+        ctx.fillRect(-23, -2, 46, 3);
+        ctx.fillRect(6, -8, 5, 6);
+        ctx.fillRect(7, -11, 2, 3);
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(8, -11); ctx.lineTo(8, -15); ctx.stroke();
+    } else if (sub) {
         ctx.beginPath(); ctx.ellipse(0, 3, 16, 3.5, 0, 0, Math.PI * 2); ctx.fill();
         armyRound(ctx, -4, -4, 8, 6, 2); ctx.fill();
         ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(1, -4); ctx.lineTo(1, -9); ctx.stroke();

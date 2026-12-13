@@ -917,6 +917,14 @@ func (r *recorder) military() {
 		units = []string{"armour", "fighter", "infantry", "anti"}
 	}
 	rivals := fmt.Sprintf("Germany's army is %s, ours %s.", fmtNum(c.Nations["GER"].MilitaryStock), fmtNum(c.warPowerNow()))
+	if c.japanPlayed() {
+		// The navy's share: a carrier when the slipways allow, escorts, and the army in China.
+		units = []string{"infantry", "destroyer", "fighter", "submarine"}
+		if c.Military.Units["carrier"] < c.Military.Units["destroyer"]/8 {
+			units = append([]string{"carrier"}, units...) // about one carrier to eight escorts
+		}
+		rivals = fmt.Sprintf("America's forces are %s, ours %s.", fmtNum(c.Nations["USA"].MilitaryStock), fmtNum(c.warPowerNow()))
+	}
 	if r.ger() {
 		want, units = r.germanQueue()
 		rivals = fmt.Sprintf("Our army is %s; France's %s, the Red Army's %s.", fmtNum(c.warPowerNow()),

@@ -948,7 +948,7 @@ function renderNavy() {
         <span class="chip ${nv.home_port ? '' : 'bad'}" title="The fleet's base">${icon('anchor', 14)}<span>Home port</span><b>${esc(nv.home_port || 'none')}</b></span>
         <span class="chip" title="Shipyards build warships without the 40% import premium">${icon('factory', 14)}<span>Shipyards</span><b>${nv.shipyards}</b></span>
         ${atWar ? `<span class="chip ${nv.sea_lane ? 'good' : 'bad'}" title="Imports by sea">${icon('globe', 14)}<span>Sea lane to Gdynia</span><b>${nv.sea_lane ? 'open' : 'closed'}</b></span>` : ''}
-        ${helpTip('Build destroyers and submarines in Forces. Form a fleet from the ships in port and command it here or on the map: click the fleet, then a sea to sail there or an enemy coast to bombard it. A fleet holding a zone keeps it for our shipping, supplies troops ashore and lets armies in a Polish port land on an enemy coast there.')}</div>
+        ${helpTip('Build destroyers, submarines and — with Naval Aviation — aircraft carriers in Forces. Carriers strike first in a battle at sea, cover landings from the air and bomb the coast. Form a fleet from the ships in port and command it here or on the map: click the fleet, then a sea to sail there or an enemy coast to bombard it. A fleet holding a zone keeps it for our shipping, supplies troops ashore and lets armies in a Polish port land on an enemy coast there.')}</div>
         <div class="in-port">${icon('anchor', 14)} In port: ${shipTiles(nv.port)}
           ${Object.keys(nv.port).length && nv.home_port ? `<span class="new-fleet"><input id="fleet-name" placeholder="Fleet name" maxlength="40"><button id="fleet-create" class="small">Form a fleet</button></span>` : ''}</div>`;
 

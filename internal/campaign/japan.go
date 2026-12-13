@@ -102,6 +102,11 @@ func (c *Campaign) linkNarrowSeas() {
 	}
 }
 
+// japaneseResearch: the empire's priorities — aircraft, and aircraft at sea.
+var japaneseResearch = []string{"electrification", "infantry_weapons", "aviation", "naval_aviation", "radio", "steel",
+	"chemistry", "rail_unification", "modern_administration", "automotive", "university_reform", "land_consolidation",
+	"radar", "anti_tank", "tanks", "motorisation", "synthetic_fuel", "anti_aircraft", "mass_production"}
+
 // japanPlayed: Japan is the player's nation.
 func (c *Campaign) japanPlayed() bool { return c.me() == "JPN" }
 
@@ -500,9 +505,14 @@ func (c *Campaign) goodAccess(g string, access float64) float64 {
 		// The oil of the Indies comes home in tankers, until the American
 		// submarines sink them.
 		if oil := c.indiesOil(); oil > 0 {
-			convoy := 0.7
-			if c.AtWar("USA") && !c.Date.Before(1943, 7) {
-				convoy = 0.35
+			// The tankers sail through the South China Sea and the Java
+			// Sea: where the enemy holds them, few arrive.
+			convoy := 0.75
+			if o := c.SeaControl["s_china"]; o != "" && o != c.me() {
+				convoy *= 0.4
+			}
+			if o := c.SeaControl["java"]; o != "" && o != c.me() {
+				convoy *= 0.6
 			}
 			return math.Max(access, convoy*oil)
 		}
@@ -538,6 +548,10 @@ func (c *Campaign) mlnUnit() string {
 func (c *Campaign) chinaDepth(t int) float64 {
 	if c.Regions[t].Owner != "CHN" || !c.japanPlayed() {
 		return 1
+	}
+	switch c.Regions[t].Name {
+	case "Sichuan", "Yunnan", "Tibet", "Xinjiang":
+		return 0.22 // behind the Yangtze gorges and the mountains: Chungking held to the end
 	}
 	return 0.45
 }

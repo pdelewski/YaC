@@ -1635,10 +1635,13 @@ func (c *Campaign) checkExhaustion(w *War, ratio float64) {
 			capital = r > 0 && c.regionController(r) == c.me()
 		}
 		terms := ""
+		if w.Enemy == "USA" && c.japanPlayed() && c.Flags[FlagPearlHarbor] && e.MilitaryStock > w.EnemyStart*0.3 {
+			return // after Pearl Harbor: unconditional surrender, nothing less
+		}
 		if w.Enemy == "CHN" {
 			// China trades space for time: it gives in only when most of
 			// the country that matters is lost or its armies are gone.
-			if c.controlsRegion("Sichuan") || e.MilitaryStock < w.EnemyStart*0.15 {
+			if c.controlsRegion("Sichuan") && e.MilitaryStock < w.EnemyStart*0.5 || e.MilitaryStock < w.EnemyStart*0.15 {
 				terms = "annex"
 			}
 			if terms != "" {

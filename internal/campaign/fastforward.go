@@ -39,6 +39,8 @@ func autopilotPlan(nation string) *walkPlan {
 		return walkPlanByID("barbarossa")
 	case PlayerNation, "":
 		return &walkPlan{ID: "history", choices: historyChoices, research: walkResearch, science: 0.05, history: true}
+	case "JPN":
+		return &walkPlan{ID: "autopilot", choices: map[string]int{}, research: japaneseResearch, science: 0.05, history: true}
 	}
 	return &walkPlan{ID: "autopilot", choices: map[string]int{}, research: walkResearch, science: 0.05, history: true}
 }

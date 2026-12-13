@@ -216,12 +216,13 @@ func (c *Campaign) callToArms() {
 				if side.a {
 					binds = c.allied(c.me(), x) // an ally that attacks asks, it cannot demand
 				}
-				enemyFriend := false
+				enemyFriend, newEnemy := false, false
 				for _, o := range side.other {
 					enemyFriend = enemyFriend || c.allied(c.me(), o)
+					newEnemy = newEnemy || c.Nations[o] != nil && c.controller(o) == o && !c.AtWar(o)
 				}
-				if !binds || enemyFriend {
-					continue
+				if !binds || enemyFriend || !newEnemy {
+					continue // nothing to ask: already at war with them all
 				}
 				var text string
 				if side.a {

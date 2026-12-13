@@ -13,7 +13,7 @@ import (
 
 // reachWeight: how much a unit counts in a war without a land front.
 var reachWeight = map[string]float64{
-	"destroyer": 1, "submarine": 1, "bomber": 1, "fighter": 0.4, "jet_fighter": 0.5,
+	"destroyer": 1, "submarine": 1, "carrier": 1.3, "bomber": 1, "fighter": 0.4, "jet_fighter": 0.5,
 	"helicopter": 0.2, "missile": 1.2,
 }
 

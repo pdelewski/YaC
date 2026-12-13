@@ -46,11 +46,18 @@ var seaZones = []SeaZone{
 	{ID: "adriatic", Name: "Adriatic", Lon: 15.5, Lat: 43, Adj: []string{"c_med"}},
 	{ID: "e_med", Name: "Eastern Mediterranean", Lon: 28, Lat: 34, Adj: []string{"c_med", "black", "indian"}},
 	{ID: "black", Name: "Black Sea", Lon: 34, Lat: 43.5, Adj: []string{"e_med"}},
-	{ID: "indian", Name: "Indian Ocean", Lon: 70, Lat: 5, Adj: []string{"e_med", "atlantic_s", "s_china"}},
-	{ID: "s_china", Name: "South China Sea", Lon: 114, Lat: 12, Adj: []string{"indian", "pacific_w"}},
-	{ID: "pacific_w", Name: "Western Pacific", Lon: 140, Lat: 25, Adj: []string{"s_china", "pacific_n"}},
-	{ID: "pacific_n", Name: "North Pacific", Lon: 175, Lat: 40, Adj: []string{"pacific_w", "pacific_e"}},
-	{ID: "pacific_e", Name: "Eastern Pacific", Lon: -135, Lat: 25, Adj: []string{"pacific_n", "caribbean"}},
+	{ID: "indian", Name: "Indian Ocean", Lon: 70, Lat: 5, Adj: []string{"e_med", "atlantic_s", "s_china", "java"}},
+	{ID: "s_china", Name: "South China Sea", Lon: 114, Lat: 12, Adj: []string{"indian", "pacific_w", "e_china", "java"}},
+	{ID: "pacific_w", Name: "Philippine Sea", Lon: 141, Lat: 27, Adj: []string{"s_china", "pacific_n", "e_china", "japan_sea", "c_pacific", "s_pacific"}},
+	{ID: "pacific_n", Name: "North Pacific", Lon: 175, Lat: 42, Adj: []string{"pacific_w", "pacific_e", "hawaii", "c_pacific"}},
+	{ID: "pacific_e", Name: "Eastern Pacific", Lon: -135, Lat: 25, Adj: []string{"pacific_n", "caribbean", "hawaii"}},
+	// The Pacific of the island war (after the older zones, which keep their order).
+	{ID: "japan_sea", Name: "Sea of Japan", Lon: 135, Lat: 41.5, Adj: []string{"pacific_w", "e_china"}},
+	{ID: "e_china", Name: "East China Sea", Lon: 125, Lat: 29, Adj: []string{"japan_sea", "pacific_w", "s_china"}},
+	{ID: "java", Name: "Java Sea", Lon: 112, Lat: -5, Adj: []string{"s_china", "indian", "s_pacific"}},
+	{ID: "s_pacific", Name: "Coral Sea", Lon: 155, Lat: -12, Adj: []string{"java", "pacific_w", "c_pacific"}},
+	{ID: "c_pacific", Name: "Central Pacific", Lon: 172, Lat: 8, Adj: []string{"pacific_w", "s_pacific", "pacific_n", "hawaii"}},
+	{ID: "hawaii", Name: "Hawaiian Waters", Lon: -157, Lat: 21, Adj: []string{"c_pacific", "pacific_n", "pacific_e"}},
 }
 
 var seaZoneIdx = func() map[string]int {
@@ -87,6 +94,8 @@ func navalShare(id string) float64 {
 		return 0.08
 	case "SOV":
 		return 0.05
+	case "CHN":
+		return 0 // river gunboats: China has no navy to hold a sea
 	}
 	return 0.04
 }
@@ -94,12 +103,13 @@ func navalShare(id string) float64 {
 // navalBases: where a power keeps its fleets (shares by zone).
 var navalBases = map[string]map[string]float64{
 	"GER": {"north_sea": 0.6, "baltic_s": 0.4},
-	"SOV": {"baltic_n": 0.45, "black": 0.4, "pacific_w": 0.15},
-	"GBR": {"north_sea": 0.35, "channel": 0.15, "atlantic_n": 0.15, "w_med": 0.1, "e_med": 0.1, "indian": 0.15},
-	"USA": {"atlantic_w": 0.5, "pacific_e": 0.3, "pacific_w": 0.2},
+	"SOV": {"baltic_n": 0.45, "black": 0.4, "japan_sea": 0.15},
+	"GBR": {"north_sea": 0.35, "channel": 0.15, "atlantic_n": 0.15, "w_med": 0.1, "e_med": 0.1, "indian": 0.1, "s_china": 0.05},
+	"USA": {"atlantic_w": 0.5, "pacific_e": 0.1, "hawaii": 0.25, "s_china": 0.05, "c_pacific": 0.05, "s_pacific": 0.05},
 	"FRA": {"channel": 0.2, "biscay": 0.2, "w_med": 0.6},
 	"ITA": {"c_med": 0.5, "w_med": 0.25, "adriatic": 0.25},
-	"JPN": {"pacific_w": 1},
+	"JPN": {"pacific_w": 0.4, "e_china": 0.2, "japan_sea": 0.15, "c_pacific": 0.1, "s_china": 0.15},
+	"NLD": {"java": 1},
 	"SWE": {"baltic_n": 0.6, "baltic_s": 0.4},
 }
 
@@ -463,6 +473,9 @@ func (c *Campaign) presence(id, zone string) float64 {
 		return 0
 	}
 	w := navalBases[id]
+	if pb := c.pacificBases(id); pb != nil {
+		w = pb
+	}
 	if w == nil {
 		// Spread over the waters of its coasts.
 		cnt, total := map[string]float64{}, 0.0
@@ -479,7 +492,11 @@ func (c *Campaign) presence(id, zone string) float64 {
 		}
 		return c.navy(id) * cnt[zone] / total
 	}
-	return c.navy(id) * w[zone]
+	p := c.navy(id) * w[zone]
+	if id == "USA" {
+		p *= c.usPacificFleet(zone)
+	}
+	return p
 }
 
 // enemyPresence: all enemy warships in a zone, by nation.
@@ -613,7 +630,8 @@ func (c *Campaign) navalMonth() {
 				c.SeaControl[z.ID] = c.me()
 			}
 		case P > 0:
-			c.seaBattle(z, fighters, P+A, E, enemies, rng)
+			ours, theirs := navalAirEdge(c.fleetCarrierShare(fighters), c.enemyCarrierShare(enemies))
+			c.seaBattle(z, fighters, (P+A)*ours, E*theirs, enemies, rng)
 		default:
 			c.SeaControl[z.ID] = c.strongest(enemies)
 		}
@@ -765,9 +783,13 @@ func (c *Campaign) shellCoast(f *Fleet) {
 		return
 	}
 	p := c.fleetPower(f, false)
-	c.bombard[r] += p * 0.6
-	c.enemyLoss(w, p*0.03)
+	air := c.carrierStrike(f)
+	c.bombard[r] += p*0.6 + air
+	c.enemyLoss(w, p*0.03+air*0.05)
 	f.Report = "Shelling " + c.Regions[r].Name + "."
+	if air > 0 {
+		f.Report = "Shelling and bombing " + c.Regions[r].Name + " from the carriers."
+	}
 }
 
 // syncFleets keeps fleets within the ships that exist.
@@ -963,6 +985,7 @@ func (c *Campaign) landings(rng *rand.Rand, enemies map[string]*War, polLossByWa
 		}
 		name := c.Regions[t].Name
 		sea := a.Order == OrderLand
+		cover := 1.0
 		if sea {
 			zone := ""
 			for _, z := range c.Regions[t].Zones {
@@ -971,15 +994,16 @@ func (c *Campaign) landings(rng *rand.Rand, enemies map[string]*War, polLossByWa
 				}
 			}
 			if zone == "" {
-				a.Report = fmt.Sprintf("Waiting to land in %s: a Polish fleet must hold the %s.", name, zoneNames(c.Regions[t].Zones))
+				a.Report = fmt.Sprintf("Waiting to land in %s: a fleet of ours must hold the %s.", name, zoneNames(c.Regions[t].Zones))
 				continue
 			}
+			cover = c.carrierCover(zone)
 		} else if !containsInt(c.airdropOptions(a), t) {
 			a.Order, a.Target = OrderHold, 0
 			a.Report = name + " is out of the transports' range."
 			continue
 		}
-		att := c.attackStrength([]*Army{a}, w)
+		att := c.attackStrength([]*Army{a}, w) * cover
 		mult := 0.6 // landing craft and beaches
 		if !sea {
 			mult = 0.75 // scattered drops, light weapons
