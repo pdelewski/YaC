@@ -972,6 +972,7 @@ func (c *Campaign) attackOdds(as []*Army, w *War, t int, depth map[int]int) (att
 	if !c.polish() {
 		space = 1 + (space-1)*(1-mobileShare(c, as)) // panzers cross the space infantry cannot
 		att *= c.russianSeasons(t)
+		att *= c.chinaDepth(t)
 	}
 	return att, c.enemyHoldStrength(w, t) * space
 }
@@ -1634,6 +1635,18 @@ func (c *Campaign) checkExhaustion(w *War, ratio float64) {
 			capital = r > 0 && c.regionController(r) == c.me()
 		}
 		terms := ""
+		if w.Enemy == "CHN" {
+			// China trades space for time: it gives in only when most of
+			// the country that matters is lost or its armies are gone.
+			if c.controlsRegion("Sichuan") || e.MilitaryStock < w.EnemyStart*0.15 {
+				terms = "annex"
+			}
+			if terms != "" {
+				w.PeaceOffered = w.Weeks
+				c.offerPeace(w, terms)
+			}
+			return
+		}
 		switch {
 		case e.MilitaryStock < w.EnemyStart*0.3 || held > 0.35 || capital || held > 0.2 && e.MilitaryStock < w.EnemyStart*0.6 || w.Nuked > 0:
 			terms = "annex"

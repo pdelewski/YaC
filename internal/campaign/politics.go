@@ -238,7 +238,7 @@ func (c *Campaign) holdElection(early bool) {
 		kind = "Early election"
 	}
 	parts := []string{}
-	for _, p := range Parties {
+	for _, p := range c.parties() {
 		if seats[p.ID] > 0.005 {
 			parts = append(parts, fmt.Sprintf("%s %.0f%%", p.Name, seats[p.ID]*100))
 		}

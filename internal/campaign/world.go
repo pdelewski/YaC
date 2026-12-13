@@ -244,6 +244,7 @@ func (c *Campaign) sideStrength(w *AIWar, side []string) float64 {
 func (c *Campaign) worldTick() {
 	c.farEastTick()
 	c.triggerAIWars()
+	c.callToArms()
 	rng := c.rng()
 	for _, w := range append([]*AIWar(nil), c.AIWars...) {
 		w.Months++

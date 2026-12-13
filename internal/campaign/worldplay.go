@@ -184,6 +184,10 @@ func (c *Campaign) offerJoin(w *AIWar, sideA bool, text string) {
 	if sideA {
 		side = "a"
 	}
+	if c.Flags["asked:"+w.ID] {
+		return // one offer per war
+	}
+	c.Flags["asked:"+w.ID] = true
 	c.PendingEvents = append(c.PendingEvents, PendingEvent{
 		ID: "join:" + w.ID + ":" + side, Title: "War: " + w.Name, Date: c.Date.String(), Text: text,
 		Choices: []EventChoice{
@@ -416,6 +420,8 @@ func (c *Campaign) goals() []Goal {
 		return sovietGoals
 	case "GER":
 		return germanGoals
+	case "JPN":
+		return japaneseGoals
 	}
 	rival := map[string]string{"GER": "FRA", "FRA": "GER", "GBR": "USA", "USA": "GBR", "ITA": "FRA"}[c.me()]
 	return []Goal{

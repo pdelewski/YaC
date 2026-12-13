@@ -43,6 +43,37 @@ function loc(s) {
     const p = meInfo();
     return s.replace(/Poland/g, p.name).replace(/Polish/g, p.adjective).replace(/Warsaw/g, p.capital_city).replace(/Gdynia/g, 'home');
 }
+// Money: every figure is in millions of the player's currency. Texts are
+// written in złoty; the page rewrites the unit for the nation played.
+const MONEY = { SOV: 'rub.', GER: 'RM', FRA: 'F', GBR: '£', USA: '$', ITA: 'L.', JPN: '¥' };
+function moneyUnit() { return (typeof state !== 'undefined' && state && MONEY[me()]) || 'zł'; }
+function fixMoney(node) {
+    const unit = moneyUnit();
+    if (unit === 'zł') return;
+    const re = /zł(?!oty)/g;
+    const fix = (s) => s && s.includes('zł') ? s.replace(re, unit) : s;
+    if (node.nodeType === Node.TEXT_NODE) {
+        const t = fix(node.nodeValue);
+        if (t !== node.nodeValue) node.nodeValue = t;
+        return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let n = node; n; n = walker.nextNode()) {
+        if (n.nodeType === Node.TEXT_NODE) {
+            const t = fix(n.nodeValue);
+            if (t !== n.nodeValue) n.nodeValue = t;
+        } else if (n.title && n.title.includes('zł')) {
+            n.title = fix(n.title);
+        }
+    }
+}
+new MutationObserver((muts) => {
+    for (const m of muts) {
+        if (m.type === 'childList') m.addedNodes.forEach(fixMoney);
+        else fixMoney(m.target);
+    }
+}).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title'] });
 // One line on each playable nation (the New game screen).
 const NATION_TAGLINE = {
     POL: 'The original campaign, with its own events, goals and walkthroughs.',
@@ -52,12 +83,13 @@ const NATION_TAGLINE = {
     GBR: 'An empire in debt with the largest navy in the world.',
     USA: 'The largest economy in the world, outside the League of Nations.',
     ITA: 'A "mutilated victory", occupied factories and Mussolini\'s squads.',
+    JPN: 'An island empire short of oil: party cabinets, the Kwantung Army, China and the Pacific.',
 };
 // The stable currency each nation can introduce.
-const CURRENCY = { POL: 'złoty', SOV: 'chervonets', GER: 'Rentenmark', FRA: 'Poincaré franc', GBR: 'gold standard', USA: 'gold dollar', ITA: 'quota novanta lira' };
+const CURRENCY = { POL: 'złoty', SOV: 'chervonets', GER: 'Rentenmark', FRA: 'Poincaré franc', GBR: 'gold standard', USA: 'gold dollar', ITA: 'quota novanta lira', JPN: 'gold yen' };
 // Home view of each nation: longitude, latitude, zoom.
 const HOME_VIEW = { POL: [22.5, 52.0, 14], SOV: [45, 55, 4], GER: [10.5, 51.2, 12], FRA: [2.5, 46.6, 10],
-    GBR: [-2.5, 54, 10], USA: [-97, 39, 4], ITA: [12.5, 42.5, 10] };
+    GBR: [-2.5, 54, 10], USA: [-97, 39, 4], ITA: [12.5, 42.5, 10], JPN: [128, 37, 5] };
 
 async function api(path, body) {
     const opts = body === undefined ? { method: 'GET' } :
@@ -1746,7 +1778,7 @@ function renderWorld() {
     const d = state.derived;
     const treatiesWith = (id) => state.treaties.filter((t) => t.has_pol !== false && ((t.a === me() && t.b === id) || (t.b === me() && t.a === id)));
     let html = `<div class="chips"><span class="chip">${icon('flag', 14)}<span>Alignment</span><b>${esc(d.alignment)}</b></span>
-        ${d.intermarium.length ? `<span class="chip" title="Candidates for an Intermarium bloc">${icon('chain', 14)}<span>Intermarium</span><b>${d.intermarium.map(nationName).map(esc).join(', ')}</b></span>` : ''}</div>`;
+        ${d.intermarium.length && me() === 'POL' ? `<span class="chip" title="Candidates for an Intermarium bloc">${icon('chain', 14)}<span>Intermarium</span><b>${d.intermarium.map(nationName).map(esc).join(', ')}</b></span>` : ''}</div>`;
 
     if (d.threats.length) {
         let body = `<div class="threats">${d.threats.map((t) => `<div class="threat ${t.tension >= 30 ? 'hot' : ''}">
@@ -1792,7 +1824,7 @@ function renderWorld() {
             ${tr ? `<div class="nc-treaties">${tr}</div>` : ''}
             <div class="nc-btns"><button class="small" data-mission="${id}" title="Mission: 10 mln zł, relations +5">${icon('people', 13)} Mission</button>
                 ${btn('nonaggression', 'Pact', 'scroll')}${btn('alliance', 'Alliance', 'chain')}${(w.guarantee.score > -100) ? btn('guarantee', 'Guarantee', 'stability') : ''}
-                ${id === 'LTU' && !state.flags.wilno_compromise ? '<button class="small" data-wilno="1" title="Autonomy for Wilno: Lithuania +50, stability −6">Wilno compromise</button>' : ''}</div></div>`);
+                ${id === 'LTU' && me() === 'POL' && !state.flags.wilno_compromise ? '<button class="small" data-wilno="1" title="Autonomy for Wilno: Lithuania +50, stability −6">Wilno compromise</button>' : ''}</div></div>`);
     }
     html += section('nations', 'Nations', 'flag', `<div class="nation-grid">${cards.join('')}</div>` +
         (gone.length ? `<div class="note">${icon('flag', 12)} Annexed: ${gone.join(', ')}</div>` : ''), true,

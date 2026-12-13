@@ -864,7 +864,7 @@ func (c *Campaign) seaRoute(a, b string) bool {
 // the way out to the North Sea.
 func (c *Campaign) seaLane() float64 {
 	_, home := c.homePort()
-	if home == "" || !c.seaHeld(home) || !c.seaRoute(home, "north_sea") {
+	if home == "" || !c.seaHeld(home) || !c.seaRoute(home, c.marketZone()) {
 		return 0
 	}
 	return 0.3

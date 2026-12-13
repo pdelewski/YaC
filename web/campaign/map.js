@@ -109,7 +109,7 @@ function hexRGB(hex) {
 const FLAG_COLOURS = {
     POL: ['#ffffff', '#c8102e'], SOV: ['#d4a017', '#c8102e', '#c8102e'], GER: ['#111111', '#dd0000', '#ffce00'],
     FRA: ['#0055a4', '#ffffff', '#ef4135'], GBR: ['#012169', '#ffffff', '#c8102e'], USA: ['#3c3b6e', '#ffffff', '#b22234'],
-    ITA: ['#009246', '#ffffff', '#ce2b37'],
+    ITA: ['#009246', '#ffffff', '#ce2b37'], JPN: ['#ffffff', '#bc002d', '#ffffff'],
 };
 
 function flagBand(ctx, id, x, y, w, h) {
@@ -1809,6 +1809,7 @@ class WorldMapView {
 const TOKEN_COLOURS = { // uniform colours
     POL: ['#7d7c4c', '#46452a'], GER: ['#707a6a', '#353c32'], SOV: ['#7e6c40', '#433821'], FRA: ['#6f87a8', '#34475f'],
     GBR: ['#8e7c4e', '#4b3f22'], USA: ['#6e6d3c', '#38391c'], ITA: ['#7f8462', '#41452f'],
+    JPN: ['#8b7f4e', '#474022'],
 };
 const ENEMY_TOKEN = ['#84392d', '#40180f'];
 const UNSUPPLIED_TOKEN = ['#a58f62', '#5a4a2a'];

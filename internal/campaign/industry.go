@@ -164,6 +164,9 @@ func (c *Campaign) importAccess() float64 {
 	if len(c.Wars) == 0 {
 		return 1
 	}
+	if c.japanPlayed() {
+		return c.japanImports()
+	}
 	access := 0.0
 	for _, id := range []string{"ROU", "LVA", "CZE", "HUN", "LTU", "SOV"} {
 		if c.Nations[id] == nil || c.controller(id) != id || c.AtWar(id) || c.aiAtWar(id) {
@@ -252,7 +255,7 @@ func (c *Campaign) industryTick() {
 				gs.Exports = gs.Production - gs.Demand
 			}
 		} else if price > 0 {
-			gs.Imports = (gs.Demand - gs.Production) * access
+			gs.Imports = (gs.Demand - gs.Production) * c.goodAccess(g, access)
 		}
 		if gs.Demand > 0 {
 			gs.Satisfied = math.Min(1, (gs.Production+gs.Imports)/gs.Demand)

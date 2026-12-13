@@ -1045,6 +1045,50 @@ seas (`seaLinks`), one province a week, handed back only when the front
 still meets its target without it (no back and forth); in the Pacific
 America takes the islands, and China's land is left to the China war.
 
+### Japan played (`japan.go`)
+
+Japan is a playable nation: the home islands, Korea and Formosa in 1921, a
+party democracy (Seiyūkai, Kenseikai … the army and the navy in the ruling
+camp's slot), gold yen. When the player governs Japan, `farEastTick` runs
+`japanPlayerTick` instead of the AI timeline, and the decisions are events
+(the first choice is history's): the Washington Conference, the Kantō
+earthquake, universal suffrage, the bank panic, Zhang Zuolin, the London
+treaty, Mukden (Manchukuo: the province, its coal and iron, not its
+people), May 15, the Lytton report, February 26, the Marco Polo Bridge (the
+China war is the player's own war), the Tripartite Pact, Indochina, the
+embargo and the Hull note (strike south: war with America and Britain and
+the Indies seized; or accept: peace with China, the army humiliated).
+
+- America answers: an oil embargo (oil and fuel imports ×0.2) once Japan
+  fights in China or holds Indochina, unless the Indies are Japan's; their
+  tankers bring 70% of the oil home until mid-1943, then 35%.
+- An island empire: the narrow seas join Japan, Korea, Formosa and the
+  south as borders for the player's armies (`linkNarrowSeas`); its trade
+  sails to the South China Sea, cut only by a war with a naval power.
+- China trades space for time: advances into China ×0.45 (`chinaDepth`)
+  and it makes peace only if Sichuan falls or its armies are gone.
+- American bombers reach the home islands only from the Marianas (late
+  1944, or when the war at sea is lost); a month of raids can burn at most
+  2% of the capital stock (all nations).
+- Aug 1945: the Soviet Union attacks once Germany is beaten; with the bomb
+  the Emperor is asked to surrender (`fareast:bomb`). Surrender ends every
+  war and the empire; Japan goes on, occupied and disarmed.
+
+### Alliances for any pair (`camps.go`)
+
+Diplomacy no longer assumes the player is Poland. Every nation has a camp
+(democracy, authoritarian, fascist, communist — the player's follows its
+regime, an AI's follows history and the flags) and willingness adds the
+camps' affinity. Shared enemies are any power hostile to the player that
+the partner fights, borders or fears for its creed. Rivalries are one
+symmetric table: a great power refuses to ally with an ally of its great
+rival or of a nation it is at war with; lesser rivalries cost willingness.
+Danzig and Wilno are conditions only for Poland. When a new AI war begins
+(`callToArms`), AI allies defend a nation they are bound to (great powers
+always, small ones half the time) but never join a war of conquest, and
+the player is asked whenever a nation on either side is its ally. Money is
+shown in the player's unit (zł, rub., RM, F, £, $, L., ¥).
+
 ### Walkthrough — a recorded campaign
 
 - Two plans (`walkPlans` in `record.go`): *careful* and *nuclear*. The

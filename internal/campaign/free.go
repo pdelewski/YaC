@@ -200,27 +200,27 @@ func (c *Campaign) JoinAIWar(warID string, sideA bool) error {
 	}
 	var targets []string
 	for _, id := range opp {
-		if id == c.me() || c.controller(id) != id || c.AtWar(id) {
+		if id == c.me() || c.controller(id) != id || c.AtWar(id) || c.Nations[id] == nil {
 			continue
 		}
 		if c.allied(c.me(), id) {
-			return &ActionError{"Poland is allied with " + c.Nations[id].Name + ": denounce the alliance first."}
+			return &ActionError{c.playerName() + " is allied with " + c.Nations[id].Name + ": denounce the alliance first."}
 		}
 		targets = append(targets, id)
 	}
 	if len(targets) == 0 {
-		return &ActionError{"Poland is already fighting everyone on that side."}
+		return &ActionError{c.playerName() + " is already fighting everyone on that side."}
 	}
 	var names []string
 	for _, id := range side {
 		names = append(names, nationLabel(c, id))
 	}
-	c.logf("war", "Poland enters the %s on the side of %s.", aw.Name, strings.Join(names, ", "))
+	c.logf("war", "%s enters the %s on the side of %s.", c.playerName(), aw.Name, strings.Join(names, ", "))
 	for _, id := range targets {
 		c.goToWar(id)
 		if w := c.war(id); w != nil {
 			for _, a := range side {
-				if c.controller(a) == a && !contains(w.Allies, a) {
+				if c.controller(a) == a && c.Nations[a] != nil && !contains(w.Allies, a) {
 					w.Allies = append(w.Allies, a)
 				}
 			}

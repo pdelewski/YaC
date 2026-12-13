@@ -522,6 +522,10 @@ func (r *recorder) events() {
 		if pe.ID == "coalition" {
 			ch = 0
 		}
+		if _, set := r.s.choices[pe.ID]; !set && strings.HasPrefix(pe.ID, "join:") && strings.HasSuffix(pe.ID, ":a") {
+			ch = 1 // an ally's war of conquest is not ours
+			why = "The treaty obliges us to defend our ally, not to join its wars of conquest."
+		}
 		if ch >= len(pe.Choices) {
 			ch = 0
 		}
@@ -983,6 +987,10 @@ func (r *recorder) war() {
 		if w.Enemy == "GER" && c.aiWarBetween("GER", "FRA") != nil && c.polFront(w) > 1.1*w.EnemyFront {
 			posture = "attack"
 			why = "France is fighting Germany and our front is stronger: time to attack while Germany is busy in the West."
+		}
+		if c.japanPlayed() && w.Enemy == "CHN" && c.polFront(w) > 1.5*w.EnemyFront {
+			posture = "attack"
+			why = "Our divisions outgun China's armies several times over: we push inland, city by city."
 		}
 		if w.Posture != posture {
 			pre := r.capture()

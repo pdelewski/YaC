@@ -250,16 +250,17 @@ func (c *Campaign) airMonth() {
 				// A large country: only the industry near the front is in reach.
 				var exposed float64
 				exposed, target = c.exposedIndustry(w.Enemy)
-				hit *= exposed
+				hit *= exposed * c.bomberReach(w.Enemy)
 			}
 			p := c.Player()
+			hit = math.Min(hit, p.Capital*0.02) // a month of raids burns a part of a country, not all of it
 			p.Capital = math.Max(0, p.Capital-hit*2)
 			p.Stability = clamp(p.Stability-math.Min(1.5, hit/200), 0, 100)
 			c.enemyLoss(w, math.Min(eb*0.2, defence*0.04))
 			if r := target; r > 0 && hit >= 5 {
-				text := fmt.Sprintf("%s bombs %s: %.0f mln zł of capital destroyed.", e.Name, c.Regions[r].Name, hit*2)
+				text := fmt.Sprintf("%s bombs %s: %.0f %s of capital destroyed.", e.Name, c.Regions[r].Name, hit*2, c.mlnUnit())
 				air.Raids = append(air.Raids, AirRaid{From: c.bombingTarget(w.Enemy), To: r, Text: text})
-				parts = append(parts, fmt.Sprintf("enemy raids on %s (%.0f mln zł)", c.Regions[r].Name, hit*2))
+				parts = append(parts, fmt.Sprintf("enemy raids on %s (%.0f %s)", c.Regions[r].Name, hit*2, c.mlnUnit()))
 			}
 		}
 		w.AirReport = strings.Join(parts, "; ")

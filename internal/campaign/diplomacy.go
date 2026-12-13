@@ -316,52 +316,36 @@ func (c *Campaign) treatyScore(id, typ string) (float64, string) {
 	prof := c.profile(id)
 	p := c.Player()
 	score := n.Relations
-	regime := c.Politics.Regime
 
 	// Shared enemies make allies.
-	shared := 0.0
-	for _, enemy := range []string{"GER", "SOV"} {
-		if enemy == id || c.Nations[enemy] == nil {
-			continue
-		}
-		if c.Hostility(enemy) > 30 && c.Nations[enemy].Relations < 0 {
-			// Is the partner also threatened by this power?
-			if c.Nations[id].Relations > -20 && (id != "GER" && id != "SOV") {
-				shared += 15
-			}
-		}
+	if n.Relations > -20 {
+		score += c.sharedThreat(id)
 	}
-	score += shared
 	// Weak partners are not worth an alliance for a great power.
 	score += 20*math.Min(1, p.MilitaryStock/math.Max(n.MilitaryStock, 1)) - 10
-	// Ideology.
-	switch id {
-	case "FRA", "GBR", "USA", "CZE", "SWE":
-		if regime == RegimeDictatorship {
-			score -= 15
-		}
-	case "SOV":
-		score -= 20
-		if c.Flags[FlagSovietInfluence] {
-			score += 15
-		}
-	case "GER":
-		if c.Flags[FlagNazi] && regime != RegimeDemocracy {
-			score += 10
-		}
+	// Ideology: whether the two governments can stand each other.
+	score += campAffinity(c.camp(c.me()), c.camp(id))
+	if id == "SOV" && c.Flags[FlagSovietInfluence] {
+		score += 15
 	}
-	// Conflicting commitments.
-	conflicts := map[string][]string{"GER": {"FRA", "SOV", "CZE"}, "SOV": {"GER"}, "FRA": {"GER"}, "CZE": {"GER"}, "LTU": {}}
+	// Conflicting commitments: no one allies with an ally of its enemy,
+	// and an ally of its old rival makes it wary.
 	if typ == TreatyAlliance {
-		for _, other := range conflicts[id] {
-			if c.allied(c.me(), other) {
-				return -100, fmt.Sprintf("%s will not ally with Poland while Poland is allied with %s.", n.Name, c.Nations[other].Name)
+		for _, other := range c.NationOrder {
+			if other == id || other == c.me() || c.Nations[other] == nil || !c.allied(c.me(), other) {
+				continue
+			}
+			if c.aiWarBetween(id, other) != nil || c.rivals(id, other) && prof.Great && c.profile(other).Great {
+				return -100, fmt.Sprintf("%s will not ally with %s while %s is allied with %s.", n.Name, c.playerName(), c.playerName(), c.Nations[other].Name)
+			}
+			if c.rivals(id, other) {
+				score -= 15
 			}
 		}
-		if id == "GER" && !c.Flags[FlagGermanAligned] && n.Relations < 60 {
+		if id == "GER" && c.polish() && !c.Flags[FlagGermanAligned] && n.Relations < 60 {
 			return -100, "Germany wants Danzig and a road across the corridor before any alliance."
 		}
-		if id == "LTU" && !c.Flags[FlagWilnoCompromise] {
+		if id == "LTU" && c.polish() && !c.Flags[FlagWilnoCompromise] {
 			return -100, "Lithuania will not even talk while Wilno is Polish. A compromise over Wilno is needed first."
 		}
 	}
@@ -376,10 +360,18 @@ func (c *Campaign) treatyScore(id, typ string) (float64, string) {
 func (c *Campaign) Willingness(id, typ string) (score, need float64, reason string) {
 	score, reason = c.treatyScore(id, typ)
 	need = map[string]float64{TreatyNAP: 0, TreatyAlliance: 45, TreatyGuarantee: 50}[typ]
-	if typ == TreatyGuarantee && c.Hostility("GER") < 40 && c.Hostility("SOV") < 40 {
-		need += 30 // no visible danger, no reason to commit
+	if typ == TreatyGuarantee {
+		danger := false
+		for _, x := range c.NationOrder {
+			if x != c.me() && x != id && c.Hostility(x) >= 40 && c.profile(x).Great {
+				danger = true
+			}
+		}
+		if !danger {
+			need += 30 // no visible danger, no reason to commit
+		}
 	}
-	if typ == TreatyNAP && (id == "GER" || id == "SOV") && c.Tension[id] >= 70 {
+	if typ == TreatyNAP && c.Tension[id] >= 70 {
 		reason = c.Nations[id].Name + " has already decided on war."
 		score = -100
 	}
@@ -457,19 +449,23 @@ func (c *Campaign) onTreatySigned(t *Treaty) {
 			c.Flags[FlagSovietPact] = true
 		}
 	case TreatyAlliance:
+		// The partner's rivals take note.
+		for _, x := range c.NationOrder {
+			if x != partner && x != c.me() && c.Nations[x] != nil && c.rivals(partner, x) {
+				c.changeRelations(x, -20, -15)
+			}
+		}
 		switch partner {
 		case "GER":
 			c.Flags[FlagGermanAligned] = true
-			c.changeRelations("SOV", -25, -20)
-			c.changeRelations("FRA", -20, -15)
-			c.changeRelations("GBR", -15, -10)
+			c.changeRelations("GBR", -10, -5)
 		case "SOV":
 			c.Flags[FlagSovietAligned] = true
 			c.Flags[FlagSovietInfluence] = true
-			c.changeRelations("GER", -25, -20)
-			c.changeRelations("GBR", -5, -3)
-			c.Player().Stability -= 8
-			c.logf("politics", "The Soviet alliance requires transit rights for the Red Army. The Church and the nationalists are outraged.")
+			if c.polish() {
+				c.Player().Stability -= 8
+				c.logf("politics", "The Soviet alliance requires transit rights for the Red Army. The Church and the nationalists are outraged.")
+			}
 		}
 	}
 	c.logf("diplomacy", "%s signed.", t.Name)
@@ -482,14 +478,14 @@ func (c *Campaign) CancelTreaty(id string) error {
 			continue
 		}
 		if !t.Has(c.me()) {
-			return &ActionError{"Poland is not a party to that treaty."}
+			return &ActionError{c.playerName() + " is not a party to that treaty."}
 		}
 		partner := t.Other(c.me())
 		c.removeTreaty(t)
 		c.changeRelations(partner, -35, -20)
 		for _, other := range c.NationOrder {
 			if other != c.me() && other != partner {
-				c.changeRelations(other, -3, -1) // Poland's word is worth less
+				c.changeRelations(other, -3, -1) // the player's word is worth less
 			}
 		}
 		switch {
@@ -502,7 +498,7 @@ func (c *Campaign) CancelTreaty(id string) error {
 		case t.Type == TreatyNAP && partner == "SOV":
 			c.Flags[FlagSovietPact] = false
 		}
-		c.logf("diplomacy", "Poland denounces the %s.", t.Name)
+		c.logf("diplomacy", "%s denounces the %s.", c.playerName(), t.Name)
 		return nil
 	}
 	return &ActionError{"Unknown treaty."}
@@ -529,6 +525,9 @@ func (c *Campaign) DiplomaticAction(action, id string) error {
 		c.changeRelations(id, 5, 1.5)
 		c.logf("diplomacy", "A diplomatic mission to %s improves relations.", n.Name)
 	case "wilno_compromise":
+		if !c.polish() {
+			return &ActionError{"Wilno is a quarrel between Poland and Lithuania."}
+		}
 		if c.Flags[FlagWilnoCompromise] {
 			return &ActionError{"Already offered."}
 		}

@@ -213,7 +213,7 @@ var aiRows = []aiRow{
 		"Revise Trianon; traditional friend of Poland."},
 	// The Far East (see fareast.go): last, so that the order of the others
 	// is unchanged.
-	{"JPN", "Japan", false, 56.0, 38000, 0.025, 0.9, 15, false, 0, 0, 0.0, "", 0, 0.02, 6000,
+	{"JPN", "Japan", false, 77.0, 38000, 0.025, 0.9, 15, false, 0, 0, 0.0, "", 0, 0.02, 6000,
 		"A great power in Asia: a navy equal to the Anglo-Saxons', China's markets, the riches of Manchuria."},
 	{"CHN", "China", false, 470.0, 70000, 0.015, 0.3, 5, false, 0, 0, 0.0, "", 0, 0.01, 4000,
 		"Unite the country after the warlord years; recover what the powers took."},

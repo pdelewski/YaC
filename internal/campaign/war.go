@@ -152,6 +152,9 @@ func (c *Campaign) initRegions(m *worldmap.Map) {
 	}
 	defer c.assignZones(m)
 	c.Regions = regions
+	if c.japanPlayed() {
+		c.linkNarrowSeas()
+	}
 }
 
 // Controller of a region now.
@@ -264,6 +267,9 @@ func (c *Campaign) enemyCommitment(w *War) float64 {
 func (c *Campaign) alliedFrontSupport(w *War) float64 {
 	s := 0.0
 	for _, a := range w.Allies {
+		if c.Nations[a] == nil {
+			continue // a state the world does not model (the Netherlands)
+		}
 		prof := c.profile(a)
 		switch {
 		case a == "GER" || a == "SOV":

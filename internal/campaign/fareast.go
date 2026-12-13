@@ -208,6 +208,9 @@ func (c *Campaign) farEastShare(id string) float64 {
 
 // japanFights: Japan is at war with id (an AI war, or the player's).
 func (c *Campaign) japanFights(id string) bool {
+	if c.japanPlayed() {
+		return c.AtWar(id)
+	}
 	if id == c.me() {
 		return c.AtWar("JPN")
 	}
@@ -311,6 +314,11 @@ func (c *Campaign) farEastAttrition(w *AIWar, la, lb float64) (float64, float64)
 // farEastTick: the Far East's turning points, each when its conditions hold.
 func (c *Campaign) farEastTick() {
 	if !c.hasFarEast() {
+		return
+	}
+	if c.japanPlayed() {
+		c.japanPlayerTick()
+		c.chinaAfterTheWar()
 		return
 	}
 	c.japanSurrender()
@@ -568,6 +576,8 @@ func (c *Campaign) resolveFarEast(id string, choice int) error {
 		} else {
 			c.logf("diplomacy", "Berlin declines the Japanese pact; Tokyo will make its own decisions.")
 		}
+	case "fareast:bomb":
+		c.resolveJapanBomb(choice)
 	case "fareast:embargo":
 		if choice == 0 {
 			c.Flags[FlagEmbargo] = true
