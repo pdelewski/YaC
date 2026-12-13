@@ -50,6 +50,7 @@ type Region struct {
 	Y       float64 `json:"y"`
 	Tiles   int     `json:"tiles"`
 	Coastal bool    `json:"coastal"`
+	Parent  int     `json:"parent,omitempty"` // a finer province carved out of this region
 }
 
 // River is a polyline in tile coordinates.

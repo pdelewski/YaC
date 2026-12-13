@@ -534,11 +534,8 @@ func Build(srcDir string) (*Map, error) {
 	}
 
 	// --- Regions ---------------------------------------------------------------
-	type seed struct {
-		name     string
-		lon, lat float64
-	}
 	regionIdx := map[string]uint16{}
+	var refined []int // tiles of the finer provinces, placed after all others
 	m.Regions = []Region{{}} // index 0 = none
 	sumX := []float64{0}
 	sumY := []float64{0}
@@ -574,6 +571,33 @@ func Build(srcDir string) (*Map, error) {
 			idx = uint16(len(m.Regions))
 			regionIdx[key] = idx
 			m.Regions = append(m.Regions, Region{Name: name, Owner: owner.ID})
+			sumX = append(sumX, 0)
+			sumY = append(sumY, 0)
+		}
+		if refineName(owner.ID, name, lon, lat) != name {
+			regionName[k] = name // the parent, for the second pass
+			refined = append(refined, k)
+			continue
+		}
+		m.Region[k] = idx
+		r := &m.Regions[idx]
+		r.Tiles++
+		sumX[idx] += float64(k%gridW) + 0.5
+		sumY[idx] += float64(k/gridW) + 0.5
+	}
+	// The finer provinces, numbered after every region of the older map.
+	for _, k := range refined {
+		owner := Owners1921[m.Owner[k]]
+		lon := gridLon0 + (float64(k%gridW)+0.5)*gridDLon
+		lat := gridLat0 - (float64(k/gridW)+0.5)*gridDLat
+		parent := regionName[k]
+		name := refineName(owner.ID, parent, lon, lat)
+		key := owner.ID + ":" + name
+		idx, ok := regionIdx[key]
+		if !ok {
+			idx = uint16(len(m.Regions))
+			regionIdx[key] = idx
+			m.Regions = append(m.Regions, Region{Name: name, Owner: owner.ID, Parent: int(regionIdx[owner.ID+":"+parent])})
 			sumX = append(sumX, 0)
 			sumY = append(sumY, 0)
 		}

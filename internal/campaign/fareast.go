@@ -44,9 +44,11 @@ func (c *Campaign) japanActive() bool {
 // knows only land borders): the Japanese islands, Formosa, the Philippines,
 // Malaya and the Indies.
 var seaLinks = [][2]string{
-	{"Japan", "Korea"}, {"Japan", "Formosa"}, {"Japan", "Far East"},
-	{"Formosa", "South China"}, {"Formosa", "Philippines"},
-	{"Philippines", "Dutch East Indies"}, {"Malaya", "Dutch East Indies"},
+	{"Western Japan", "Korea"}, {"Japan", "Western Japan"}, {"Japan", "Hokkaido"}, {"Hokkaido", "Far East"},
+	{"Western Japan", "Formosa"}, {"Formosa", "Fujian"}, {"Formosa", "Philippines"},
+	{"Philippines", "Mindanao"}, {"Mindanao", "Celebes"}, {"Mindanao", "British Borneo"},
+	{"Malaya", "Sumatra"}, {"Sumatra", "Dutch East Indies"}, {"Borneo", "Dutch East Indies"},
+	{"Celebes", "Borneo"}, {"Celebes", "Dutch New Guinea"}, {"Celebes", "Dutch East Indies"},
 	{"Cambodia", "Malaya"}, {"Philippines", "Indochina (Annam & Tonkin)"},
 }
 
@@ -95,8 +97,12 @@ func (c *Campaign) inTheatre(w *AIWar, r int) bool {
 // asiaWeights: what the provinces of the Asian fronts are worth (people,
 // industry, oil), in place of their area, which in Asia says little.
 var asiaWeights = map[string]float64{
-	"Japan": 10, "Korea": 3, "Formosa": 1.5, "Manchuria": 4, "North China": 5, "Yangtze": 6, "South China": 4,
-	"Sichuan": 2.5, "Inner Mongolia": 0.8, "Tibet": 0.3, "Philippines": 2.5, "Malaya": 2.5, "Dutch East Indies": 4,
+	"Japan": 7, "Western Japan": 3, "Hokkaido": 1, "Korea": 3, "Formosa": 1.5,
+	"Manchuria": 3.2, "Northern Manchuria": 1, "North China": 3, "Shandong": 1.5, "Shanxi": 1.2,
+	"Yangtze": 2.5, "Lower Yangtze": 4, "Hunan": 1.5, "South China": 2.5, "Fujian": 1.2, "Guangxi": 0.8,
+	"Sichuan": 2.2, "Yunnan": 0.8, "Inner Mongolia": 0.8, "Tibet": 0.3, "Xinjiang": 0.5,
+	"Philippines": 2, "Mindanao": 0.8, "Malaya": 2.2, "British Borneo": 0.6, "Hawaii": 1,
+	"Dutch East Indies": 2, "Sumatra": 2.5, "Borneo": 1.8, "Celebes": 0.6, "Dutch New Guinea": 0.2,
 	"Burma": 1.5, "Bengal": 2, "Indochina (Annam & Tonkin)": 2, "Laos": 0.5, "Cambodia": 1, "Far East": 1.5,
 	"Irkutsk": 0.8, "Central Siberia": 0.4, "Yakutia": 0.2, "Kamchatka & Chukotka": 0.2, "Alaska": 0.3,
 }
@@ -112,7 +118,7 @@ func (c *Campaign) aiValue(w *AIWar, r int) float64 {
 }
 
 // homeIslands: Japan's own provinces fall only at the end of a lost war.
-var homeIslands = map[string]float64{"Japan": -85, "Korea": -50, "Formosa": -30}
+var homeIslands = map[string]float64{"Japan": -88, "Western Japan": -80, "Hokkaido": -92, "Korea": -50, "Formosa": -30}
 
 // aiHolds: a province that cannot be taken (yet) in this war.
 func (c *Campaign) aiHolds(w *AIWar, r int) bool {

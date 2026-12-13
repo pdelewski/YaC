@@ -338,4 +338,11 @@ var cities1921 = []struct {
 	{"Taihoku", 121.56, 25.03, 0.16, false}, {"Sydney", 151.21, -33.87, 0.9, false}, {"Melbourne", 144.96, -37.81, 0.77, true},
 	{"Perth", 115.86, -31.95, 0.15, false}, {"Wellington", 174.78, -41.29, 0.1, true}, {"Auckland", 174.76, -36.85, 0.15, false},
 	{"Kathmandu", 85.32, 27.71, 0.1, true}, {"Monrovia", -10.8, 6.3, 0.01, true},
+	// The finer Far East.
+	{"Fukuoka", 130.4, 33.59, 0.1, false}, {"Hiroshima", 132.46, 34.39, 0.16, false}, {"Sapporo", 141.35, 43.06, 0.1, false},
+	{"Nanking", 118.8, 32.06, 0.4, false}, {"Tsingtao", 120.38, 36.07, 0.08, false}, {"Taiyuan", 112.55, 37.87, 0.1, false},
+	{"Changsha", 112.94, 28.23, 0.2, false}, {"Foochow", 119.3, 26.08, 0.3, false}, {"Nanning", 108.37, 22.82, 0.05, false},
+	{"Kunming", 102.83, 24.88, 0.1, false}, {"Chungking", 106.55, 29.56, 0.4, false}, {"Mukden", 123.43, 41.8, 0.2, false},
+	{"Palembang", 104.75, -2.98, 0.1, false}, {"Balikpapan", 116.83, -1.24, 0.02, false}, {"Makassar", 119.42, -5.14, 0.05, false},
+	{"Davao", 125.61, 7.07, 0.02, false}, {"Honolulu", -157.86, 21.31, 0.08, false}, {"Kuching", 110.35, 1.55, 0.03, false},
 }

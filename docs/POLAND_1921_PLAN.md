@@ -1074,6 +1074,21 @@ the Indies seized; or accept: peace with China, the army humiliated).
   the Emperor is asked to surrender (`fareast:bomb`). Surrender ends every
   war and the empire; Japan goes on, occupied and disarmed.
 
+### A finer Far East (`worldmap/refine.go`, `mapupgrade.go`)
+
+Seventeen provinces are carved out of their 1921 regions: Western Japan
+and Hokkaido; Shandong, Shanxi, the Lower Yangtze (Shanghai, Nanking),
+Hunan, Fujian, Guangxi, Yunnan and Northern Manchuria; Sumatra, Borneo,
+Celebes and Dutch New Guinea (Java keeps the name Dutch East Indies);
+Mindanao, British Borneo and Hawaii. A tile of a parent goes to the nearest
+of the parent's anchor and its children. The map only grows: every older
+region keeps its number (saves and recorded walkthroughs refer to them),
+the new provinces are numbered after all of them and carry their parent.
+A save from the older map is upgraded on load: regions rebuilt, each new
+piece held by whoever held its parent, the player's own provinces split by
+area. The oil of the Indies is Sumatra's (60%) and Borneo's (40%); the
+narrow seas and the provinces' weights follow the finer map.
+
 ### Alliances for any pair (`camps.go`)
 
 Diplomacy no longer assumes the player is Poland. Every nation has a camp

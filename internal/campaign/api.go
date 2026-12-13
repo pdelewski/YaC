@@ -982,6 +982,9 @@ func (h *Handler) load(r *http.Request) (interface{}, error) {
 	if c.FiredEvents == nil {
 		c.FiredEvents = map[string]bool{}
 	}
+	if h.world != nil && len(c.Regions) > 0 && len(c.Regions) < len(h.world.Regions) {
+		c.upgradeMap(h.world) // a save from before the finer provinces
+	}
 	if h.world != nil && len(c.Regions) == len(h.world.Regions) {
 		c.assignZones(h.world) // saves from before the navy
 	}

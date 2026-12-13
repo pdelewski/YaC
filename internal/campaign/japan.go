@@ -51,7 +51,9 @@ var japanPack = &nationPack{
 	Threats: []string{"SOV"},
 	Claims:  map[string][]string{"SOV": {"Korea"}},
 	Provinces: map[string]provinceSeed{
-		"Japan":   {"Tokyo", 56.0, 0.88, "", nil, []string{"coal", "timber", "fish"}},
+		"Japan":         {"Tokyo", 35.0, 0.6, "", nil, []string{"timber", "fish"}},
+		"Western Japan": {"Fukuoka", 16.0, 0.22, "", nil, []string{"coal", "fish"}},
+		"Hokkaido":      {"Sapporo", 5.0, 0.06, "", nil, []string{"coal", "timber", "fish"}},
 		"Korea":   {"Keijō", 17.3, 0.08, "", map[string]float64{"korean": 0.97}, []string{"coal", "iron"}},
 		"Formosa": {"Taihoku", 3.7, 0.04, "", map[string]float64{"taiwanese": 0.95}, []string{"timber", "salt"}},
 	},
@@ -68,8 +70,10 @@ func init() {
 	PlayableNations = append(PlayableNations, "JPN")
 	currencyOf["JPN"] = "gold yen"
 	for k, v := range map[string][]string{
-		"Manchuria": {"coal", "iron"}, "North China": {"coal", "iron"}, "Yangtze": {"coal"},
-		"Dutch East Indies": {"oil", "timber"}, "Malaya": {"zinc", "timber"}, "Burma": {"oil", "timber"},
+		"Manchuria": {"coal", "iron"}, "Northern Manchuria": {"timber"}, "North China": {"coal"},
+		"Shandong": {"coal", "salt"}, "Shanxi": {"coal", "iron"}, "Yangtze": {"iron"}, "Hunan": {"zinc"},
+		"Dutch East Indies": {"timber"}, "Sumatra": {"oil"}, "Borneo": {"oil", "timber"},
+		"Malaya": {"zinc", "timber"}, "Burma": {"oil", "timber"}, "Hawaii": {"fish"},
 	} {
 		regionResources[k] = v
 	}
@@ -379,7 +383,7 @@ var japaneseEvents = []Event{
 		},
 		Text: "Washington freezes Japanese assets; Britain and the Dutch government in exile follow. Four-fifths of Japan's oil came from America. " +
 			"The navy has eighteen months of fuel. Either the army leaves China and Indochina, or the oil of the Indies must be taken.",
-		Choices: []EventChoice{{Label: "Understood", Effect: "Oil and fuel imports cut to a fifth until the embargo ends or Japan holds the Dutch East Indies"}}},
+		Choices: []EventChoice{{Label: "Understood", Effect: "Oil and fuel imports cut to a fifth until the embargo ends or Japan holds the oil fields of Sumatra or Borneo"}}},
 	{ID: "jpn_hull_note", Only: "JPN", Title: "The Hull note", Year: 1941, Month: 11, Watch: true,
 		Cond: func(c *Campaign) bool {
 			return c.Flags[FlagEmbargo] && !c.Flags[FlagPearlHarbor] && !c.AtWar("USA") && c.controller("USA") == "USA"
@@ -427,8 +431,14 @@ func (c *Campaign) japanStrikesSouth() {
 			c.startWar(id, true)
 		}
 	}
-	if r := c.regionByName("Dutch East Indies"); r > 0 && c.regionController(r) == "NLD" {
-		c.RegionControl[r] = c.me()
+	fell := false
+	for _, name := range []string{"Dutch East Indies", "Sumatra", "Borneo", "Celebes"} {
+		if r := c.regionByName(name); r > 0 && c.regionController(r) == "NLD" {
+			c.RegionControl[r] = c.me()
+			fell = true
+		}
+	}
+	if fell {
 		c.logf("war", "The Dutch East Indies fall: the oil fields of Borneo and Sumatra are Japan's, some of them burnt by the Dutch.")
 	}
 }
@@ -458,8 +468,27 @@ func (c *Campaign) embargoed() bool {
 	if !c.japanPlayed() || !c.Flags[FlagEmbargo] {
 		return false
 	}
-	r := c.regionByName("Dutch East Indies")
-	return r == 0 || c.regionController(r) != c.me()
+	return c.indiesOil() < 0.3
+}
+
+// indiesOil: the share of the Indies' oil fields Japan holds (Sumatra's
+// Palembang, Borneo's Balikpapan and Tarakan; on an older map, the Indies).
+func (c *Campaign) indiesOil() float64 {
+	share, found := 0.0, false
+	for name, w := range map[string]float64{"Sumatra": 0.6, "Borneo": 0.4} {
+		if r := c.regionByName(name); r > 0 {
+			found = true
+			if c.regionController(r) == c.me() {
+				share += w
+			}
+		}
+	}
+	if !found {
+		if r := c.regionByName("Dutch East Indies"); r > 0 && c.regionController(r) == c.me() {
+			return 1
+		}
+	}
+	return share
 }
 
 // goodAccess: the share of a shortage of g that can be imported.
@@ -470,12 +499,12 @@ func (c *Campaign) goodAccess(g string, access float64) float64 {
 		}
 		// The oil of the Indies comes home in tankers, until the American
 		// submarines sink them.
-		if r := c.regionByName("Dutch East Indies"); r > 0 && c.regionController(r) == c.me() {
+		if oil := c.indiesOil(); oil > 0 {
 			convoy := 0.7
 			if c.AtWar("USA") && !c.Date.Before(1943, 7) {
 				convoy = 0.35
 			}
-			return math.Max(access, convoy)
+			return math.Max(access, convoy*oil)
 		}
 	}
 	return access
@@ -668,8 +697,8 @@ var japaneseGoals = []Goal{
 		check: func(c *Campaign) bool { return c.Military.Units["destroyer"]+c.Military.Units["submarine"] >= 60 }},
 	{ID: "jpn_manchuria", Name: "Manchuria", Description: "Hold Manchuria and its coal and iron.",
 		check: func(c *Campaign) bool { return c.controlsRegion("Manchuria") }},
-	{ID: "jpn_oil", Name: "The oil of the Indies", Description: "Hold the Dutch East Indies.",
-		check: func(c *Campaign) bool { return c.controlsRegion("Dutch East Indies") }},
+	{ID: "jpn_oil", Name: "The oil of the Indies", Description: "Hold the oil fields of Sumatra and Borneo.",
+		check: func(c *Campaign) bool { return c.indiesOil() >= 0.99 }},
 	{ID: "jpn_britain", Name: "Overtake Britain", Description: "Have a larger economy than the United Kingdom.",
 		check: func(c *Campaign) bool { return c.Player().GDP > c.Nations["GBR"].GDP }},
 	{ID: "jpn_survive", Name: "The empire endures", Description: "Be undefeated and unoccupied on 1 January 1946.",

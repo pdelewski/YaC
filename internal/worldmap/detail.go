@@ -129,6 +129,7 @@ func BuildDetail(srcDir string, m *Map, factor int) (*Detail, error) {
 				name = ow.Name
 			}
 		}
+		name = refineName(ow.ID, name, lon, lat)
 		if r, ok := regionIdx[ow.ID+":"+name]; ok {
 			d.Region[k] = r
 			continue
