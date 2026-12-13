@@ -524,11 +524,7 @@ func (c *Campaign) terrainDefence(r int) float64 {
 }
 
 func (c *Campaign) holdMultiplier(r int) float64 {
-	fort := 0.0
-	if p := c.Province(r); p != nil {
-		fort = float64(p.Fortification)
-	}
-	return 1.3 * c.terrainDefence(r) * (1 + 0.12*fort)
+	return 1.3 * c.terrainDefence(r) * c.fortFactor(r)
 }
 
 // regionDefence is the effective defence of every Polish-held province,
@@ -630,7 +626,7 @@ func (c *Campaign) counterattacks(rng *rand.Rand, week int, lost []lostProvince,
 			group = append(group, a)
 			att += c.attackShare(a) * 0.8 // a hasty attack
 		}
-		def := f.att*0.6*c.Regions[f.r].Defence + 1
+		def := f.att*0.6*c.heldDefence(f.r) + 1
 		if len(group) == 0 || att < def*1.3 {
 			continue // no army near, or too weak to try
 		}
@@ -1089,7 +1085,7 @@ func (c *Campaign) expectedForce(w *War, t int) float64 {
 // enemyHoldStrength is the defence of an enemy-held province.
 func (c *Campaign) enemyHoldStrength(w *War, t int) float64 {
 	reserve := c.Nations[w.Enemy].MilitaryStock * c.enemyCommitment(w) * enemyReserve
-	return (w.forces[t]+reserve)*c.enemyEdge(w)*c.Regions[t].Defence*1.1 + 1
+	return (w.forces[t]+reserve)*c.enemyEdge(w)*c.heldDefence(t)*1.1 + 1
 }
 
 // moveArmies advances armies under move orders.
@@ -1528,7 +1524,9 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 	sort.SliceStable(falls, func(i, j int) bool { return falls[i].ratio > falls[j].ratio })
 	taken, limits := map[string]int{}, map[string]int{}
 	for _, w := range c.Wars {
-		overall := w.EnemyFront / math.Max(c.polFront(w), 1)
+		// A fortified front is broken less often: the enemy must reduce the
+		// bunkers first (the gaps in the line still decide where).
+		overall := w.EnemyFront / math.Max(c.polFront(w), 1) / c.frontFort(w.Enemy)
 		// Near parity the front stalls; at 3:1 about one province a week.
 		limits[w.Enemy] = int(math.Max(0, (overall-0.8)/2.2) + rng.Float64())
 	}
@@ -1855,6 +1853,9 @@ func (c *Campaign) forecast(a *Army, t int, depth map[int]int) AttackForecast {
 	reg := c.Regions[t]
 	if reg.Defence > 1.01 {
 		f.Factors = append(f.Factors, "terrain "+pct(1/reg.Defence)+" (enemy holds it ×"+fmt.Sprintf("%.2f", reg.Defence)+")")
+	}
+	if lv := c.fortLevel(t); lv > 0 {
+		f.Factors = append(f.Factors, fmt.Sprintf("fortifications %s (level %d)", pct(1/c.fortFactor(t)), lv))
 	}
 	if sp := c.spaceFactor(t); sp > 1.01 {
 		eff := sp

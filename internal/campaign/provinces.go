@@ -76,7 +76,7 @@ var ProjectTypes = []ProjectType{
 	{"shipyard", "Shipyard", "Warship production +6 mln zł/month. Uses steel 1.5, power 0.5.", 250, 36, true, true, "", ""},
 	{"school", "School network", "Primary and technical schools: literacy, national human capital.", 80, 18, false, false, "", ""},
 	{"land_reform", "Land reform", "Parcel large estates among peasants: stability, agriculture, loyalty of the province.", 60, 24, false, false, "", ""},
-	{"fort", "Fortifications", "Bunkers and anti-tank lines: fortification level +1 (max 5).", 100, 18, false, false, "", ""},
+	{"fort", "Fortifications", "Bunkers and anti-tank lines: fortification level +1 (max 5). Each level adds 20% to the defence of the province and makes the front harder to break. Level 5 is a Maginot Line.", 200, 24, false, false, "", ""},
 	{"port", "Sea port", "A deep-water port: trade +1.5%, a Baltic outlet independent of Danzig.", 150, 36, true, false, "", ""},
 }
 

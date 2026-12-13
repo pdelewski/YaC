@@ -671,9 +671,7 @@ func (c *Campaign) combatWeek(w *War, power, r1, r2 float64) {
 		def = 0
 		for _, r := range ours {
 			def += c.Regions[r].Defence
-			if p := c.Province(r); p != nil {
-				fort += float64(p.Fortification)
-			}
+			fort += float64(c.fortLevel(r))
 		}
 		def /= float64(len(ours))
 		fort /= float64(len(ours))
@@ -688,7 +686,7 @@ func (c *Campaign) combatWeek(w *War, power, r1, r2 float64) {
 	polEff := pol
 	switch w.Posture {
 	case "defend":
-		polEff *= 1.3 * def * (1 + 0.12*fort)
+		polEff *= 1.3 * def * (1 + fortStep*fort)
 	case "delay":
 		polEff *= 1.0 * def
 	case "attack":
@@ -757,7 +755,7 @@ func (c *Campaign) combatWeek(w *War, power, r1, r2 float64) {
 	} else if theirs = c.reachable(theirs); w.Posture == "attack" && ratio < 0.9 && len(theirs) > 0 {
 		if r2 < math.Min(0.9, (1/ratio-1)*0.6) {
 			sort.Slice(theirs, func(i, j int) bool {
-				return c.Regions[theirs[i]].Value/c.Regions[theirs[i]].Defence > c.Regions[theirs[j]].Value/c.Regions[theirs[j]].Defence
+				return c.Regions[theirs[i]].Value/c.heldDefence(theirs[i]) > c.Regions[theirs[j]].Value/c.heldDefence(theirs[j])
 			})
 			c.setRegionController(theirs[0], c.me())
 			w.MonthTaken = append(w.MonthTaken, c.Regions[theirs[0]].Name)
@@ -794,7 +792,7 @@ func (c *Campaign) combatWeek(w *War, power, r1, r2 float64) {
 func (c *Campaign) regionStrength(r int) float64 {
 	s := c.Regions[r].Defence
 	if p := c.Province(r); p != nil {
-		s += 0.15 * float64(p.Fortification)
+		s += 0.15 * float64(c.fortLevel(r))
 		if p.Name == c.pack().Capital {
 			s += 0.5
 		}

@@ -2680,7 +2680,7 @@ function initMap() {
             const lat = `${Math.abs(info.lat).toFixed(1)}°${info.lat >= 0 ? 'N' : 'S'}`;
             const lon = `${Math.abs(info.lon).toFixed(1)}°${info.lon >= 0 ? 'E' : 'W'}`;
             tip.innerHTML = loc(`<b>${esc(info.regionName || 'Sea')}</b>${info.owner?.name ? ` · ${esc(info.owner.id === 'POL' ? nationName('POL') : info.owner.name)}` : ''}<br>
-                ${esc(info.terrain)}${info.river ? ', river' : ''} · ${lat} ${lon}${provinceGlance(info.region)}${hoverAction(info)}`);
+                ${esc(info.terrain)}${info.river ? ', river' : ''} · ${lat} ${lon}${state?.fort_lines?.[info.region] ? `<br>${icon('helmet', 12)} Fortified: ${esc(state.fort_lines[info.region])}` : ''}${provinceGlance(info.region)}${hoverAction(info)}`);
             tip.style.left = `${e.offsetX + 14}px`;
             tip.style.top = `${e.offsetY + 14}px`;
             tip.classList.remove('hidden');

@@ -129,7 +129,10 @@ type Campaign struct {
 	Navies     map[string]float64 `json:"navies,omitempty"`
 	SeaControl map[string]string  `json:"sea_control,omitempty"`
 	SeaBattles []SeaBattle        `json:"sea_battles,omitempty"`
-	bombard    map[int]float64    // fleet support for attacks on coastal provinces this month
+	// FortLines: the historical fortifications standing this month (for the
+	// map), region -> "the Maginot Line (level 5)".
+	FortLines map[int]string  `json:"fort_lines,omitempty"`
+	bombard   map[int]float64 // fleet support for attacks on coastal provinces this month
 
 	Treaties []*Treaty          `json:"treaties"`
 	Control  map[string]string  `json:"control"` // annexed nation -> controller
@@ -295,7 +298,8 @@ func (c *Campaign) closeMonth() error {
 	c.aiNationsTick()   // other economies, relations drift, AI offers
 	c.diplomacyTick()   // AI war preparations
 	c.worldTick()       // wars between AI powers, the post-war order
-	c.armiesTick()      // army upkeep, peacetime deployment
+	c.refreshFortLines()
+	c.armiesTick() // army upkeep, peacetime deployment
 	c.checkUltimatums()
 	c.researchTick()
 	c.nuclearTick()

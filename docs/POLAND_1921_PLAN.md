@@ -1217,6 +1217,49 @@ seeds of three, and then falls on two fronts. The careful walkthrough's
 narration follows the war that is actually fought: one front or two, and
 whether France has fallen.
 
+### Fortifications (`fortlines.go`)
+
+Forts used to add 12% per level to the local defence and nothing else. They
+did not change how often the enemy breaks through, which depends on the
+overall balance, so a fortified border barely helped.
+
+- **A level adds 20%** to the province's defence (level 5 doubles it). The
+  enemy's attack forecast lists the fortifications among its factors.
+- **A fortified front breaks less often.** The weekly number of
+  breakthroughs is computed from the overall ratio divided by the mean
+  fortification of our provinces on that front. Gaps in the line still
+  decide where the enemy breaks in.
+- **Price.** A level costs 200 mln zł and takes 24 months (it was 100 mln
+  zł and 18 months). Level 3 along the western border costs about a year
+  of Polish revenue, about what the Maginot Line cost France. Forts have
+  no upkeep, unlike divisions.
+- **Historical lines** stand for their builders and only while they hold
+  the province; captured forts face the wrong way:
+  - the Maginot Line (Alsace-Lorraine 5, from 1936; the Belgian border
+    stays open);
+  - the Czechoslovak border forts (Bohemia, Moravia 3, from mid-1937);
+  - Liège and Eben-Emael (Belgium 2);
+  - the Stalin Line (Minsk, Kiev 2, from 1938);
+  - the Mannerheim Line (Karelia 3, from 1939);
+  - the West Wall (Rhineland 3, Württemberg 2, from mid-1939; a played
+    Germany needs the Rhineland remilitarised).
+- Computer attackers go round fortified provinces. The map tooltip names
+  the line.
+
+Results, historical plan, three seeds:
+
+| Forts | Survives |
+|---|---|
+| none | 1 |
+| level 2 on the western and southern border from 1930 | 2 |
+| level 3 from 1932 | 3 |
+
+The fortified Polands survive poorer: in 1946 their GDP is about half
+that of the careful plan, and their stability is about 20. In the survey
+a played France now holds in every seed. A played Germany still falls,
+and Barbarossa against a Soviet player can come two months later, after
+France capitulates.
+
 ### Carriers and the Pacific at sea (`carriers.go`)
 
 Naval Aviation (from 1922, after Modern Aviation) unlocks the aircraft

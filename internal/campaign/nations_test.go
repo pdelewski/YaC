@@ -74,12 +74,14 @@ func TestEveryNationStarts(t *testing.T) {
 // Barbarossa as the player's own war.
 func TestSovietPathToBarbarossa(t *testing.T) {
 	c := nationCampaign(t, "SOV")
-	playUntil(t, c, 1941, 8, map[string]int{})
+	// Hitler turns east once France capitulates; when exactly depends on the
+	// war in the West (June to August 1941 in this seed).
+	playUntil(t, c, 1941, 10, map[string]int{})
 	if !c.Flags[FlagPartitionPact] || !c.Flags[FlagPolandInvaded] {
 		t.Fatalf("pact %v, Poland invaded %v", c.Flags[FlagPartitionPact], c.Flags[FlagPolandInvaded])
 	}
 	if !c.Flags["barbarossa"] || c.WarHistory["GER"] == 0 {
-		t.Fatalf("Germany should have attacked the Soviet player by August 1941")
+		t.Fatalf("Germany should have attacked the Soviet player by October 1941")
 	}
 	for _, l := range c.Log {
 		if strings.Contains(l.Text, "Poland gains") || strings.Contains(l.Text, "invades Soviet Russia. The Second") {

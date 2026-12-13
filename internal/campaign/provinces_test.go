@@ -76,7 +76,7 @@ func TestProjectCompletes(t *testing.T) {
 	if err := c.StartProject(silesia.Region, "fort"); err == nil {
 		t.Errorf("duplicate project should be refused")
 	}
-	play(t, c, 18, nil)
+	play(t, c, 24, nil)
 	if silesia.Fortification != 1 || len(c.Projects) != 0 {
 		t.Fatalf("fortification %d, projects %d", silesia.Fortification, len(c.Projects))
 	}

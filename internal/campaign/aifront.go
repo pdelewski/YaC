@@ -98,7 +98,9 @@ func (c *Campaign) aiTake(w *AIWar, inAtt, inDef map[string]bool, rng *rand.Rand
 			if !inAtt[c.regionController(nb)] {
 				continue
 			}
-			s := c.aiValue(w, r)*3 + 0.3/reg.Defence + 0.3*rng.Float64()
+			// The attacker goes round a fortified line (through Belgium, not
+			// at the Maginot Line).
+			s := (c.aiValue(w, r)*3 + 0.3/c.Regions[r].Defence + 0.3*rng.Float64()) / c.fortFactor(r)
 			if s > bs {
 				best, from, bs = r, nb, s
 			}
