@@ -1128,6 +1128,32 @@ Japan that collapses while at war with America surrenders and goes on, as
 in 1945. A German player following history is now beaten in 1944, Japan in
 1945.
 
+### What-ifs and the player's wars
+
+Alternative histories were run on the autopilot for seeds 1–3 to 1946. Most
+are reasonable: a Germany that never goes to war, a Japan that accepts the
+Hull note, a neutral Italy and a Soviet strike on a Germany still fighting in
+the West. The results led to these rules:
+
+- **Army quality in the player's wars.** `enemyEdge` uses the square root of
+  the two sides' `fightingQuality`, clamped to 0.8–1.25. The Nazi doctrine
+  edge of 1.15 stays as a floor. The rule covers the Wehrmacht of 1940, the
+  purged Red Army and the Japanese of 1941. Poland and China keep the old
+  rules. Result: a French player beats Germany in two seeds out of three.
+- **Help across an ocean** (`distantPlayerFront`). A player's distant war
+  adds 5% of its army to an AI ally's war, growing by 10% a year to 30%.
+  With a war in Europe, the Pacific gets 0.35 × 0.6 of that. The help
+  shifts the balance more than it kills. An American player sees Japan fall
+  in December 1944 and Germany in April 1945.
+- **Sea-only wars hold no divisions.** In `polFront`, a war with no land
+  front no longer takes a share of the land army.
+- **Opportunists** (`opportunists`). A rival great power (see `rivalPairs`)
+  strikes a player who is losing a war with another great power. Three
+  conditions must hold: the enemy leads that front by 1.25× after 26 weeks,
+  the enemy holds homeland near the capital, and the rival is at least as
+  strong as 60% of the player's army. A pact holds until mid-1942. Each
+  rival strikes once.
+
 ### Carriers and the Pacific at sea (`carriers.go`)
 
 Naval Aviation (from 1922, after Modern Aviation) unlocks the aircraft

@@ -305,6 +305,7 @@ func (c *Campaign) worldTick() {
 	c.greatPowerSurrenders()
 	c.farEastTick()
 	c.triggerAIWars()
+	c.opportunists()
 	c.callToArms()
 	rng := c.rng()
 	for _, w := range append([]*AIWar(nil), c.AIWars...) {
@@ -314,8 +315,9 @@ func (c *Campaign) worldTick() {
 			c.endAIWar(w, a > b)
 			continue
 		}
-		a += c.distantPlayerFront(w.SideB)
-		b += c.distantPlayerFront(w.SideA)
+		pa, pb := c.distantPlayerFront(w, w.SideB), c.distantPlayerFront(w, w.SideA)
+		a0, b0 := a, b
+		a, b = a+pa, b+pb
 		ratio := a / b
 		// The weaker side loses ground as fast as the stronger would gain it.
 		gain := ratio - 1
@@ -334,7 +336,8 @@ func (c *Campaign) worldTick() {
 		}
 		w.Progress += delta * reach
 		// Attrition, spread over members by size.
-		la, lb := c.farEastAttrition(w, b*0.02*reach, a*0.02*reach)
+		// The player's distant help turns the war more than it kills.
+		la, lb := c.farEastAttrition(w, (b0+pb/3)*0.02*reach, (a0+pa/3)*0.02*reach)
 		c.attrition(w.SideA, la, a)
 		c.attrition(w.SideB, lb, b)
 		// The front on the map follows the war, week by week.
@@ -387,10 +390,20 @@ func (c *Campaign) landContact(w *AIWar) bool {
 // distantPlayerFront: a player at war with this side without a land front
 // still draws on it — the bombing, the convoys, the armies it lands, the
 // supplies it sends to those who fight on land.
-func (c *Campaign) distantPlayerFront(side []string) float64 {
+func (c *Campaign) distantPlayerFront(aw *AIWar, side []string) float64 {
 	for _, id := range side {
 		if w := c.war(id); w != nil && w.Distant && c.controller(id) == id {
-			return 0.4 * c.warPower()
+			// An army shipped overseas builds up year by year; a power at
+			// war in Europe too puts Germany first.
+			share := clamp(0.1*float64(w.Weeks)/52, 0.05, 0.3)
+			europe := false
+			for _, o := range c.Wars {
+				europe = europe || o.Enemy != "JPN" && o.Enemy != "CHN"
+			}
+			if aw.Theatre == TheatreAsia && europe {
+				share *= 0.35 * 0.6 // the Pacific: a third of the effort, across an ocean
+			}
+			return share * c.warPower()
 		}
 	}
 	return 0
@@ -626,6 +639,80 @@ func (c *Campaign) triggerAIWars() {
 			pw.Allies = append(pw.Allies, "USA")
 		}
 	}
+}
+
+// opportunists: a rival great power strikes a player who is losing a war
+// with another great power — Stalin, watching a Germany bled white in the
+// West, would not have kept the pact for ever. Once per rival; a pact is
+// broken only from mid-1942.
+func (c *Campaign) opportunists() {
+	if c.polish() || c.Date.Before(1939, 9) || len(c.Regions) == 0 {
+		return
+	}
+	busy := ""
+	for _, w := range c.Wars {
+		// Only a war that is going badly: a front where the enemy is
+		// stronger, after half a year of fighting.
+		if c.profile(w.Enemy).Great && c.controller(w.Enemy) == w.Enemy && w.Weeks >= 26 &&
+			w.EnemyFront > 1.25*w.PolFront {
+			busy = w.Enemy
+		}
+	}
+	if busy == "" || !c.homelandInvaded() {
+		return
+	}
+	for _, p := range rivalPairs {
+		id := ""
+		switch c.me() {
+		case p[0]:
+			id = p[1]
+		case p[1]:
+			id = p[0]
+		}
+		n := c.Nations[id]
+		if id == "" || n == nil || id == busy || !c.profile(id).Great || c.controller(id) != id || c.AtWar(id) ||
+			c.allied(c.me(), id) || c.Flags["opportunist:"+id] || c.aiAtWar(id) {
+			continue
+		}
+		if c.treaty(c.me(), id, TreatyNAP) != nil && c.Date.Before(1942, 6) {
+			continue
+		}
+		theirs := n.MilitaryStock * c.fightingQuality(id)
+		ours := 0.6 * c.warPowerNow() * c.fightingQuality(c.me()) // the rest is busy
+		if theirs < ours {
+			continue
+		}
+		c.Flags["opportunist:"+id] = true
+		if t := c.treaty(c.me(), id, TreatyNAP); t != nil {
+			c.removeTreaty(t)
+		}
+		c.logf("war", "%s sees %s bled by the war with %s and strikes: its armies cross the border.", n.Name, c.playerName(), c.Nations[busy].Name)
+		c.startWar(id, false)
+	}
+}
+
+// homelandInvaded: an enemy holds a province of the player's own homeland.
+// (Colonies far from the capital do not count.)
+func (c *Campaign) homelandInvaded() bool {
+	pk := nationPacks[c.me()]
+	if pk == nil {
+		return false
+	}
+	home := c.regionByName(pk.Capital)
+	if home <= 0 {
+		return false
+	}
+	h := c.Regions[home]
+	for r, g := range c.Regions {
+		if g.Owner != c.me() || c.regionController(r) == c.me() {
+			continue
+		}
+		lat := 75 - (g.Y+h.Y)/2*0.25
+		if math.Hypot((g.X-h.X)*0.4*math.Cos(lat*math.Pi/180), (g.Y-h.Y)*0.25) < 12 {
+			return true
+		}
+	}
+	return false
 }
 
 // usEntersEurope: the United States comes into the European war — after

@@ -491,12 +491,21 @@ func (c *Campaign) supplyFactor(a *Army) float64 {
 
 func (c *Campaign) enemyEdge(w *War) float64 {
 	e := c.airEdge(w)
+	q := 1.0
+	if !c.polish() && w.Enemy != "CHN" {
+		// The quality of the two armies, as in the wars between the
+		// computer's powers (the Wehrmacht of 1940, the Red Army after the
+		// purge, the Japanese of 1941), softened: a player's generalship
+		// makes up for some of it.
+		q = clamp(math.Sqrt(c.fightingQuality(w.Enemy)/c.fightingQuality(c.me())), 0.8, 1.25)
+	}
 	if w.Enemy == "GER" && c.Flags[FlagNazi] {
-		e *= 1.15 // mechanised doctrine
+		q = math.Max(q, 1.15) // mechanised doctrine
 	}
 	if c.me() == "GER" && c.Flags[FlagNazi] {
-		e /= 1.15 // our mechanised doctrine
+		q = math.Min(q, 1/1.15) // our mechanised doctrine
 	}
+	e *= q
 	if !c.polish() && w.Aggressor && w.Weeks < 12 {
 		e *= 0.75 // strategic surprise: the enemy is caught unprepared
 	}
@@ -1584,11 +1593,15 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 // polFront: the Polish army's share facing w's enemy (split between fronts
 // by the enemy forces on each) plus the allies' help there.
 func (c *Campaign) polFront(w *War) float64 {
+	// A land front draws on the army as the other land fronts let it; a war
+	// fought only at sea and in the air does not hold divisions back.
 	share, total := 1.0, 0.0
 	for _, o := range c.Wars {
-		total += o.EnemyFront
+		if !o.Distant || w.Distant {
+			total += o.EnemyFront
+		}
 	}
-	if len(c.Wars) > 1 && total > 0 {
+	if total > 0 && total > w.EnemyFront {
 		share = w.EnemyFront / total
 	}
 	return c.warPowerNow()*share + c.alliedFrontSupport(w)

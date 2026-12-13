@@ -486,7 +486,7 @@ func (c *Campaign) goToWar(id string) {
 				c.changeRelations(o, -10, -5)
 			}
 		}
-		c.logf("diplomacy", "Poland breaks the %s.", t.Name)
+		c.logf("diplomacy", "%s breaks the %s.", c.playerName(), t.Name)
 	}
 	c.Player().Stability -= 5
 	c.changeRelations("GBR", -10, -5)
@@ -1002,7 +1002,11 @@ func (c *Campaign) makePeace(w *War, terms string) {
 		p.Stability -= 15
 	}
 	if len(returned) > 0 {
-		msg += ". Too far from " + c.playerName() + " to hold, " + strings.Join(returned, ", ") + " go back"
+		verb := " go back"
+		if len(returned) == 1 {
+			verb = " goes back"
+		}
+		msg += ". Too far from " + c.playerName() + " to hold, " + strings.Join(returned, ", ") + verb
 	}
 	p.Stability = clamp(p.Stability+5, 0, 100)
 	c.logf("war", "%s%s.", msg, money)
