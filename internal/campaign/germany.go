@@ -257,6 +257,21 @@ var germanEvents = []Event{
 			{Label: "Respect Munich", Effect: "Britain +10; Czechoslovakia survives",
 				apply: func(c *Campaign) { c.changeRelations("GBR", 10, 5) }},
 		}},
+	{ID: "ger_steel", Only: "GER", Title: "The Pact of Steel", Year: 1939, Month: 5,
+		Cond: func(c *Campaign) bool {
+			return c.treaty("GER", "ITA", TreatyNAP) != nil && !c.allied("GER", "ITA") && c.controller("ITA") == "ITA"
+		},
+		Text: "Ciano comes to Berlin. Mussolini wants the Axis turned into a military alliance — though he warns that Italy will not be ready for a great war before 1943.",
+		Choices: []EventChoice{
+			{Label: "Sign the Pact of Steel", Effect: "An alliance with Italy: it will join our war when it sees victory — the Mediterranean and Africa open to us; Britain and France −5",
+				apply: func(c *Campaign) {
+					c.addTreaty(TreatyAlliance, "GER", "ITA", "Pact of Steel", "")
+					c.changeRelations("ITA", 10, 5)
+					c.changeRelations("GBR", -5, -3)
+					c.changeRelations("FRA", -5, -3)
+				}},
+			{Label: "Keep Italy at arm's length", Effect: "No alliance: Italy stays out of our wars"},
+		}},
 	{ID: "ger_pact", Only: "GER", Title: "Ribbentrop to Moscow", Year: 1939, Month: 8,
 		Cond: func(c *Campaign) bool {
 			return c.Flags[FlagNazi] && c.controller("SOV") == "SOV" && !c.AtWar("SOV") && c.controller("POL") == "POL"
@@ -511,4 +526,47 @@ func (c *Campaign) heldFromHome(r int) bool {
 		}
 	}
 	return false
+}
+
+// italyEntersWar: an Italy allied to a German player waits for the fall of
+// France, then declares war on France and Britain to share the spoils
+// (10 June 1940) — Libya against Egypt, the Alps, the Mediterranean.
+func (c *Campaign) italyEntersWar() {
+	if c.me() != "GER" || c.Flags["ita_at_war"] || !c.allied("GER", "ITA") || c.controller("ITA") != "ITA" || c.Date.Before(1940, 6) {
+		return
+	}
+	var foes []string
+	for _, id := range []string{"FRA", "GBR"} {
+		if c.AtWar(id) && c.controller(id) == id {
+			foes = append(foes, id)
+		}
+	}
+	if len(foes) == 0 {
+		return
+	}
+	// Mussolini needs "a few thousand dead to sit at the peace table":
+	// France must be falling.
+	falling := false
+	for _, name := range []string{"Île-de-France", "Nord", "Alsace-Lorraine"} {
+		if r := c.regionByName(name); r > 0 && c.regionController(r) == "GER" {
+			falling = true
+		}
+	}
+	if !falling && c.Date.Before(1941, 6) {
+		return
+	}
+	c.Flags["ita_at_war"] = true
+	for _, id := range foes {
+		if w := c.war(id); w != nil && !containsStr(w.Allies, "ITA") {
+			w.Allies = append(w.Allies, "ITA")
+		}
+	}
+	c.startAIWar("Second World War", []string{"ITA"}, foes)
+	c.logf("war", "Italy declares war on %s: Mussolini wants a seat at the peace table. Libya faces Egypt; the Mediterranean is a battlefield.", strings.Join(func() []string {
+		var n []string
+		for _, id := range foes {
+			n = append(n, nationLabel(c, id))
+		}
+		return n
+	}(), " and "))
 }

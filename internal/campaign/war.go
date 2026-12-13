@@ -226,9 +226,9 @@ func (c *Campaign) polishRegions() []int {
 // frontRegions returns (Polish-held, enemy-held) regions along the front with id.
 func (c *Campaign) frontRegions(id string) (ours, theirs []int) {
 	seenO, seenT := map[int]bool{}, map[int]bool{}
-	for _, r := range c.polishRegions() {
+	for _, r := range append(c.polishRegions(), c.stagingRegions()...) {
 		for _, nb := range c.Regions[r].Neighbours {
-			if c.regionController(nb) == id && c.frontInTheatre(id, r, nb) {
+			if c.regionController(nb) == id && (c.frontInTheatre(id, r, nb) || c.regionController(r) != c.me()) {
 				if !seenO[r] {
 					seenO[r] = true
 					ours = append(ours, r)
@@ -1052,6 +1052,9 @@ func (c *Campaign) makePeace(w *War, terms string) {
 		c.annexRegion(c.regionByName(n))
 	}
 	sort.Strings(returned)
+	if !c.polish() && terms != "indemnity" {
+		c.jointArmistice(w)
+	}
 	for _, name := range c.alliesStillFighting(w) {
 		for _, a := range w.Allies {
 			if c.Nations[a].Name == name {

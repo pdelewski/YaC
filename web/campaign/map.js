@@ -978,6 +978,7 @@ class WorldMapView {
         }
         for (const r of t.airdrop) if (!t.attack.includes(r)) chip(r, '🪂', 'rgba(110,70,190,0.9)', 'Drop');
         for (const r of t.land) if (!t.attack.includes(r)) chip(r, '🚢', 'rgba(30,100,180,0.9)', 'Land');
+        for (const r of t.ship || []) chip(r, '⛴', 'rgba(40,130,90,0.9)', 'Ship');
         for (const r of t.attack) chip(r, '⚔', 'rgba(190,30,20,0.95)', 'Attack');
         ctx.textAlign = 'left';
     }

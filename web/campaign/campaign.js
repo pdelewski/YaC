@@ -869,7 +869,7 @@ function syncIndustryMap() {
     mapView.render();
 }
 
-const ORDER_NAMES = { hold: 'Hold', delay: 'Fighting retreat', move: 'Move', attack: 'Attack', land: 'Landing', airdrop: 'Airdrop' };
+const ORDER_NAMES = { hold: 'Hold', delay: 'Fighting retreat', move: 'Move', attack: 'Attack', land: 'Landing', airdrop: 'Airdrop', ship: 'By sea' };
 const FLEET_ORDER_NAMES = { hold: 'Hold the zone', move: 'Sail', raid: 'Raid shipping', bombard: 'Bombard' };
 let selectedArmy = null;
 let selectedFleet = null;
@@ -951,7 +951,7 @@ function renderNavy() {
         ${atWar ? `<span class="chip ${nv.sea_lane ? 'good' : 'bad'}" title="Imports by sea">${icon('globe', 14)}<span>Sea lane to Gdynia</span><b>${nv.sea_lane ? 'open' : 'closed'}</b></span>` : ''}
         ${helpTip('Build destroyers, submarines and — with Naval Aviation — aircraft carriers in Forces. Carriers strike first in a battle at sea, cover landings from the air and bomb the coast. Form a fleet from the ships in port and command it here or on the map: click the fleet, then a sea to sail there or an enemy coast to bombard it. A fleet holding a zone keeps it for our shipping, supplies troops ashore and lets armies in a Polish port land on an enemy coast there.')}</div>
         <div class="in-port">${icon('anchor', 14)} In port: ${shipTiles(nv.port)}
-          ${Object.keys(nv.port).length && nv.home_port ? `<span class="new-fleet"><input id="fleet-name" placeholder="Fleet name" maxlength="40"><button id="fleet-create" class="small">Form a fleet</button></span>` : ''}</div>`;
+          ${Object.keys(nv.port).length && nv.home_port ? `<span class="new-fleet"><input id="fleet-name" placeholder="Fleet name" maxlength="40">${(nv.port_zones || []).length > 1 ? `<select id="fleet-zone" title="The port it forms in">${nv.port_zones.map((z) => `<option value="${z.id}" ${z.id === nv.home_zone ? 'selected' : ''}>${esc(z.name)}</option>`).join('')}</select>` : ''}<button id="fleet-create" class="small">Form a fleet</button></span>` : ''}</div>`;
 
     html += `<div class="fleet-list">`;
     for (const f of nv.fleets) {
@@ -976,7 +976,7 @@ function renderNavy() {
                         <button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="${n999(port)}" ${port < 0.05 ? 'disabled' : ''}>all</button></div>`;
                 }).join('')}</div>`;
             } else {
-                html += `<div class="note">Ships join or leave the fleet in the home port.</div>`;
+                html += `<div class="note">Ships join or leave a fleet in one of our ports: ${esc((nv.port_zones || []).map((z) => z.name).join(', '))}.</div>`;
             }
             html += `<input type="hidden" data-fo-order="${f.id}" value="${order}">
                 <div class="switch fleet-orders">${Object.entries(FLEET_ORDER_NAMES).map(([k, v]) =>
@@ -1027,7 +1027,7 @@ function bindNavy(tab) {
             zone: tab.querySelector(`[data-fo-zone="${id}"]`).value, region: parseInt(tab.querySelector(`[data-fo-region="${id}"]`).value, 10) || 0 });
     });
     const create = $('fleet-create');
-    if (create) create.onclick = () => act('/fleet/create', { name: $('fleet-name').value });
+    if (create) create.onclick = () => act('/fleet/create', { name: $('fleet-name').value, zone: $('fleet-zone')?.value || '' });
 }
 
 // nearestZone: the sea zone of a point on the map.
@@ -1325,7 +1325,11 @@ function hoverAction(info) {
         return `<br><b class="neg">Click: ⚔ attack${est}</b>${f ? `<br>${forecastLine(f)}<br><i>${esc(f.advice)}</i>` : ''}`;
     }
     if ((a.airdrop_options || []).includes(r)) return `<br><b class="neg">Click: 🪂 airdrop${est}</b>`;
-    if ((a.landing_options || []).includes(r)) return `<br><b class="neg">Click: 🚢 land here${est}</b>`;
+    if ((a.landing_options || []).includes(r)) {
+        const f = forecastFor(a, r);
+        return `<br><b class="neg">Click: 🚢 land here</b>${f ? (f.odds ? `<br>${forecastLine(f)}` : '') + `<br><i>${esc(f.advice || '')}</i>` : est}`;
+    }
+    if ((a.ship_options || []).includes(r)) return '<br><b class="pos">Click: ⛴ ship the army here by sea</b>';
     if (regionController(r) === me()) return '<br><b>Click: move here</b>';
     return '<br><span class="muted">Out of reach: attack only neighbouring provinces</span>';
 }
@@ -1333,7 +1337,7 @@ function hoverAction(info) {
 // syncTargets: what the selected army can attack, land on or drop on.
 function syncTargets() {
     const a = selectedArmy && state.derived.armies?.find((x) => x.id === selectedArmy);
-    mapView.setTargets(a ? { from: a, attack: a.attack_options || [], land: a.landing_options || [], airdrop: a.airdrop_options || [] } : null);
+    mapView.setTargets(a ? { from: a, attack: a.attack_options || [], land: a.landing_options || [], airdrop: a.airdrop_options || [], ship: a.ship_options || [] } : null);
 }
 
 function orderOnMap(id, region) {
@@ -1343,6 +1347,7 @@ function orderOnMap(id, region) {
     else if ((a.attack_options || []).includes(region)) act('/army/order', { id, order: 'attack', target: region });
     else if ((a.airdrop_options || []).includes(region)) act('/army/order', { id, order: 'airdrop', target: region });
     else if ((a.landing_options || []).includes(region)) act('/army/order', { id, order: 'land', target: region });
+    else if ((a.ship_options || []).includes(region)) act('/army/order', { id, order: 'ship', target: region });
     else act('/army/order', { id, order: 'move', target: region });
 }
 

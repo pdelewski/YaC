@@ -21,7 +21,8 @@ type nationWalk struct {
 	rivals   []string          // whose forces the military step compares with ours
 	steps    func(r *recorder) // the narration of the turning points
 	end      func(r *recorder) string
-	other    string // the other roads, for the last step
+	other    string   // the other roads, for the last step
+	sea      *seaPlan // fleets and landings, if the nation fights across the sea
 }
 
 // nw: the walkthrough of the nation played, if it has one.
@@ -123,7 +124,7 @@ var nationPlans = []*walkPlan{
 		Summary: "Britain played: the gold standard and the General Strike, the slump, appeasement and Munich, the guarantee to Poland — and the war at sea and in the air against Germany, then Japan.",
 		choices: map[string]int{}, research: britishResearch, science: 0.05, until: Date{1945, 6}},
 	{ID: "usa", Title: "The United States: from boom to the arsenal of democracy, 1921–1945", Nation: "USA", nation: "USA",
-		Summary: "The United States played: the twenties boom, the Crash and the New Deal, neutrality while Europe and Asia go to war — and Pearl Harbor.",
+		Summary: "The United States played: the twenties boom, the Crash and the New Deal, neutrality while Europe and Asia go to war, Pearl Harbor — and the landings: Torch, Sicily, the islands of the Pacific, Normandy.",
 		choices: map[string]int{}, research: americanResearch, science: 0.05, until: Date{1945, 6}},
 	{ID: "japan", Title: "Japan: the road to Pearl Harbor, 1921–1943", Nation: "JPN", nation: "JPN",
 		Summary: "Japan played: the Washington treaty and Taishō democracy, the bank panic, Manchuria and the army's rise, the war with China, the oil embargo — and the strike at Pearl Harbor.",
@@ -174,13 +175,15 @@ func init() {
 		units:  []string{"carrier", "destroyer", "fighter", "bomber", "armour", "infantry", "submarine"},
 		rivals: []string{"JPN", "GER"},
 		steps:  americanSteps,
-		other:  "rearming before 1940, Lend-Lease without war, a softer line with Japan, or entering the European war in 1939."}
+		other:  "rearming before 1940, Lend-Lease without war, a softer line with Japan, or entering the European war in 1939.",
+		sea:    usSea}
 	nationWalks["JPN"] = &nationWalk{nation: "JPN", watched: []string{"CHN", "USA", "GBR", "SOV", "GER", "FRA"},
 		projects: [][2]string{{"Western Japan", "steelworks"}, {"Japan", "shipyard"}, {"Western Japan", "shipyard"},
 			{"Japan", "aircraft_works"}, {"Korea", "industry"}, {"Hokkaido", "coal_mine"}, {"Western Japan", "arms_works"}, {"Formosa", "refinery"}},
 		rivals: []string{"USA", "CHN", "SOV"},
 		steps:  japaneseSteps,
-		other:  "keeping the Washington treaty, an army brought to heel in 1931, no war with China, accepting the Hull note, or striking north against the Soviet Union."}
+		other:  "keeping the Washington treaty, an army brought to heel in 1931, no war with China, accepting the Hull note, or striking north against the Soviet Union.",
+		sea:    japanSea}
 }
 
 // possessive: "Germany's", "the United States'".

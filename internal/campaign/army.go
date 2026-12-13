@@ -27,6 +27,7 @@ var ArmyOrders = map[string]string{
 	OrderMove:    "Move by rail to another province (two provinces a week in wartime).",
 	OrderAttack:  "Attack a neighbouring enemy-held province and advance into it if successful.",
 	OrderLand:    "Land from the sea on an enemy coast: the army must be in a Polish port and a Polish fleet must hold the sea off the target.",
+	OrderShip:    "Ship by sea to one of our coasts — a beachhead, an island, another theatre: about a week a sea zone, through seas the enemy does not hold.",
 	OrderAirdrop: "Drop airborne brigades on an enemy province up to four provinces beyond the front.",
 }
 
@@ -46,7 +47,9 @@ type Army struct {
 	// recovers while the army holds. Rested counts the quiet weeks since
 	// the last battle: an attack prepared for a week hits harder.
 	Fatigue float64 `json:"fatigue,omitempty"`
-	Rested  int     `json:"rested,omitempty"`
+	// Sail: weeks still at sea on a voyage (order ship).
+	Sail   int `json:"sail,omitempty"`
+	Rested int `json:"rested,omitempty"`
 	// The army's last move (this month, or this week when fought week by
 	// week): where from, and how: march | advance | retreat | landing | airdrop.
 	From  int    `json:"from,omitempty"`
@@ -260,7 +263,7 @@ func (c *Campaign) distances(from int) map[int]int {
 		r := queue[0]
 		queue = queue[1:]
 		for _, nb := range c.Regions[r].Neighbours {
-			if _, seen := d[nb]; seen || c.regionController(nb) != c.me() {
+			if _, seen := d[nb]; seen || !c.passable(nb) {
 				continue
 			}
 			d[nb] = d[r] + 1
@@ -281,7 +284,7 @@ func (c *Campaign) path(a, b int) []int {
 		r := queue[0]
 		queue = queue[1:]
 		for _, nb := range c.Regions[r].Neighbours {
-			if _, seen := parent[nb]; seen || c.regionController(nb) != c.me() {
+			if _, seen := parent[nb]; seen || !c.passable(nb) {
 				continue
 			}
 			parent[nb] = r
@@ -305,7 +308,7 @@ func (c *Campaign) fixArmyLocations() {
 	}
 	capital := c.capitalRegion()
 	for _, a := range c.Armies {
-		if a.Location > 0 && a.Location < len(c.Regions) && c.regionController(a.Location) == c.me() {
+		if a.Location > 0 && a.Location < len(c.Regions) && c.passable(a.Location) {
 			continue
 		}
 		best := 0
@@ -418,8 +421,8 @@ func (c *Campaign) OrderArmy(id, order string, target int, auto bool) error {
 	}
 	switch order {
 	case OrderMove:
-		if target <= 0 || target >= len(c.Regions) || c.regionController(target) != c.me() {
-			return &ActionError{"Armies move only through Polish-held provinces."}
+		if target <= 0 || target >= len(c.Regions) || !c.passable(target) {
+			return &ActionError{"Armies move only through our provinces and those of our allies."}
 		}
 		if c.path(a.Location, target) == nil {
 			return &ActionError{"No route to " + c.Regions[target].Name + "."}
@@ -433,12 +436,17 @@ func (c *Campaign) OrderArmy(id, order string, target int, auto bool) error {
 		}
 	case OrderLand:
 		if !containsInt(c.landingOptions(a), target) {
-			return &ActionError{"A landing needs an army in a Polish port, a fleet at sea and an enemy coast as the target."}
+			return &ActionError{"A landing needs an army in one of our ports, a fleet at sea and an enemy coast as the target."}
 		}
 	case OrderAirdrop:
 		if !containsInt(c.airdropOptions(a), target) {
 			return &ActionError{"An airdrop needs an army of airborne brigades only and an enemy province within four provinces of Polish-held land."}
 		}
+	case OrderShip:
+		if !containsInt(c.shipOptions(a), target) {
+			return &ActionError{"Shipping needs an army in a port, a coast of ours as the destination and a way through seas the enemy does not hold."}
+		}
+		a.Sail = 0
 	default:
 		target = 0
 	}
@@ -547,7 +555,12 @@ func (c *Campaign) regionDefence() (map[int]float64, map[int]map[string]float64)
 	for _, w := range c.Wars {
 		atWar[w.Enemy] = true
 	}
+	over := c.overseasSet()
 	for _, r := range polish {
+		if over[r] && !c.polish() {
+			weight[r] = 0 // a beachhead: only the armies shipped there
+			continue
+		}
 		weight[r] = 1
 		if c.coastThreatened(r) {
 			weight[r] = 2.5 // the coast is manned against a landing
@@ -574,7 +587,10 @@ func (c *Campaign) regionDefence() (map[int]float64, map[int]map[string]float64)
 		}
 	}
 	for _, r := range polish {
-		g := gp * weight[r] / wsum
+		g := 0.0
+		if wsum > 0 {
+			g = gp * weight[r] / wsum
+		}
 		contrib[r] = map[string]float64{"": g * c.holdMultiplier(r)}
 		total[r] = g*c.holdMultiplier(r) + allied[r]*c.terrainDefence(r)
 	}
@@ -585,6 +601,12 @@ func (c *Campaign) regionDefence() (map[int]float64, map[int]map[string]float64)
 		}
 		s := a.Strength * c.supplyFactor(a) * defenceOrg(a)
 		switch a.Order {
+		case OrderShip:
+			if a.Sail > 0 {
+				s = 0 // at sea
+			} else {
+				s *= 0.5 * c.terrainDefence(r) // embarking
+			}
 		case OrderHold:
 			s *= c.holdMultiplier(r)
 		case OrderDelay:
@@ -746,6 +768,10 @@ func (c *Campaign) deployEnemy(w *War, def map[int]float64, rng *rand.Rand, newM
 
 // staffOrders: the general staff commands the armies left to it.
 func (c *Campaign) staffOrders() {
+	// The staff plans its campaigns on our own roads; marching through an
+	// ally's land is the player's decision.
+	c.ownRoads = true
+	defer func() { c.ownRoads = false }()
 	var auto []*Army
 	for _, a := range c.Armies {
 		if a.Auto {
@@ -1222,6 +1248,7 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		w.Weeks++
 		w.Attacks = nil
 	}
+	c.sailing()
 	for _, a := range c.Armies {
 		a.Strength = c.armyStrength(a)
 	}
@@ -1620,6 +1647,9 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 // polFront: the Polish army's share facing w's enemy (split between fronts
 // by the enemy forces on each) plus the allies' help there.
 func (c *Campaign) polFront(w *War) float64 {
+	if s, ok := c.overseasFront(w); ok && !c.polish() {
+		return s + c.alliedFrontSupport(w)
+	}
 	// A land front draws on the army as the other land fronts let it; a war
 	// fought only at sea and in the air does not hold divisions back.
 	share, total := 1.0, 0.0
@@ -1806,6 +1836,7 @@ type ArmyView struct {
 	Y              float64 `json:"y"`
 	AttackOptions  []int   `json:"attack_options"`
 	LandingOptions []int   `json:"landing_options"`
+	ShipOptions    []int   `json:"ship_options"`
 	AirdropOptions []int   `json:"airdrop_options"`
 	// Forecasts: the expected outcome of an attack on each neighbouring
 	// enemy province, by the staff's estimate.
@@ -1938,7 +1969,7 @@ func (c *Campaign) ArmyViews() []ArmyView {
 		}
 		reg := c.Regions[a.Location]
 		v := ArmyView{Army: a, LocationName: reg.Name, X: reg.X, Y: reg.Y, AttackOptions: []int{},
-			LandingOptions: c.landingOptions(a), AirdropOptions: c.airdropOptions(a)}
+			LandingOptions: c.landingOptions(a), AirdropOptions: c.airdropOptions(a), ShipOptions: c.shipOptions(a)}
 		if a.Target > 0 && a.Target < len(c.Regions) {
 			v.TargetName = c.Regions[a.Target].Name
 		}
@@ -1949,6 +1980,11 @@ func (c *Campaign) ArmyViews() []ArmyView {
 					depth = c.depthFromPoland()
 				}
 				v.Forecasts = append(v.Forecasts, c.forecast(a, nb, depth))
+			}
+		}
+		if !c.polish() {
+			for _, t := range v.LandingOptions {
+				v.Forecasts = append(v.Forecasts, c.landingForecast(a, t))
 			}
 		}
 		out = append(out, v)

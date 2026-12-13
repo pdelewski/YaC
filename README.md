@@ -105,6 +105,16 @@ asks for an earlier date.
   any enemy coast off which a Polish fleet holds the sea — even Sweden,
   Britain or America — and airborne brigades (with Aviation) **drop** on
   enemy provinces up to four beyond the front.
+- **War across the sea** (every nation but Poland): a great power's own
+  coasts are its ports. Fleets form in any of them; an army in a port
+  **ships** (⛴) to any of our provinces overseas or an ally's, sailing a
+  week per sea zone, and **lands** (🚢) on an enemy coast once our fleet
+  holds the sea off it — or an ally's navy does. The first wave is what the
+  warships off the beach can cover; hovering a beach shows the odds, the
+  chance and advice. An enemy defends its homeland with its reserves, so a
+  landing in Britain or Japan needs far more than one in their colonies.
+  Pearl Harbor sinks part of the American fleet; Italy enters the war at
+  Germany's side when France is falling; an armistice covers our allies.
 - **Air force**: missions instead of counters. Fighters fight for the sky
   over the fronts (control of the sky makes the enemy weaker or stronger on
   the ground) or defend Polish cities with the anti-aircraft regiments;
@@ -179,8 +189,10 @@ asks for an earlier date.
   the franc, the Maginot Line, Munich, the war for Poland), *Britain*
   (1921–1945: the slump, the Navy and the RAF, Munich, the war at sea and in
   the air, then Japan), *The United States* (1921–1945: the Crash,
-  neutrality, the oil embargo, Pearl Harbor) and *Japan* (1921–1943:
-  Manchukuo, the war with China, the Axis, the embargo, Pearl Harbor). A
+  neutrality, the oil embargo, Pearl Harbor, then two fleets and the
+  landings: Malaya, Torch, Sicily, Salerno, Formosa, Japan and D-Day) and *Japan* (1921–1943:
+  Manchukuo, the war with China, the Axis, the embargo, Pearl Harbor, the
+  Southern Force's landings and the gamble for Hawaii). A
   step can be linked directly: `/campaign/?walk=12&plan=nuclear`.
 - **Atomic bomb**: the Nuclear Weapon technology gives one bomb; more are
   built in the Military tab (300 mln zł, 6 months). In war, a bomber squadron

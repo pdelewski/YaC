@@ -42,8 +42,11 @@ type recorder struct {
 	s         *walkPlan
 	bombDate  string
 	before    map[string]nationMark
-	done      map[string]bool // highlights recorded, loan taken, projects started
-	quick     bool            // fast-forward: no snapshots, no commentary
+	done      map[string]bool      // highlights recorded, loan taken, projects started
+	landing   map[string]landingOp // armies sent ashore last month, by ID
+	opArmy    map[string]string    // armies raised for an operation: ID → beach
+	ferried   []string             // armies sailing to a beachhead
+	quick     bool                 // fast-forward: no snapshots, no commentary
 }
 
 func (r *recorder) pol() bool { return r.c.me() == PlayerNation }
@@ -256,6 +259,12 @@ func (r *recorder) month() error {
 	r.diplomacy()
 	r.uranium()
 	r.war()
+	if w := r.nw(); w != nil && w.sea != nil {
+		if r.landing == nil {
+			r.landing, r.opArmy = map[string]landingOp{}, map[string]string{}
+		}
+		r.seaOps(w.sea)
+	}
 	r.strike()
 	r.events()
 	why := "Nothing else needs changing this month. The game now plays the month out: the economy and the budget, research, production, and the moves of the other countries"
@@ -946,6 +955,10 @@ func (r *recorder) military() {
 	}
 	if w := r.nw(); w != nil && len(w.units) > 0 {
 		units, rivals = w.units, r.forces()
+		if w.sea != nil && len(w.sea.fleets) > 0 && r.done["fleet:"+w.sea.fleets[0].name] {
+			// The fleets rule the sea: now the divisions they will carry ashore.
+			units = []string{"infantry", "armour", "infantry", "artillery", "fighter", "destroyer", "carrier"}
+		}
 	}
 	if r.ger() {
 		want, units = r.germanQueue()

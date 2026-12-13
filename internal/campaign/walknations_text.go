@@ -139,7 +139,7 @@ func americanSteps(r *recorder) {
 	switch {
 	case r.at(1921, 1):
 		r.nationIntro("The United States, January 1921", `
-<p><b>From boom to the arsenal of democracy.</b> This walkthrough plays the United States from the twenties to the Second World War, following history: the boom, the Crash, neutrality while Europe and Asia go to war — and Pearl Harbor.</p>
+<p><b>From boom to the arsenal of democracy.</b> This walkthrough plays the United States from the twenties to the Second World War, following history: the boom, the Crash, neutrality while Europe and Asia go to war, Pearl Harbor — and the war across two oceans, fleet by fleet and landing by landing: North Africa, Sicily, Italy, the Pacific islands, Normandy.</p>
 <p>America makes a third of the world's industrial goods and has lent Europe the money for its war; the Senate has refused the League of Nations. Its army is small, its navy second to none but Britain's.</p>`)
 	case r.at(1929, 11):
 		r.snapAt(WalkStep{ID: "crash", Title: "The Crash", Tab: "charts", Text: `
@@ -156,9 +156,10 @@ func americanSteps(r *recorder) {
 	case r.at(1942, 1):
 		text := `<p>January 1942. `
 		if c.Flags[FlagPearlHarbor] {
-			text = `<p>Japanese carriers struck Pearl Harbor; Japanese troops are landing in the Philippines and Malaya. Germany and Italy have declared war too. America fights on two oceans — the War tab shows each front, most of them at sea and in the air. `
+			text = `<p>On 7 December Japanese carriers struck Pearl Harbor: the battle line of the Pacific Fleet lies sunk or burning in the harbour, but the carriers were at sea. Japanese troops are landing in the Philippines and Malaya; Germany and Italy have declared war too.</p>
+<p>America fights on two oceans. The War tab shows each front — at first all at sea and in the air, for there is no land front until our armies go ashore. The recorded player forms two fleets, sends them to win the sea off each beach, and lands armies there in history's order: the first counter-offensive in the Pacific, Torch in North Africa, Sicily and Salerno, the islands towards Japan, and Normandy. `
 		}
-		r.warStep("pearl", "Two oceans", text+r.forces()+`</p>`, `<p>January 1942: America is at peace.`+r.fallen()+` `+r.forces()+`</p>`)
+		r.warStep("pearl", "Pearl Harbor", text+r.forces()+`</p>`, `<p>January 1942: America is at peace.`+r.fallen()+` `+r.forces()+`</p>`)
 	case r.at(1943, 7):
 		r.warStep("1943", "1943", `<p>`+r.fallen()+` `+r.forces()+`</p>`, `<p>Summer 1943: America is at peace.`+r.fallen()+` `+r.forces()+`</p>`)
 	}

@@ -24,6 +24,7 @@ var germanChoices = map[string]int{
 	"ger_rearm":      0,
 	"ger_rhineland":  0,
 	"ger_axis":       0,
+	"ger_steel":      0,
 	"ger_anschluss":  0,
 	"ger_sudeten":    0, // Munich
 	"ger_prague":     0,
@@ -42,6 +43,7 @@ var germanEventWhy = map[string]string{
 	"ger_rearm":      "Versailles no longer binds: conscription and the Luftwaffe.",
 	"ger_rhineland":  "France will not march; the Rhine can be fortified.",
 	"ger_axis":       "Italy is the only great power on Germany's side.",
+	"ger_steel":      "An Italy at war would tie down Britain in the Mediterranean and open Africa.",
 	"ger_anschluss":  "Austria is taken without a shot.",
 	"ger_sudeten":    "Britain and France will give the Sudetenland away at Munich rather than fight.",
 	"ger_prague":     "The Czech arsenal arms ten divisions — at the price of a British guarantee for Poland.",

@@ -322,6 +322,9 @@ func (c *Campaign) greatPowerSurrenders() {
 		}
 		c.logf("war", "%s surrenders unconditionally: %s.", e.Name, why)
 		c.endAIWar(&AIWar{Name: w.Name, SideA: winners, SideB: []string{id}}, true)
+		if pw := c.war(id); pw != nil {
+			c.makePeace(pw, "annex") // a remote power is not occupied, but its war with us is over
+		}
 	}
 }
 
@@ -332,6 +335,7 @@ func (c *Campaign) worldTick() {
 	c.triggerAIWars()
 	c.opportunists()
 	c.callToArms()
+	c.italyEntersWar()
 	rng := c.rng()
 	for _, w := range append([]*AIWar(nil), c.AIWars...) {
 		w.Months++

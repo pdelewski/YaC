@@ -775,11 +775,12 @@ func (h *Handler) airMissions(r *http.Request) (interface{}, error) {
 func (h *Handler) fleetCreate(r *http.Request) (interface{}, error) {
 	var req struct {
 		Name string `json:"name"`
+		Zone string `json:"zone"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	if _, err := h.c.CreateFleet(req.Name); err != nil {
+	if _, err := h.c.CreateFleet(req.Name, req.Zone); err != nil {
 		return nil, err
 	}
 	return h.view(), nil

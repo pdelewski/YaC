@@ -91,6 +91,7 @@ type Campaign struct {
 	// The battles of the month on the map, week by week.
 	Battles      []Battle           `json:"battles,omitempty"`
 	fightingWeek int                // the week being fought (0..3)
+	ownRoads     bool               // the general staff plans on our own roads only
 	Date         Date               `json:"date"`
 	Nations      map[string]*Nation `json:"nations"`
 	NationOrder  []string           `json:"nation_order"`

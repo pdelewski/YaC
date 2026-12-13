@@ -444,6 +444,9 @@ func (c *Campaign) farEastTick() {
 		}
 		b = append(b, "NLD")
 		c.logf("world", "Japanese carriers strike the American fleet at Pearl Harbor; within hours Japanese troops land in Malaya and the Philippines.")
+		if c.me() == "USA" {
+			c.pearlHarborBlow()
+		}
 		if w := c.powerWar("Pacific War", []string{"JPN"}, b); w != nil {
 			w.Theatre = TheatreAsia
 		}

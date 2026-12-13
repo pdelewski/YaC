@@ -224,6 +224,13 @@ func isShip(id string) bool {
 
 // homePort: the Polish-held coastal province ships sail from, and its zone.
 func (c *Campaign) homePort() (int, string) {
+	if mb := c.mainBaseZone(); mb != "" {
+		for _, p := range c.Provinces {
+			if c.isPort(p) && containsStr(c.Regions[p.Region].Zones, mb) {
+				return p.Region, mb
+			}
+		}
+	}
 	best, zone := 0, ""
 	for _, p := range c.Provinces {
 		r := p.Region
@@ -297,11 +304,18 @@ func (c *Campaign) fleetPower(f *Fleet, battle bool) float64 {
 	return p
 }
 
-// CreateFleet forms a fleet in the home port from the ships there.
-func (c *Campaign) CreateFleet(name string) (*Fleet, error) {
+// CreateFleet forms a fleet from the ships in port, in the home port or in
+// another of our ports (zone).
+func (c *Campaign) CreateFleet(name string, zones ...string) (*Fleet, error) {
 	port, zone := c.homePort()
 	if port == 0 {
 		return nil, &ActionError{"Poland holds no coast to sail from."}
+	}
+	if len(zones) > 0 && zones[0] != "" {
+		if !c.isPortZone(zones[0]) {
+			return nil, &ActionError{"None of our ports opens on the " + zoneName(zones[0]) + "."}
+		}
+		zone = zones[0]
 	}
 	ships := c.portShips()
 	if len(ships) == 0 {
@@ -332,8 +346,8 @@ func (c *Campaign) AssignShips(id, unit string, count float64) error {
 	if !isShip(unit) {
 		return &ActionError{"Only ships sail with a fleet."}
 	}
-	if _, zone := c.homePort(); f.Zone != zone {
-		return &ActionError{"Ships join or leave a fleet in the home port (" + zoneName(zone) + ")."}
+	if !c.isPortZone(f.Zone) {
+		return &ActionError{"Ships join or leave a fleet in one of our ports (" + zoneNames(c.portZones()) + ")."}
 	}
 	if count > 0 {
 		count = math.Min(count, c.portShips()[unit])
@@ -839,19 +853,34 @@ func (c *Campaign) seaSupplied(land map[int]int) []int {
 	if len(c.SeaControl) == 0 {
 		return nil
 	}
-	port, home := c.homePort()
+	port, _ := c.homePort()
 	if _, ok := land[port]; !ok || port == 0 {
 		return nil
 	}
+	var homes []string
+	for _, z := range c.portZones() {
+		for r := range land {
+			if containsStr(c.Regions[r].Zones, z) {
+				homes = append(homes, z) // a port still joined to the capital
+				break
+			}
+		}
+	}
 	var out []int
-	for _, r := range c.polishRegions() {
+	for _, r := range append(c.polishRegions(), c.stagingRegions()...) {
 		if _, ok := land[r]; ok {
 			continue
 		}
+	zones:
 		for _, z := range c.Regions[r].Zones {
-			if c.seaHeld(z) && c.seaRoute(home, z) {
-				out = append(out, r)
-				break
+			if !c.seaHeld(z) && !(c.regionController(r) != c.me() && c.friendlySea(z)) {
+				continue
+			}
+			for _, h := range homes {
+				if c.seaRoute(h, z) || !c.polish() && zonePath(h, z) != nil { // convoys sail with the escort
+					out = append(out, r)
+					break zones
+				}
 			}
 		}
 	}
@@ -902,14 +931,25 @@ const (
 // landingOptions: enemy coasts an army in a Polish port can land on.
 func (c *Campaign) landingOptions(a *Army) []int {
 	out := []int{}
-	if len(c.Wars) == 0 || a.Location <= 0 || len(c.Regions[a.Location].Zones) == 0 || len(c.Fleets) == 0 {
+	if len(c.Wars) == 0 || a.Location <= 0 || len(c.Regions[a.Location].Zones) == 0 || len(c.Fleets) == 0 && c.polish() {
 		return out
 	}
+	from := c.Regions[a.Location].Zones
 	for r, reg := range c.Regions {
 		if r == 0 || len(reg.Zones) == 0 || !c.AtWar(c.regionController(r)) || c.attackable(a.Location, r) {
 			continue
 		}
-		out = append(out, r)
+		ok := c.polish() // Poland's campaign keeps its old rule
+		for _, f := range from {
+			for _, z := range reg.Zones {
+				if f == z || zonePath(f, z) != nil { // the convoy sails with its escort
+					ok = true
+				}
+			}
+		}
+		if ok {
+			out = append(out, r)
+		}
 	}
 	return out
 }
@@ -968,7 +1008,7 @@ func (c *Campaign) airdropOptions(a *Army) []int {
 func (c *Campaign) landingDefence(w *War, t int) float64 {
 	e := c.Nations[w.Enemy]
 	garrison := e.MilitaryStock * (0.03 + 0.25*c.Regions[t].Value) * c.Regions[t].Defence
-	return math.Max(c.enemyHoldStrength(w, t)*c.spaceFactor(t), garrison)
+	return math.Max(math.Max(c.enemyHoldStrength(w, t)*c.spaceFactor(t), garrison), c.homelandDefence(w, t))
 }
 
 // landings: armies ordered to land from the sea or the air go in this week.
@@ -985,11 +1025,11 @@ func (c *Campaign) landings(rng *rand.Rand, enemies map[string]*War, polLossByWa
 		}
 		name := c.Regions[t].Name
 		sea := a.Order == OrderLand
-		cover := 1.0
+		cover, landZone := 1.0, ""
 		if sea {
 			zone := ""
 			for _, z := range c.Regions[t].Zones {
-				if c.seaHeld(z) && c.fleetIn(z) {
+				if c.seaHeld(z) && c.fleetIn(z) || c.alliedHold(z) {
 					zone = z
 				}
 			}
@@ -997,6 +1037,7 @@ func (c *Campaign) landings(rng *rand.Rand, enemies map[string]*War, polLossByWa
 				a.Report = fmt.Sprintf("Waiting to land in %s: a fleet of ours must hold the %s.", name, zoneNames(c.Regions[t].Zones))
 				continue
 			}
+			landZone = zone
 			cover = c.carrierCover(zone)
 		} else if !containsInt(c.airdropOptions(a), t) {
 			a.Order, a.Target = OrderHold, 0
@@ -1004,6 +1045,13 @@ func (c *Campaign) landings(rng *rand.Rand, enemies map[string]*War, polLossByWa
 			continue
 		}
 		att := c.attackStrength([]*Army{a}, w) * cover
+		lifted := ""
+		if sea && !c.polish() {
+			if lift := c.liftIn(landZone) * cover; att > lift {
+				att = lift
+				lifted = fmt.Sprintf(" Only %s could go ashore in the first wave: more warships off the beach would carry more.", fmtNum(lift))
+			}
+		}
 		mult := 0.6 // landing craft and beaches
 		if !sea {
 			mult = 0.75 // scattered drops, light weapons
@@ -1032,7 +1080,7 @@ func (c *Campaign) landings(rng *rand.Rand, enemies map[string]*War, polLossByWa
 		if ratio < 0.9 {
 			b.Chance = math.Min(0.9, (1/ratio-1)*0.7)
 		}
-		b.Note = fmt.Sprintf("At %s the %s was thrown back.", oddsText(att, def), kind)
+		b.Note = fmt.Sprintf("At %s the %s was thrown back.%s", oddsText(att, def), kind, lifted)
 		from := a.Location
 		if ratio < 0.9 && rng.Float64() < math.Min(0.9, (1/ratio-1)*0.7) {
 			b := c.battleAt(bi)
@@ -1125,6 +1173,7 @@ type NavyView struct {
 	Port      map[string]float64 `json:"port"`
 	HomeZone  string             `json:"home_zone"`
 	HomePort  string             `json:"home_port"`
+	PortZones []SeaZone          `json:"port_zones"` // where fleets form and take ships
 	Orders    map[string]string  `json:"orders"`
 	SeaLane   bool               `json:"sea_lane"`
 	Shipyards int                `json:"shipyards"`
@@ -1137,6 +1186,10 @@ func (c *Campaign) navyView() NavyView {
 		v.HomePort = c.Regions[port].Name
 	}
 	v.SeaLane = len(c.Wars) > 0 && c.seaLane() > 0
+	v.PortZones = []SeaZone{}
+	for _, z := range c.portZones() {
+		v.PortZones = append(v.PortZones, seaZones[seaZoneIdx[z]])
+	}
 	for _, p := range c.Provinces {
 		v.Shipyards += p.Plants["shipyard"]
 	}
@@ -1150,7 +1203,7 @@ func (c *Campaign) navyView() NavyView {
 	byZone := map[string]int{}
 	for _, f := range c.Fleets {
 		z := seaZones[seaZoneIdx[f.Zone]]
-		fv := FleetView{Fleet: f, ZoneName: z.Name, X: z.X, Y: z.Y, BombardOptions: []int{}, AtHome: f.Zone == home}
+		fv := FleetView{Fleet: f, ZoneName: z.Name, X: z.X, Y: z.Y, BombardOptions: []int{}, AtHome: f.Zone == home || c.isPortZone(f.Zone)}
 		// Fleets in one zone sit side by side.
 		fv.X += float64(byZone[f.Zone]) * 6
 		byZone[f.Zone]++

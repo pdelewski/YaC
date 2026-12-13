@@ -636,6 +636,45 @@ government-in-exile play after capitulation.
   coast (bombard); an army in a port or of airborne troops lands or drops
   on a click. Battles, raids, landings and airdrops join the month's news.
 
+### War across the sea for the great powers (`sealift.go`)
+
+- Ports (`isPort`): a built port, or — for every nation but Poland — any
+  coastal province of its own; `portZones` / `mainBaseZone` (the zone with
+  most naval bases). `CreateFleet(name, zone)` forms a fleet in any port
+  zone.
+- Home and overseas (`overseasSet`): provinces joined to our own land over
+  our own roads are home; the rest we hold, and allies' provinces our
+  armies stand in (`stagingRegions`), are overseas. `passable`: armies march
+  through our provinces and friendly ones (allied, or at war with our enemy
+  in an AI war); the general staff keeps to our own roads (`ownRoads`).
+- `OrderShip`: an army in a port sails to an overseas province of ours or a
+  friendly coast (`shipOptions`); `sailWeeks` = 1 + sea zones on the way;
+  no defence at sea, half while embarking (`sailing`, weekly).
+- Landings for great powers reach any enemy coast by `zonePath` (the convoy
+  sails with its escort) once our fleet holds the zone or an ally's
+  presence outweighs the enemy's (`alliedHold`). The first wave is capped
+  by `liftIn(zone)` (half the battle power of our fleets there, plus allied
+  presence) times carrier cover. `homelandDefence`: an enemy defends its
+  own land with 40–70% of its army, spread over its coasts.
+  `landingForecast` gives odds, the weekly chance and advice (hover).
+- Supply overseas follows the convoy routes (`seaSupplied`); front strength
+  overseas (`overseasFront`) is the armies in the theatre.
+- `pearlHarborBlow` (American player): a quarter of the destroyers and
+  submarines in port, 40% of the battle line at Hawaii. `ger_steel` (May
+  1939, Pact of Steel) and `italyEntersWar` bring Italy into a German
+  player's war; `jointArmistice` ends the allies' wars with the enemy too.
+  A remote great power's unconditional surrender ends our war with it.
+- Walkthroughs (`walkops.go`): a nation's `seaPlan` forms fleets after
+  its war begins and runs landing operations in history's order, never
+  before their month, one at a time per fleet: sail the fleet off the
+  beach, win the sea, form an army in the fleet's port, reinforce it until
+  the odds are 1.3:1, land, hand the beachhead to the general staff. A beach
+  next to one we hold is reached overland instead (ship to the beachhead);
+  an operation without a chance for half a year is called off. The United
+  States: the Pacific and Atlantic fleets — Malaya, Torch, Sicily, Salerno,
+  Formosa, Japan, Normandy; Japan: the Southern Force and Kidō Butai —
+  Malaya, Mindanao, Burma, Hawaii.
+
 ### Air force (`air.go`)
 
 - No counters: `Air.Fighters` (front | defend) and `Air.Bombers` (support |
