@@ -62,7 +62,7 @@ type armySeed struct {
 
 // currencyOf: the stable money each nation can introduce.
 var currencyOf = map[string]string{"POL": "złoty", "SOV": "chervonets", "GER": "Rentenmark", "FRA": "Poincaré franc",
-	"GBR": "gold standard", "USA": "gold dollar", "ITA": "quota novanta lira"}
+	"GBR": "gold standard", "USA": "gold dollar", "ITA": "quota novanta lira", "JPN": "gold yen"}
 
 // PlayableNations lists the nations that can be played, in menu order.
 var PlayableNations = []string{"POL", "SOV", "GER", "FRA", "GBR", "USA", "ITA"}

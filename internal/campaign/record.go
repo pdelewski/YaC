@@ -239,6 +239,8 @@ func (r *recorder) month() error {
 		r.germanSteps()
 	case r.pol() && !r.quick:
 		r.steps1()
+	case r.nw() != nil && !r.quick:
+		r.nw().steps(r)
 	}
 	if r.s.nuclear {
 		r.nuclearSteps()
@@ -801,14 +803,18 @@ func (r *recorder) money() {
 	}
 	if !p.CurrencyReformed {
 		if ok, _ := c.CanReformCurrency(); ok {
-			if !r.ger() {
+			if r.pol() {
 				r.snap("reform", "The złoty", "map", "", "#reform-box", textReform(c))
+			}
+			cur, why := "złoty", "Inflation is under control and the reserve is there: the złoty replaces the Polish mark. From now on, printing money would ruin it again."
+			if !r.pol() {
+				cur = currencyOf[c.me()]
+				why = "Inflation is under control and the reserve is there: the " + cur + " puts the money on a sound footing. From now on, printing money would ruin it again."
 			}
 			pre := r.capture()
 			if err := c.ReformCurrency(); err == nil {
-				r.click(pre, "Economy (left panel)", "", "", WalkClick{Target: "#reform-box button", Action: "Click <b>Introduce the złoty</b>",
-					Why: "Inflation is under control and the reserve is there: the złoty replaces the Polish mark. From now on, printing money would ruin it again."})
-				r.decided("Currency reform: the złoty.")
+				r.click(pre, "Economy (left panel)", "", "", WalkClick{Target: "#reform-box button", Action: "Click <b>Introduce the " + cur + "</b>", Why: why})
+				r.decided("Currency reform: the %s.", cur)
 			}
 		}
 	}
@@ -889,7 +895,7 @@ func (r *recorder) projects() {
 		pre := r.capture()
 		if err := c.StartProject(c.regionByName(pr[0]), pr[1]); err != nil {
 			r.logf("  project %s %s: %v", pr[0], pr[1], err)
-			if strings.Contains(err.Error(), "already") || strings.Contains(err.Error(), "needs") || strings.Contains(err.Error(), "cannot") {
+			if e := strings.ToLower(err.Error()); strings.Contains(e, "already") || strings.Contains(e, "needs") || strings.Contains(e, "cannot") || strings.Contains(e, "max level") {
 				r.done["walk_project_"+pr[0]+pr[1]] = true
 			}
 			return
@@ -937,6 +943,9 @@ func (r *recorder) military() {
 			units = append([]string{"carrier"}, units...)
 		}
 		rivals = fmt.Sprintf("Germany's forces are %s, ours %s.", fmtNum(c.Nations["GER"].MilitaryStock), fmtNum(c.warPowerNow()))
+	}
+	if w := r.nw(); w != nil && len(w.units) > 0 {
+		units, rivals = w.units, r.forces()
 	}
 	if r.ger() {
 		want, units = r.germanQueue()
@@ -1000,6 +1009,9 @@ func (r *recorder) war() {
 	}
 	c := r.c
 	for _, w := range c.Wars {
+		if w.Distant {
+			continue // no land front: no directive to give (the page shows none)
+		}
 		posture := "defend"
 		why := fmt.Sprintf("Our forces on this front (%s) are weaker than the enemy's (%s): holding the line costs the attacker more than us.", fmtNum(w.PolFront), fmtNum(w.EnemyFront))
 		if w.PolFront >= w.EnemyFront {
@@ -1038,6 +1050,10 @@ func (r *recorder) final() {
 	}
 	if r.s.nuclear {
 		r.snap("end", "The end of the walkthrough", "map", "political", "#btn-report", textEndNuclear(r.c, r.bombDate))
+		return
+	}
+	if w := r.nw(); w != nil {
+		r.snap("end", "The end of the walkthrough", "map", "political", "#btn-report", r.nationEnd(w))
 		return
 	}
 	r.snap("end", "The end of the campaign", "map", "political", "#btn-report", textEnd(r.c))

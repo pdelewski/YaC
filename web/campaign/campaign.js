@@ -861,10 +861,11 @@ function syncIndustryMap() {
     if (!mapView?.m) return;
     mapView.industry = (state.provinces || []).filter((p) => !p.ceded).map((p) => {
         const reg = mapView.m.regions[p.region];
+        if (!reg) return null; // a province the loaded map does not draw
         return { x: reg.x, y: reg.y, items: plantList(p).map(([t, n]) => ({
             label: `${PLANT_ICONS[t]?.[0] || t} ${n}`, color: PLANT_ICONS[t]?.[1] || '#444', dim: plantWorking(t, p) < 0.5,
             img: Art.has('buildings', t) ? Art.url('buildings', t) : null, n })) };
-    }).filter((x) => x.items.length);
+    }).filter((x) => x && x.items.length);
     mapView.render();
 }
 
@@ -1776,6 +1777,8 @@ function syncMap() {
 
 function renderWorld() {
     const d = state.derived;
+    d.threats = d.threats || [];
+    d.intermarium = d.intermarium || [];
     const treatiesWith = (id) => state.treaties.filter((t) => t.has_pol !== false && ((t.a === me() && t.b === id) || (t.b === me() && t.a === id)));
     let html = `<div class="chips"><span class="chip">${icon('flag', 14)}<span>Alignment</span><b>${esc(d.alignment)}</b></span>
         ${d.intermarium.length && me() === 'POL' ? `<span class="chip" title="Candidates for an Intermarium bloc">${icon('chain', 14)}<span>Intermarium</span><b>${d.intermarium.map(nationName).map(esc).join(', ')}</b></span>` : ''}</div>`;

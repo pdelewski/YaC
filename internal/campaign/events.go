@@ -702,8 +702,12 @@ func (c *Campaign) ResolveEvent(id string, choice int) error {
 		p := c.Player()
 		p.Stability = clamp(p.Stability, 0, 100)
 		p.Integration = clamp(p.Integration, 0, 1)
+		label := choices[choice].Label
+		if choice < len(pe.Choices) {
+			label = pe.Choices[choice].Label // as the player saw it (localised)
+		}
 		c.PendingEvents = append(c.PendingEvents[:i], c.PendingEvents[i+1:]...)
-		c.logf("event", "%s: %s", ev.Title, choices[choice].Label)
+		c.logf("event", "%s: %s", ev.Title, label)
 		c.updateRating(p)
 		return nil
 	}

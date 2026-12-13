@@ -55,6 +55,9 @@ func (r *recorder) eventWhy(id string) string {
 	if r.ger() {
 		return germanEventWhy[id]
 	}
+	if w := r.nw(); w != nil {
+		return w.why[id]
+	}
 	return eventWhy[id]
 }
 
@@ -66,6 +69,9 @@ var germanResearch = []string{"electrification", "chemistry", "steel", "radio", 
 func (r *recorder) watched() []string {
 	if r.ger() {
 		return []string{"FRA", "GBR", "POL", "SOV", "CZE", "AUT", "ITA", "USA"}
+	}
+	if w := r.nw(); w != nil {
+		return w.watched
 	}
 	return watched
 }
@@ -81,6 +87,9 @@ var germanProjects = [][2]string{{"Westphalia", "coal_mine"}, {"Saxony", "power"
 func (r *recorder) projectList() [][2]string {
 	if r.ger() {
 		return germanProjects
+	}
+	if w := r.nw(); w != nil {
+		return w.projects
 	}
 	return walkProjects
 }

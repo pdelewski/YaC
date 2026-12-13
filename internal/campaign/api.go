@@ -324,6 +324,9 @@ func (h *Handler) view() *View {
 	if c.Wars == nil {
 		c.Wars = []*War{}
 	}
+	if d.Threats == nil {
+		d.Threats = []ThreatView{} // the page reads .length
+	}
 	for _, id := range PlayableNations {
 		d.Playable = append(d.Playable, playerInfo(id))
 	}

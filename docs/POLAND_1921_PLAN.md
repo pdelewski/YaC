@@ -972,6 +972,19 @@ background the model actually drew.
   handed to the general staff. The recorder counts log lines absolutely
   (`logTotal`), so the monthly overviews stay right after the game trims
   its log.
+- The walkthroughs of the other great powers (`walknations.go`, narration
+  in `walknations_text.go`; plans `soviet`, `france`, `britain`, `usa`,
+  `japan`): a `nationWalk` gives each nation its research order, its
+  investments (provinces and plant types), the units it builds, the rivals
+  whose forces it compares and the nations its overviews watch. Every
+  event takes the historical choice (choice 0). The narration reads the
+  game as it stands — the wars, the provinces taken and lost, the powers
+  already beaten — so a seed that goes another way is told as it is.
+  Recording them fixed a few things for every nation: the currency reform
+  click names the nation's currency (the German walkthrough said złoty),
+  event choices are logged with the label the player saw, wars with no land
+  front get no directive click (the War tab shows none), and an empty list
+  of threats or a province the map does not draw no longer breaks the page.
 - UI:
   - New game: a nation chooser (`derived.playable`).
   - `state.player` and `derived.player`; the title, the home view

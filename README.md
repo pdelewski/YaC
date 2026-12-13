@@ -166,14 +166,22 @@ asks for an earlier date.
   with what to do and why. About 40 highlights explain the game. ◀ ▶ (or the
   arrow keys, or clicking the element the arrow points at) move one step,
   « » one month, ⏮ ⏭ between highlights; **Auto** plays on and stops at each
-  highlight; **Play from here** hands the game over to you. Three walkthroughs:
+  highlight; **Play from here** hands the game over to you. Eight walkthroughs:
   *The careful player* (1921–1941), *The Polish bomb* (1921–1942: science
   first, uranium from Czechoslovakia, the bomb in 1939, used in 1940) and
   *Germany: the road to Barbarossa* (1921–1942, played as Germany: the
   hyperinflation, Hitler, rearmament, Austria, Munich, Prague, the pact,
   Poland and France, then on 22 June 1941 three army groups formed on the
-  map and sent east, to the mud and the winter before Moscow). A step can
-  be linked directly: `/campaign/?walk=12&plan=nuclear`.
+  map and sent east, to the mud and the winter before Moscow), and one for
+  each of the other great powers, following history at every fork:
+  *The Soviet Union* (1921–1943: the NEP, Stalin, the Five-Year Plans, the
+  purge, the pact, the share of Poland and Barbarossa), *France* (1921–1945:
+  the franc, the Maginot Line, Munich, the war for Poland), *Britain*
+  (1921–1945: the slump, the Navy and the RAF, Munich, the war at sea and in
+  the air, then Japan), *The United States* (1921–1945: the Crash,
+  neutrality, the oil embargo, Pearl Harbor) and *Japan* (1921–1943:
+  Manchukuo, the war with China, the Axis, the embargo, Pearl Harbor). A
+  step can be linked directly: `/campaign/?walk=12&plan=nuclear`.
 - **Atomic bomb**: the Nuclear Weapon technology gives one bomb; more are
   built in the Military tab (300 mln zł, 6 months). In war, a bomber squadron
   drops one on an enemy army or capital (War tab): two bombs, or one on the
@@ -182,7 +190,7 @@ asks for an earlier date.
 
 Design and status: [docs/POLAND_1921_PLAN.md](docs/POLAND_1921_PLAN.md).
 Tests: `go test ./internal/campaign`. After changing the game rules,
-check the walkthroughs with `go run ./cmd/walkthrough [-plan nuclear|barbarossa]` (the log of
+check the walkthroughs with `go run ./cmd/walkthrough [-plan nuclear|barbarossa|soviet|france|britain|usa|japan]` (the log of
 the recorded game; `-steps` lists the highlights). The server records it in memory on the
 first request, so it always follows the current rules. The map is rebuilt with
 `scripts/fetch_mapdata.sh` and `go run ./cmd/mapbuild` from public-domain
