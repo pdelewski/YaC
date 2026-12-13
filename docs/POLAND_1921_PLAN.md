@@ -1110,6 +1110,24 @@ Soviet Union, invaded by a player, calls up its reserves and goes over to a
 war economy. Autopilots of Allied powers refuse a separate peace with the
 Axis, and outside Poland attack at 1.5× superiority.
 
+### Landings from the sea (`invasion.go`)
+
+The computer can now reach a player it has no land front with. Each month
+an enemy at war with the player (outside Poland's campaign) picks the sea
+of its next landing — one its navy can sail to from its bases through
+waters the player does not hold (not the Black Sea, behind the Turkish
+straits), where the player's fleet is weak, and off the coast nearest the
+player's capital — and gathers a quarter of its fleet there; the player
+is warned. Once that sea is its own it lands an expeditionary force (a
+quarter of its army with no other front, a tenth otherwise; co-belligerents
+without a front of their own add half of theirs), but only with a force
+that beats the coast's defenders and is a quarter of the player's whole
+army. The beachhead is a land front like any other, supplied across the
+sea it holds. The player's garrison mans coasts facing an enemy sea. A
+Japan that collapses while at war with America surrenders and goes on, as
+in 1945. A German player following history is now beaten in 1944, Japan in
+1945.
+
 ### Carriers and the Pacific at sea (`carriers.go`)
 
 Naval Aviation (from 1922, after Modern Aviation) unlocks the aircraft

@@ -490,13 +490,13 @@ func (c *Campaign) presence(id, zone string) float64 {
 		if total == 0 {
 			return 0
 		}
-		return c.navy(id) * cnt[zone] / total
+		return c.invasionFleet(id, zone, c.navy(id)*cnt[zone]/total)
 	}
 	p := c.navy(id) * w[zone]
 	if id == "USA" {
 		p *= c.usPacificFleet(zone)
 	}
-	return p
+	return c.invasionFleet(id, zone, p)
 }
 
 // enemyPresence: all enemy warships in a zone, by nation.

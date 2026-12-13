@@ -274,9 +274,13 @@ func (c *Campaign) greatPowerSurrenders() {
 				capitalLost = c.regionController(r) != id
 			}
 		}
+		depth := 0.5
+		if id == "SOV" {
+			depth = 0.3 // Russia fights on from beyond the Volga and the Urals
+		}
 		why := ""
 		switch {
-		case total > 0 && capitalLost && float64(held) < 0.5*float64(total):
+		case total > 0 && capitalLost && float64(held) < depth*float64(total):
 			why = fmt.Sprintf("its capital and %d of its %d provinces are in our hands", total-held, total)
 		case w.EnemyStart > 0 && e.MilitaryStock < 0.1*w.EnemyStart && w.Weeks > 26:
 			why = "its army is broken"

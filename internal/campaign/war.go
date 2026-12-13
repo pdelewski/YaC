@@ -52,12 +52,14 @@ type War struct {
 	MonthTaken []string `json:"month_taken"`
 	MonthFreed []string `json:"month_freed"`
 	// The map war: the enemy's main thrusts this month and last week's attacks.
-	PeaceOffered int             `json:"peace_offered,omitempty"` // week of the last enemy peace offer
-	Nuked        int             `json:"nuked,omitempty"`         // atomic bombs dropped on the enemy
-	CapitalHit   bool            `json:"capital_hit,omitempty"`
-	Thrusts      []int           `json:"thrusts,omitempty"`
-	Attacks      [][2]int        `json:"attacks,omitempty"`
-	forces       map[int]float64 // enemy forces by region this week
+	PeaceOffered int   `json:"peace_offered,omitempty"` // week of the last enemy peace offer
+	Nuked        int   `json:"nuked,omitempty"`         // atomic bombs dropped on the enemy
+	CapitalHit   bool  `json:"capital_hit,omitempty"`
+	Thrusts      []int `json:"thrusts,omitempty"`
+	// Invasion: the sea where the enemy gathers its fleet to land on our coast.
+	Invasion string          `json:"invasion,omitempty"`
+	Attacks  [][2]int        `json:"attacks,omitempty"`
+	forces   map[int]float64 // enemy forces by region this week
 	// A war without a land front (free history): fought at sea, in the air
 	// and with money; Pressure > 0 when Poland is winning it.
 	Distant bool `json:"distant,omitempty"`
@@ -301,6 +303,13 @@ func (c *Campaign) frontReach(id string) float64 {
 	}
 	h := c.Regions[home]
 	d := math.Inf(1)
+	for _, r := range theirs {
+		for _, z := range c.Regions[r].Zones {
+			if c.SeaControl[z] == id {
+				return 1 // supplied across a sea it holds: a beachhead, not the end of a long road
+			}
+		}
+	}
 	for _, r := range theirs {
 		g := c.Regions[r]
 		lat := 75 - (g.Y+h.Y)/2*0.25
@@ -789,13 +798,17 @@ func (c *Campaign) checkCapitulation() {
 		start = math.Max(start, w.PolStart)
 	}
 	if occupied > 0.7 || (warsaw && occupied > 0.5 && power < start*0.3) || (len(c.Provinces) == 0 && power < start*0.15) {
+		if c.me() == "JPN" && c.AtWar("USA") && !c.Flags[FlagJapanDefeated] {
+			c.japanSurrenders() // as in 1945: occupied, but Japan goes on
+			return
+		}
 		names := []string{}
 		for _, w := range c.Wars {
 			names = append(names, c.Nations[w.Enemy].Name)
 		}
 		c.GameOver = true
 		c.GameOverReason = fmt.Sprintf("%s was conquered by %s in %s.", c.playerName(), strings.Join(names, " and "), c.Date)
-		c.logf("war", "Poland capitulates. %s", c.GameOverReason)
+		c.logf("war", "%s capitulates. %s", c.playerName(), c.GameOverReason)
 	}
 }
 

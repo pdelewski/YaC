@@ -538,6 +538,9 @@ func (c *Campaign) regionDefence() (map[int]float64, map[int]map[string]float64)
 	}
 	for _, r := range polish {
 		weight[r] = 1
+		if c.coastThreatened(r) {
+			weight[r] = 2.5 // the coast is manned against a landing
+		}
 		for _, nb := range c.Regions[r].Neighbours {
 			o := c.regionController(nb)
 			switch {
@@ -1280,6 +1283,11 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 
 	// Landings from the sea and the air.
 	c.landings(rng, enemies, polLossByWar)
+	if week == 0 {
+		for _, w := range c.Wars {
+			c.planInvasion(w, def)
+		}
+	}
 
 	// Polish attacks.
 	byTarget := map[int][]*Army{}
@@ -1523,6 +1531,9 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 		}
 	}
 	c.counterattacks(rng, week, fallen, enemies, fought, polLossByWar)
+	if week == 1 {
+		c.enemyLandings(rng, week, enemies, polLossByWar)
+	}
 
 	// Cut-off armies wither; allies bleed the enemy on their own fronts.
 	// Armies out of battle recover.
@@ -1653,7 +1664,7 @@ func (c *Campaign) checkExhaustion(w *War, ratio float64) {
 		switch {
 		case e.MilitaryStock < w.EnemyStart*0.3 || held > 0.35 || capital || held > 0.2 && e.MilitaryStock < w.EnemyStart*0.6 || w.Nuked > 0:
 			terms = "annex"
-		case e.MilitaryStock < w.EnemyStart*0.5 || (w.Weeks > 26 && ratio < 0.9):
+		case (e.MilitaryStock < w.EnemyStart*0.5 || (w.Weeks > 26 && ratio < 0.9)) && !c.noCompromise(w.Enemy):
 			terms = "white"
 		}
 		if terms != "" {
