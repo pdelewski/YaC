@@ -144,7 +144,12 @@ func (r *recorder) steps1() {
 		r.snapAt(WalkStep{ID: "armies-map", Title: "Armies on the map", Tab: "map", MapMode: "political", View: "home", Text: `
 <p>On the map, click an army counter to select it, then click a province to move or attack there. Right-click cancels. During a war the map shows enemy concentrations (red diamonds) and arrows for attacks.</p>`})
 	case d.Year == 1940 && d.Month == 7:
-		r.snapAt(WalkStep{ID: "war", Title: "A war on two fronts", Tab: "war", Text: r.warText("<p>Each month is fought in four weekly rounds, province by province. The enemy concentrates on one or two main thrusts and breaks through where its local superiority is greatest; how often depends on its overall superiority.</p>")})
+		title, stalin := "A war on two fronts", ""
+		if !r.c.AtWar("SOV") {
+			title = "A war on one front"
+			stalin = "<p>Poland held its border in September, and Stalin did not move: the secret protocol waits for a collapse. The Red Army stands on the eastern border — if the front breaks, it comes in.</p>"
+		}
+		r.snapAt(WalkStep{ID: "war", Title: title, Tab: "war", Text: r.warText("<p>Each month is fought in four weekly rounds, province by province. The enemy concentrates on one or two main thrusts and breaks through where its local superiority is greatest; how often depends on its overall superiority.</p>" + stalin)})
 		r.snapAt(WalkStep{ID: "war-map", Title: "The front on the map", Tab: "map", MapMode: "political", View: "home", Text: `
 <p>Red diamonds are enemy forces (intelligence, ±20%); those with a light outline are the main thrusts. Arrows show this month's attacks. Our counters show each army's strength.</p>
 <p>Germany keeps only part of its army here — the rest fights France — and holds a reserve to meet our attacks. The general staff stays on the defensive: we are not strong enough for an offensive.</p>`})
@@ -154,9 +159,17 @@ func (r *recorder) steps1() {
 		r.snapAt(WalkStep{ID: "war-industry", Title: "Industry at war", Tab: "industry", Text: `
 <p>At war Poland is blockaded: imports come only through friendly neighbours (Romania). Check the goods table — shortages idle factories and lower war production, and a fuel shortage weakens tanks and aircraft.</p>`})
 	case d.Year == 1941 && d.Month == 6:
-		r.snapAt(WalkStep{ID: "attrition", Title: "A year of war", Tab: "war", Text: r.warText("<p>After a year the fronts move slowly — near parity the line stalls — but Poland bleeds on two fronts while Germany and the USSR replace their losses. Everything now depends on France holding out.</p>")})
+		bleed := "<p>After a year the fronts move slowly — near parity the line stalls — but Poland bleeds on two fronts while Germany and the USSR replace their losses. Everything now depends on France holding out.</p>"
+		if !r.c.AtWar("SOV") {
+			bleed = "<p>After a year the front moves slowly — near parity the line stalls. Poland holds, but it pays: watch stability and GDP in the top bar. Germany replaces its losses from a far larger economy; what keeps it from turning its whole army east is the war in the West.</p>"
+		}
+		r.snapAt(WalkStep{ID: "attrition", Title: "A year of war", Tab: "war", Text: r.warText(bleed)})
 	case d.Year == 1941 && d.Month == 12:
-		r.snapAt(WalkStep{ID: "france-falls", Title: "France falls", Tab: "war", Text: r.warText("<p>In November 1941 France capitulates and Britain makes peace. The whole German army turns east.</p>")})
+		title, text := "France falls", "<p>France has capitulated. More of the German army can turn east.</p>"
+		if r.c.controller("FRA") == "FRA" {
+			title, text = "The West holds", "<p>France is still in the war: Germany must keep a large part of its army in the west.</p>"
+		}
+		r.snapAt(WalkStep{ID: "france-falls", Title: title, Tab: "war", Text: r.warText(text)})
 	}
 }
 
@@ -192,6 +205,11 @@ func textReform(c *Campaign) string {
 }
 
 func textEnd(c *Campaign) string {
+	if !c.GameOver {
+		return fmt.Sprintf(`
+<p>Poland stands on %s. It fought Germany for %d months — in history it lasted five weeks. It held its border in September 1939, and Stalin, waiting for a collapse that never came, kept the Red Army on the border.</p>
+<p>Other roads lead elsewhere: accepting Germany's settlement in 1938 (Poland survives, gains Kiev and Minsk, but may face the victors' judgement), an alliance with the USSR, Intermarium, staying out of the war in 1940, or a much larger army and fortifications. Press <b>Report</b> for the final score and the goals, or <b>New</b> to play your own campaign.</p>`, c.Date, c.walkWarMonths())
+	}
 	return fmt.Sprintf(`
 <p>%s</p>
 <p>Poland fought for %d months on two fronts — in history it lasted five weeks. %s</p>

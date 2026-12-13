@@ -75,7 +75,7 @@ type walkPlan struct {
 
 var walkPlans = []*walkPlan{
 	{ID: "careful", Title: "The careful player, 1921–1941",
-		Summary: "Sound money, investment, alliances with France and Romania; Poland honours the French alliance in 1940 and fights on two fronts until France falls.",
+		Summary: "Sound money, investment, alliances with France and Romania; Poland honours the French alliance, holds its border in September 1939 — so Stalin waits — and fights Germany for years.",
 		choices: eventChoices, research: walkResearch, science: 0.06, until: Date{1946, 1}},
 	{ID: "nuclear", Title: "The Polish bomb, 1921–1945",
 		Summary: "The same careful start, but science comes first: Poland banks research for fission, buys uranium from Czechoslovakia, builds the atomic bomb in 1939 — and uses it when war comes.",

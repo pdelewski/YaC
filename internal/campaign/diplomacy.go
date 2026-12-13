@@ -287,7 +287,10 @@ func (c *Campaign) diplomacyTick() {
 	for _, t := range c.Threats() {
 		old := c.Tension[t.Nation]
 		v := old
-		if c.ready(t.Nation) && t.Hostility >= 30 && t.Ratio > warThreshold && !c.inTruce(t.Nation) {
+		// Moscow, having chosen to wait while Poland fights Germany, waits
+		// for the collapse (war.go) rather than for an ultimatum.
+		waits := t.Nation == "SOV" && c.Flags["stalin_waits"] && c.AtWar("GER")
+		if c.ready(t.Nation) && t.Hostility >= 30 && t.Ratio > warThreshold && !c.inTruce(t.Nation) && !waits {
 			v += math.Min(12, 6*(t.Ratio-warThreshold)+t.Hostility/12)
 		} else {
 			v -= 3

@@ -606,10 +606,23 @@ func (c *Campaign) warBegin() {
 // warWeek fights one week on every front.
 func (c *Campaign) warWeek(rng *rand.Rand, week int) {
 	// Partition: the Soviet Union stabs Poland in the back.
+	// Stalin waits for the collapse (17 September 1939: Warsaw surrounded,
+	// the army broken). A Poland that holds its border in the first weeks
+	// is not worth a war with its allies; he still takes his share if it
+	// breaks while it fights Germany.
 	if g := c.war("GER"); g != nil && c.polish() && c.Flags[FlagPartitionPact] && !c.AtWar("SOV") && g.Weeks >= 2 && c.controller("SOV") == "SOV" {
-		c.logf("war", "The Red Army crosses the eastern border 'to protect the Ukrainian and Belarusian population'.")
-		w := c.startWar("SOV", false)
-		w.MonthLost, w.MonthTaken, w.MonthFreed = nil, nil, nil
+		cap := c.regionByName(nationPacks[c.me()].Capital)
+		occ := c.occupiedShare()
+		capLost := len(c.Regions) == 0 || cap > 0 && c.regionController(cap) != c.me()
+		switch {
+		case g.Weeks <= 10 && occ >= 0.05, occ >= 0.25 || capLost:
+			c.logf("war", "The Red Army crosses the eastern border 'to protect the Ukrainian and Belarusian population'.")
+			w := c.startWar("SOV", false)
+			w.MonthLost, w.MonthTaken, w.MonthFreed = nil, nil, nil
+		case g.Weeks > 10 && !c.Flags["stalin_waits"]:
+			c.Flags["stalin_waits"] = true
+			c.logf("diplomacy", "Poland has not collapsed. Moscow waits: the Red Army stays on the border — for now.")
+		}
 	}
 	if len(c.Regions) > 0 {
 		c.regionalWeek(rng, week)

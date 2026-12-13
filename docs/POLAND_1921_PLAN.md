@@ -1195,6 +1195,28 @@ the West. The results led to these rules:
 - **The British autopilot builds a navy**: destroyers, fighters and
   submarines first, plus carriers once `naval_aviation` is researched.
 
+### Stalin waits for the collapse (`warWeek`)
+
+With the partition pact signed, the Red Army no longer crosses the border
+two weeks into the German war. Stalin moved on 17 September 1939, when the
+Polish army was broken and Warsaw surrounded; the game asks the same
+question:
+
+- **Weeks 2–10.** The Soviets invade if Germany holds 5% of Poland, or
+  its capital.
+- **Later, while Poland fights Germany.** They still take their share if
+  Poland breaks: 25% occupied, or the capital lost. Until then Soviet
+  tension towards Poland does not grow, so no ultimatum comes either
+  (flag `stalin_waits`).
+
+A Poland that is well prepared holds its border and fights on one front.
+Across three seeds the careful plan survives every time; Germany is
+defeated by 1946, and Poland pays with stability and half its GDP during
+the war. The historical plan loses border provinces in September in two
+seeds of three, and then falls on two fronts. The careful walkthrough's
+narration follows the war that is actually fought: one front or two, and
+whether France has fallen.
+
 ### Carriers and the Pacific at sea (`carriers.go`)
 
 Naval Aviation (from 1922, after Modern Aviation) unlocks the aircraft
@@ -1244,7 +1266,8 @@ shown in the player's unit (zł, rub., RM, F, £, $, L., ¥).
   stabilisation loan and the złoty in 1921, coalition demands met, projects
   kept within 10% of revenue, cheap allied credit, alliances with France,
   Romania and Latvia, refusing Germany in 1938 and honouring the French
-  alliance in 1940. Poland holds out on two fronts until France falls.
+  alliance in 1940. Poland holds its border in September 1939, so Stalin
+  waits, and it fights Germany alone until Germany falls.
 - Every month opens with an overview step: the indicators, the last month's
   news in Poland and abroad, the wars between the powers, a table of the
   neighbours and great powers (army and its monthly change, arms budget,
