@@ -530,7 +530,11 @@ func (r *recorder) germanSteps() {
 	case d.Year == 1941 && d.Month == 10:
 		r.snapAt(WalkStep{ID: "typhoon", Title: "Mud", Tab: "map", MapMode: "political", View: "europe", Text: r.germanWarText(`<p>October 1941: Operation Typhoon, the drive on Moscow — and the autumn rains. From October to November the <i>rasputitsa</i> turns every road in Russia to mud: attacks there lose almost a third of their strength. From December the winter halves them; only the spring thaw brings relief.</p>`)})
 	case d.Year == 1942 && d.Month == 1:
-		r.snapAt(WalkStep{ID: "winter", Title: "Winter", Tab: "war", Text: r.germanWarText(fmt.Sprintf(`<p>January 1942. The front is frozen. The Red Army, %s strong, is rebuilt by total-war production almost as fast as it is destroyed: Barbarossa has not ended the war in one campaign, and the war in the East becomes a war of attrition.</p>`, fmtNum(c.Nations["SOV"].MilitaryStock)))})
+		text := fmt.Sprintf(`<p>January 1942. The front is frozen. The Red Army, %s strong, is rebuilt by total-war production almost as fast as it is destroyed: Barbarossa has not ended the war in one campaign, and the war in the East becomes a war of attrition.</p>`, fmtNum(c.Nations["SOV"].MilitaryStock))
+		if w := c.war("SOV"); w != nil && c.Nations["SOV"].MilitaryStock < 0.85*w.EnemyStart {
+			text = fmt.Sprintf(`<p>January 1942. The front is frozen. The pockets of 1941 have cost the Red Army a great part of its strength (%s left), and the lost provinces have taken their factories with them; the plants moved beyond the Urals still work. Barbarossa has not ended the war in one campaign. If Stalin offers a peace that leaves Germany what it holds, taking it would end the war in the East — Hitler, who wants the Soviet Union destroyed, refuses.</p>`, fmtNum(c.Nations["SOV"].MilitaryStock))
+		}
+		r.snapAt(WalkStep{ID: "winter", Title: "Winter", Tab: "war", Text: r.germanWarText(text)})
 	}
 }
 

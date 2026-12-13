@@ -505,6 +505,12 @@ func (c *Campaign) enemyEdge(w *War) float64 {
 	if c.me() == "GER" && c.Flags[FlagNazi] {
 		q = math.Min(q, 1/1.15) // our mechanised doctrine
 	}
+	if c.me() == "SOV" && c.Flags["purge"] && c.Date.Before(1942, 7) {
+		q *= 1.15 // our officer corps shot in the purge: colonels command corps
+	}
+	if w.Surprise && w.Weeks < 12 {
+		e *= 1.3 // struck without warning: airfields and depots lost in days
+	}
 	e *= q
 	if !c.polish() && w.Aggressor && w.Weeks < 12 {
 		e *= 0.75 // strategic surprise: the enemy is caught unprepared
@@ -1371,6 +1377,14 @@ func (c *Campaign) regionalWeek(rng *rand.Rand, week int) {
 				w.MonthTaken = append(w.MonthTaken, name)
 			}
 			c.setRegionController(t, c.me())
+			// A pocket: at overwhelming odds the armour closes the ring round
+			// the defenders (Białystok-Minsk, Kiev, Vyazma in 1941).
+			if odds := att / math.Max(defence, 1); odds >= 2 && w.forces[t] > 0 {
+				trapped := w.forces[t] * clamp((odds-1.5)/2.5, 0, 0.7) * (0.5 + mobileShare(c, as))
+				c.enemyLoss(w, trapped)
+				b.EnemyLoss += trapped
+				b.Note += fmt.Sprintf(" The defenders were encircled: %s trapped.", fmtNum(trapped))
+			}
 			w.forces[t] = 0
 			for _, a := range as {
 				a.tire(fatigueAttack)
@@ -1616,6 +1630,11 @@ func (c *Campaign) polFront(w *War) float64 {
 	}
 	if total > 0 && total > w.EnemyFront {
 		share = w.EnemyFront / total
+	}
+	// A Soviet Union not at war with Japan still keeps its Far Eastern
+	// armies on the Amur.
+	if c.me() == "SOV" && w.Enemy != "JPN" && !c.AtWar("JPN") {
+		share *= 1 - c.farEastShare("SOV")
 	}
 	return c.warPowerNow()*share + c.alliedFrontSupport(w)
 }

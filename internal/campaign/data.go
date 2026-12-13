@@ -1,5 +1,7 @@
 package campaign
 
+import "math/rand"
+
 // Scenario data for January 1921. Figures are approximations meant for
 // gameplay; see docs/POLAND_1921_PLAN.md (§7) for calibration sources.
 
@@ -62,6 +64,7 @@ func NewCampaignAs(seed int64, player string) *Campaign {
 	if !c.polish() {
 		rows = append([]aiRow{polandRow}, aiRows...)
 	}
+	fortune := rand.New(rand.NewSource(seed*7717 + 13))
 	for _, a := range rows {
 		if a.id == player {
 			me = c.playerNation(a, pk)
@@ -80,6 +83,10 @@ func NewCampaignAs(seed int64, player string) *Campaign {
 		if !c.polish() && (a.cond == CondPoliticalDanzig || a.cond == CondPoliticalEastern) {
 			a.cond, a.condAbove = "", 0 // demands on Poland's borders
 		}
+		// Fortune: no two campaigns' worlds are quite alike — each power's
+		// interwar growth (±0.4% a year) and army (±8%) vary with the seed.
+		a.growth += (fortune.Float64() - 0.5) * 0.008
+		a.mil *= 0.92 + 0.16*fortune.Float64()
 		c.addNation(&Nation{
 			ID: a.id, Name: a.name, OnMap: a.onMap,
 			Population: a.pop, PopGrowth: 0.01,

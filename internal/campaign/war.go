@@ -35,8 +35,9 @@ type War struct {
 	Name       string   `json:"name"`
 	Start      string   `json:"start"`
 	Weeks      int      `json:"weeks"`
-	Aggressor  bool     `json:"aggressor"` // Poland declared it
-	Posture    string   `json:"posture"`   // defend | attack | delay
+	Aggressor  bool     `json:"aggressor"`          // Poland declared it
+	Surprise   bool     `json:"surprise,omitempty"` // the enemy struck without warning (Barbarossa)
+	Posture    string   `json:"posture"`            // defend | attack | delay
 	Allocation float64  `json:"allocation"`
 	Allies     []string `json:"allies"` // nations fighting the enemy on Poland's side
 	EnemyStart float64  `json:"enemy_start"`
@@ -275,10 +276,16 @@ func (c *Campaign) enemyCommitment(w *War) float64 {
 			continue // small neighbours fight on the Polish front
 		}
 		weight := c.reliability(a) * math.Min(1.5, an.MilitaryStock/math.Max(e.MilitaryStock, 1))
-		if c.aiWarBetween(w.Enemy, a) != nil {
+		if aw := c.aiWarBetween(w.Enemy, a); aw != nil {
 			// Actually fighting on its own front: the enemy must man it in
-			// earnest, whatever the ally's size.
+			// earnest, whatever the ally's size — if it is a land front.
 			weight = 0.25 + math.Min(1.5, an.MilitaryStock/math.Max(e.MilitaryStock, 1))
+			if aw.Theatre != TheatreAsia && (!c.landContact(aw) || !c.landNeighbours(a, w.Enemy)) {
+				weight *= 0.3
+			}
+			if phoneyWar(aw) {
+				weight *= 0.5
+			}
 		}
 		other += weight
 	}
@@ -308,10 +315,41 @@ func (c *Campaign) enemyCommitment(w *War) float64 {
 				continue
 			}
 			seen[a] = true
-			other += 0.25 + math.Min(1.5, an.MilitaryStock/math.Max(e.MilitaryStock, 1))
+			weight := 0.25 + math.Min(1.5, an.MilitaryStock/math.Max(e.MilitaryStock, 1))
+			if aw.Theatre != TheatreAsia && (!c.landContact(aw) || !c.landNeighbours(a, w.Enemy)) {
+				// A war at sea and in the air (Britain before 1944) ties down
+				// coastal and air defences, not the army.
+				weight *= 0.3
+			}
+			if phoneyWar(aw) {
+				weight *= 0.5
+			}
+			other += weight
 		}
 	}
 	return clamp(0.9-0.8*other, 0.35, 0.9) * (1 - c.farEastShare(w.Enemy)) * c.frontReach(w.Enemy)
+}
+
+// landNeighbours: whether a and b hold provinces next to each other.
+func (c *Campaign) landNeighbours(a, b string) bool {
+	for r, reg := range c.Regions {
+		if r == 0 || c.regionController(r) != a {
+			continue
+		}
+		for _, nb := range reg.Neighbours {
+			if c.regionController(nb) == b {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// phoneyWar: a West that sits behind its forts in the first months ties
+// down only a screen (Germany kept a quarter of its army in the West in
+// September 1939).
+func phoneyWar(aw *AIWar) bool {
+	return aw.Months < 8 && math.Abs(aw.Progress) < 10
 }
 
 // frontReach: how much of its army a great power can keep supplied on our
@@ -461,6 +499,12 @@ func (c *Campaign) startWar(id string, aggressor bool) *War {
 			continue
 		}
 		if t.Against != "" && t.Against != id {
+			continue
+		}
+		if ally == "JPN" && id == "SOV" && (c.Flags[FlagJapanBeaten] || c.Flags[FlagJapanSovietPact]) {
+			// Beaten at Khalkhin Gol, or bound by the neutrality pact:
+			// Tokyo looks south (April 1941).
+			c.logf("warning", "Japan keeps out of the war with the Soviet Union: the north is closed to it.")
 			continue
 		}
 		if t.Type != TreatyAlliance && !(t.Type == TreatyGuarantee && t.B == c.me()) {

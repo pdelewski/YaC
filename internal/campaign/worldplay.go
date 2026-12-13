@@ -268,7 +268,9 @@ func (c *Campaign) barbarossaAgainstPlayer() {
 	}
 	c.Flags["barbarossa"] = true
 	c.logf("war", "Operation Barbarossa: three million German soldiers cross the Soviet border along its whole length.")
-	c.startWar("GER", false)
+	if w := c.startWar("GER", false); w != nil {
+		w.Surprise = true
+	}
 	if w := c.aiWarBetween("GER", "GBR"); w != nil {
 		if pw := c.war("GER"); pw != nil && !contains(pw.Allies, "GBR") {
 			pw.Allies = append(pw.Allies, "GBR")

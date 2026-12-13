@@ -348,7 +348,7 @@ func (c *Campaign) aiNationsTick() {
 		n.GDP = n.BaseGDP * (1 + (cycle-1)*n.CycleSens)
 		n.GDPGrowth = (n.GDP/prev - 1) * 12
 		n.Population *= 1 + n.PopGrowth/12
-		n.MilitaryStock += n.GDP/12*c.aiMilitaryShareNow(id) - n.MilitaryStock*milDepreciation
+		n.MilitaryStock += n.GDP/12*c.aiMilitaryShareNow(id)*c.warEconomyLeft(id) - n.MilitaryStock*milDepreciation
 		n.Relations += (n.RelationsBase - n.Relations) * 0.02
 		n.Relations = clamp(n.Relations, -100, 100)
 	}

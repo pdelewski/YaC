@@ -1260,6 +1260,67 @@ a played France now holds in every seed. A played Germany still falls,
 and Barbarossa against a Soviet player can come two months later, after
 France capitulates.
 
+### Five balance fixes (after the fortifications)
+
+A survey of every nation over three seeds found five problems:
+1. A played Germany could not win.
+2. A played Soviet Union always won, and fast.
+3. A careful Poland never lost a province.
+4. Poland's fate hung on a coin flip in September 1939.
+5. The computer powers did the same thing in every seed.
+
+**Bugs found on the way**
+- *Case Yellow* said the army went "through Belgium" but left Belgium
+  neutral, so a German player could only attack the Maginot Line. It now
+  overruns the home provinces of Belgium, the Netherlands and Luxembourg.
+  Their colonies stay out of it.
+- An occupied computer power kept its full arms production.
+  `warEconomyLeft` now cuts production by the economic share it has lost.
+  The Soviet Union keeps half of what it loses, because it moved its
+  factories beyond the Urals.
+- Japan joined Germany's attack on the Soviet Union through the Axis
+  alliance, which tied down 30% of the Red Army in Siberia. Beaten at
+  Khalkhin Gol, or bound by the neutrality pact, it now stays out.
+- The Stalin Line is stripped once the Soviet border has moved west into
+  Poland (1939–41).
+
+**Germany (1)**
+- *Pockets.* A province the player takes at 2:1 odds or better traps part
+  of its defenders: up to 70%, more with armour.
+- With these fixes, the Barbarossa walkthrough reaches Moscow in two of
+  three seeds. Germany then falls in 1944, because Hitler refuses Stalin's
+  peace.
+- A Germany that accepts the peace survives two of three seeds, weakened.
+  "Keeps the pact" survives all three.
+
+**The Soviet Union (2)**
+- When the player is attacked without warning (`War.Surprise`,
+  Barbarossa), the enemy is 30% stronger for twelve weeks.
+- The purge weakens a Soviet player's own army until mid-1942.
+- The Far Eastern garrison stays on the Amur.
+- In `enemyCommitment`, a power at war with the enemy but without a land
+  front (Britain, the USA) ties down far less of its army (×0.3), whether
+  it is our ally or not. Germany therefore keeps more of its army in the
+  East.
+- The Soviet player still wins, as the USSR did, but the war lasts longer
+  in some seeds.
+
+**Poland (3, 4)**
+- *The phoney war.* For eight months, a western front that has not moved
+  ties down half as much of the enemy army. A member that does not border
+  the enemy by land counts as a sea front.
+- In autumn 1939 the careful plan now fights at parity rather than with
+  superiority, and survives every seed.
+- The historical plan survives one seed with 30% occupied. In the others
+  it falls in 1944, when the Soviet Union turns on a Poland no longer at
+  war with Germany.
+
+**Fortune (5)**
+Each computer power's interwar growth (±0.4% a year) and starting army
+(±8%) vary with the seed. Germany now beats the Soviet Union in about one
+world in three where neither is played, and the European wars end
+differently from seed to seed.
+
 ### Carriers and the Pacific at sea (`carriers.go`)
 
 Naval Aviation (from 1922, after Modern Aviation) unlocks the aircraft

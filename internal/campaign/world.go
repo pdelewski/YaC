@@ -172,6 +172,31 @@ func (c *Campaign) aiGrowth(id string) float64 {
 	return g
 }
 
+// warEconomyLeft: the share of a nation's arms production still in its
+// hands when an enemy holds part of its land. The Soviet Union moved its
+// factories beyond the Urals in 1941 and keeps half of what it loses.
+func (c *Campaign) warEconomyLeft(id string) float64 {
+	lost, total := 0.0, 0.0
+	for r, o := range c.RegionControl {
+		if r > 0 && r < len(c.Regions) && c.Regions[r].Owner == id && o != c.controller(id) {
+			lost += c.Regions[r].Value
+		}
+	}
+	if lost == 0 {
+		return 1
+	}
+	for i, r := range c.Regions {
+		if i > 0 && r.Owner == id {
+			total += r.Value
+		}
+	}
+	share := lost / math.Max(total, 0.01)
+	if id == "SOV" {
+		share *= 0.5
+	}
+	return clamp(1-share, 0.1, 1)
+}
+
 func (c *Campaign) aiWarBetween(a, b string) *AIWar {
 	for _, w := range c.AIWars {
 		if contains(w.SideA, a) && contains(w.SideB, b) || contains(w.SideA, b) && contains(w.SideB, a) {

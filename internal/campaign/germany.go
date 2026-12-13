@@ -1,6 +1,9 @@
 package campaign
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Germany played: Weimar's crises, and every step from Hitler's
 // chancellorship to Barbarossa as the player's own decision. Without the
@@ -365,6 +368,26 @@ func (c *Campaign) westOffensive(ardennes bool) {
 	}
 	w.Posture = "attack"
 	c.Flags["fall_gelb"] = true
+	// The Low Countries are overrun in days (eighteen for Belgium): the way
+	// round the Maginot Line. Their colonies stay out of it.
+	var overrun []string
+	for _, name := range []string{"Netherlands", "Belgium", "Luxembourg"} {
+		r := c.regionByName(name)
+		if r <= 0 {
+			continue
+		}
+		o := c.regionController(r)
+		if o == c.me() || o != c.Regions[r].Owner || c.allied(c.me(), o) {
+			continue
+		}
+		c.setRegionController(r, c.me())
+		overrun = append(overrun, name)
+		c.changeRelations(o, -60, -40)
+	}
+	if len(overrun) > 0 {
+		c.changeRelations("USA", -10, -5)
+		c.logf("war", "%s overrun: the way round the Maginot Line is open.", strings.Join(overrun, ", "))
+	}
 	if ardennes {
 		f := c.Nations["FRA"]
 		f.MilitaryStock *= 0.65

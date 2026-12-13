@@ -17,13 +17,18 @@ type fortLine struct {
 	Regions map[string]int
 	From    Date
 	Flag    string // built only if this flag is set (when the builder is played)
+	// Stripped: the line is abandoned (its guns moved to a new border).
+	Stripped func(c *Campaign) bool
 }
 
 var fortLines = []fortLine{
 	{Name: "the Maginot Line", Owner: "FRA", Regions: map[string]int{"Alsace-Lorraine": 5}, From: Date{1936, 1}},
 	{Name: "the Czechoslovak border fortifications", Owner: "CZE", Regions: map[string]int{"Bohemia": 3, "Moravia & Silesia": 3}, From: Date{1937, 6}},
 	{Name: "the Belgian forts of Liège and Eben-Emael", Owner: "BEL", Regions: map[string]int{"Belgium": 2}, From: Date{1935, 1}},
-	{Name: "the Stalin Line", Owner: "SOV", Regions: map[string]int{"Minsk": 2, "Kiev": 2}, From: Date{1938, 1}},
+	{Name: "the Stalin Line", Owner: "SOV", Regions: map[string]int{"Minsk": 2, "Kiev": 2}, From: Date{1938, 1},
+		// With the border moved west into Poland (1939), its guns went to
+		// the unfinished Molotov Line.
+		Stripped: func(c *Campaign) bool { return c.holdsLandOf("SOV", "POL") }},
 	{Name: "the Mannerheim Line", Owner: "FIN", Regions: map[string]int{"Karelia": 3}, From: Date{1939, 1}},
 	{Name: "the West Wall", Owner: "GER", Regions: map[string]int{"Rhineland": 3, "Württemberg & Baden": 2}, From: Date{1939, 6}, Flag: FlagGerRhineland},
 }
@@ -38,6 +43,9 @@ func (c *Campaign) lineLevel(r int) int {
 	for _, l := range fortLines {
 		lv := l.Regions[name]
 		if lv == 0 || c.Date.Before(l.From.Year, l.From.Month) || c.regionController(r) != l.Owner {
+			continue
+		}
+		if l.Stripped != nil && l.Stripped(c) {
 			continue
 		}
 		// A played builder decides for itself (Germany's West Wall needs the
@@ -102,4 +110,14 @@ func (c *Campaign) frontFort(enemy string) float64 {
 		f += c.fortFactor(r)
 	}
 	return f / float64(len(ours))
+}
+
+// holdsLandOf: whether who holds any province that was victim's in 1921.
+func (c *Campaign) holdsLandOf(who, victim string) bool {
+	for r, o := range c.RegionControl {
+		if o == who && r > 0 && r < len(c.Regions) && c.Regions[r].Owner == victim {
+			return true
+		}
+	}
+	return false
 }
