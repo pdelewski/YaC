@@ -77,14 +77,19 @@ func (c *Campaign) aiNeighbours(w *AIWar, r int) []int {
 }
 
 // inTheatre: an Asian war is fought east of India and the Yenisei (and in
-// Alaska); other wars anywhere.
+// Alaska); the others in Europe, North Africa and the Middle East — west
+// of the Urals and north of the Sahara — so that a war in Europe does not
+// roll up Siberia or the colonies of Africa and India overland.
 func (c *Campaign) inTheatre(w *AIWar, r int) bool {
-	if w == nil || w.Theatre != TheatreAsia || len(c.Regions) == 0 {
+	if w == nil || len(c.Regions) == 0 {
 		return true
 	}
-	x := c.Regions[r].X // map tiles of 0.4° from 180°W
-	lon := -180 + x*0.4
-	return lon > 88 || lon < -130
+	lon := -180 + c.Regions[r].X*0.4 // map tiles of 0.4° × 0.25° from 180°W, 75°N
+	lat := 75 - c.Regions[r].Y*0.25
+	if w.Theatre == TheatreAsia {
+		return lon > 88 || lon < -130
+	}
+	return lon > -30 && lon < 60 && lat > 25
 }
 
 // asiaWeights: what the provinces of the Asian fronts are worth (people,

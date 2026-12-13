@@ -988,6 +988,10 @@ background the model actually drew.
   land (up to three a week); when the war turns, `aiGiveBack` returns them.
   Its own RNG (`Seed + Turn·7919 + 91`), so the rest of the game is unchanged.
 - Polish land and land Poland holds are never part of these fronts.
+- Each war has a theatre (`inTheatre`): the European wars are fought west
+  of the Urals and north of the Sahara (Europe, North Africa, the Middle
+  East), so they no longer roll up Siberia or the colonies of Africa and
+  India overland; the Asian wars east of 88°E (see the Far East).
 - `AIWar.Attacks` (from, to) and `Taken` are the month's changes, logged as
   one line per war; `AIWarView.Front` lists the provinces on the front.
 - Peace (`endAIWar` → `settleAIWarMap`): the winners get their own land
