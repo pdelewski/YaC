@@ -112,7 +112,7 @@ func (c *Campaign) powerWar(name string, a, b []string) *AIWar {
 	if contains(b, c.me()) {
 		var allies []string
 		for _, x := range b {
-			if x != c.me() && c.controller(x) == x {
+			if x != c.me() && c.controller(x) == x && c.Nations[x] != nil {
 				allies = append(allies, x)
 			}
 		}

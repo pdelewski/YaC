@@ -681,6 +681,8 @@ func (c *Campaign) ResolveEvent(id string, choice int) error {
 		return c.resolveUltimatum(id, choice)
 	case strings.HasPrefix(id, "join:"), strings.HasPrefix(id, "partition:"):
 		return c.resolveWarOffer(id, choice)
+	case strings.HasPrefix(id, "fareast:"):
+		return c.resolveFarEast(id, choice)
 	}
 	for i, pe := range c.PendingEvents {
 		if pe.ID != id {

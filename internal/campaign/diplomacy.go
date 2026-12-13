@@ -67,6 +67,8 @@ var powerProfiles = map[string]powerProfile{
 	"LVA": {Reliability: 0.8, Neighbour: true},
 	"HUN": {Reliability: 0.5},
 	"SWE": {Reliability: 0.1},
+	"JPN": {Reliability: 0.2, Great: true},
+	"CHN": {Reliability: 0.1},
 }
 
 // IntermariumMembers can join a Central European bloc led by Poland.
@@ -194,7 +196,7 @@ func (c *Campaign) nuclearPower(id string) bool {
 
 // attackForce is the strength id can bring against Poland, with partners.
 func (c *Campaign) attackForce(id string) float64 {
-	f := c.Nations[id].MilitaryStock
+	f := c.Nations[id].MilitaryStock * (1 - c.farEastShare(id))
 	if c.aiAtWar(id) && !c.AtWar(id) {
 		f *= 0.3 // busy elsewhere
 	}
@@ -435,7 +437,7 @@ func (c *Campaign) ProposeTreaty(id, typ string) (*DiplomacyResult, error) {
 func adjective(id string) string {
 	m := map[string]string{"POL": "Polish", "GER": "German", "SOV": "Soviet", "FRA": "French", "GBR": "British", "USA": "American",
 		"ITA": "Italian", "CZE": "Czechoslovak", "ROU": "Romanian", "LTU": "Lithuanian", "LVA": "Latvian",
-		"HUN": "Hungarian", "SWE": "Swedish"}
+		"HUN": "Hungarian", "SWE": "Swedish", "JPN": "Japanese", "CHN": "Chinese"}
 	if a, ok := m[id]; ok {
 		return a
 	}

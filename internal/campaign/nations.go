@@ -211,6 +211,12 @@ var aiRows = []aiRow{
 		"Stay independent between the great powers."},
 	{"HUN", "Hungary", true, 8.0, 6000, 0.020, 1.0, 40, false, 0, 0, 0.1, "", 0, 0.02, 400,
 		"Revise Trianon; traditional friend of Poland."},
+	// The Far East (see fareast.go): last, so that the order of the others
+	// is unchanged.
+	{"JPN", "Japan", false, 56.0, 38000, 0.025, 0.9, 15, false, 0, 0, 0.0, "", 0, 0.02, 6000,
+		"A great power in Asia: a navy equal to the Anglo-Saxons', China's markets, the riches of Manchuria."},
+	{"CHN", "China", false, 470.0, 70000, 0.015, 0.3, 5, false, 0, 0, 0.0, "", 0, 0.01, 4000,
+		"Unite the country after the warlord years; recover what the powers took."},
 }
 
 // Agendas of the powers when someone else holds the seat they would have

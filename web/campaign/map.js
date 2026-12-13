@@ -29,6 +29,8 @@ const NATION_PALETTE = {
     FIN: '#6fb3e0', SWE: '#f2d03b', NOR: '#c85a3c', LVA: '#e39a4f', EST: '#3aa88a', LTU: '#b8d03a',
     CHE: '#e04848', TUR: '#c99a5b', ESP: '#f0c94a', PRT: '#2f9a6a', NLD: '#f08a24', BEL: '#d9c24a',
     DNK: '#d4703c', GRC: '#8fb3e8', ALB: '#b04050', DAN: '#c9a227', LUX: '#c98fb7',
+    // The Far East: Japan apart from the British pink and Dutch orange around it.
+    JPN: '#e03c31', CHN: '#e9c46a',
 };
 const PAPER = [234, 224, 198], ATLAS_SHALLOW = [146, 194, 228], ATLAS_DEEP = [58, 108, 170], ATLAS_LINE = [36, 80, 138];
 

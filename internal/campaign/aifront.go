@@ -2,6 +2,7 @@ package campaign
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
 	"sort"
 	"strings"
@@ -34,10 +35,10 @@ func (c *Campaign) aiAdvance(w *AIWar, att, def []string, p float64, rng *rand.R
 	inDef := c.sideSet(def)
 	total, lost := 0.0, 0.0
 	for r, reg := range c.Regions {
-		if r == 0 || !contains(def, reg.Owner) || reg.Owner == c.me() || c.regionController(r) == c.me() {
+		if r == 0 || !contains(def, reg.Owner) || reg.Owner == c.me() || c.regionController(r) == c.me() || !c.inTheatre(w, r) {
 			continue
 		}
-		v := reg.Value + 0.002
+		v := c.aiValue(w, r) + 0.002
 		total += v
 		if inAtt[c.regionController(r)] {
 			lost += v
@@ -54,13 +55,22 @@ func (c *Campaign) aiAdvance(w *AIWar, att, def []string, p float64, rng *rand.R
 		if n > 3 {
 			n = 3
 		}
+		if w.Theatre == TheatreAsia {
+			n = 1 // the provinces are large: one at a time
+		}
 		for i := 0; i < n; i++ {
 			if !c.aiTake(w, inAtt, inDef, rng) {
 				break
 			}
 		}
 	case share > target+0.06:
-		c.aiGiveBack(w, inAtt, inDef, def)
+		maxV := math.Inf(1)
+		if w.Theatre == TheatreAsia {
+			// A big province is handed back only if the front still
+			// reaches its target without it: never back and forth.
+			maxV = lost - target*total
+		}
+		c.aiGiveBack(w, inAtt, inDef, def, maxV)
 	}
 }
 
@@ -81,14 +91,14 @@ func (c *Campaign) sideSet(side []string) map[string]bool {
 func (c *Campaign) aiTake(w *AIWar, inAtt, inDef map[string]bool, rng *rand.Rand) bool {
 	best, from, bs := 0, 0, -1.0
 	for r, reg := range c.Regions {
-		if r == 0 || reg.Owner == c.me() || !inDef[c.regionController(r)] {
+		if r == 0 || reg.Owner == c.me() || !inDef[c.regionController(r)] || !c.inTheatre(w, r) || c.aiHolds(w, r) {
 			continue
 		}
-		for _, nb := range reg.Neighbours {
+		for _, nb := range c.aiNeighbours(w, r) {
 			if !inAtt[c.regionController(nb)] {
 				continue
 			}
-			s := reg.Value*3 + 0.3/reg.Defence + 0.3*rng.Float64()
+			s := c.aiValue(w, r)*3 + 0.3/reg.Defence + 0.3*rng.Float64()
 			if s > bs {
 				best, from, bs = r, nb, s
 			}
@@ -98,7 +108,7 @@ func (c *Campaign) aiTake(w *AIWar, inAtt, inDef map[string]bool, rng *rand.Rand
 	if best == 0 {
 		return false
 	}
-	who := c.regionController(from)
+	who := c.aiTaker(w, from, best)
 	c.setRegionController(best, who)
 	w.Attacks = append(w.Attacks, [2]int{from, best})
 	w.Taken = append(w.Taken, fmt.Sprintf("%s takes %s", nationLabel(c, who), c.Regions[best].Name))
@@ -106,15 +116,15 @@ func (c *Campaign) aiTake(w *AIWar, inAtt, inDef map[string]bool, rng *rand.Rand
 }
 
 // aiGiveBack: the war has turned; the defender retakes a province.
-func (c *Campaign) aiGiveBack(w *AIWar, inAtt, inDef map[string]bool, def []string) {
+func (c *Campaign) aiGiveBack(w *AIWar, inAtt, inDef map[string]bool, def []string, maxV float64) {
 	best, from, bv := 0, 0, -1.0
 	for r, reg := range c.Regions {
-		if r == 0 || !contains(def, reg.Owner) || !inAtt[c.regionController(r)] {
+		if r == 0 || !contains(def, reg.Owner) || !inAtt[c.regionController(r)] || !c.inTheatre(w, r) {
 			continue
 		}
-		for _, nb := range reg.Neighbours {
-			if inDef[c.regionController(nb)] && reg.Value > bv {
-				best, from, bv = r, nb, reg.Value
+		for _, nb := range c.aiNeighbours(w, r) {
+			if v := c.aiValue(w, r); inDef[c.regionController(nb)] && v > bv && v <= maxV && !c.aiKeeps(w, r) {
+				best, from, bv = r, nb, v
 				break
 			}
 		}
@@ -123,6 +133,9 @@ func (c *Campaign) aiGiveBack(w *AIWar, inAtt, inDef map[string]bool, def []stri
 		return
 	}
 	who := c.regionController(from)
+	if w.Theatre == TheatreAsia {
+		who = c.Regions[best].Owner
+	}
 	c.setRegionController(best, c.Regions[best].Owner)
 	w.Attacks = append(w.Attacks, [2]int{from, best})
 	w.Taken = append(w.Taken, fmt.Sprintf("%s retakes %s", nationLabel(c, who), c.Regions[best].Name))
@@ -138,10 +151,10 @@ func (c *Campaign) aiFront(w *AIWar) []int {
 			continue
 		}
 		o := c.regionController(r)
-		if o == c.me() || !inA[o] && !inB[o] {
+		if o == c.me() || !inA[o] && !inB[o] || !c.inTheatre(w, r) {
 			continue
 		}
-		for _, nb := range reg.Neighbours {
+		for _, nb := range c.aiNeighbours(w, r) {
 			on := c.regionController(nb)
 			if inA[o] && inB[on] || inB[o] && inA[on] {
 				if !seen[r] {

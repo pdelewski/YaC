@@ -34,10 +34,13 @@ type AIWar struct {
 	// The map: this month's attacks (from, to) and changes of hands.
 	Attacks [][2]int `json:"attacks,omitempty"`
 	Taken   []string `json:"taken,omitempty"`
+	// Theatre: "asia" for the wars of the Far East (fronts east of the
+	// Urals, across narrow seas); empty for the others.
+	Theatre string `json:"theatre,omitempty"`
 }
 
 // remote powers cannot be occupied by a land campaign in this model.
-var remote = map[string]bool{"GBR": true, "USA": true, "SWE": false}
+var remote = map[string]bool{"GBR": true, "USA": true, "SWE": false, "JPN": true}
 
 // reliability is how much an alliance with id is worth in practice, by era.
 func (c *Campaign) reliability(id string) float64 {
@@ -85,6 +88,13 @@ func (c *Campaign) aiMilitaryShareNow(id string) float64 {
 		switch id {
 		case "GER", "SOV":
 			return 0.09 // total war
+		case "JPN":
+			if c.pacificWar() != nil {
+				return 0.06
+			}
+			return 0.045 // the "China incident"
+		case "CHN":
+			return 0.025
 		case "USA", "GBR", "FRA", "ITA", "CZE", "ROU", "HUN":
 			return 0.06
 		}
@@ -182,7 +192,7 @@ func (c *Campaign) startAIWar(name string, a, b []string) *AIWar {
 	names := func(ids []string) string {
 		var out []string
 		for _, id := range ids {
-			out = append(out, c.Nations[id].Name)
+			out = append(out, nationLabel(c, id))
 		}
 		return strings.Join(out, ", ")
 	}
@@ -207,7 +217,7 @@ func (c *Campaign) joinAIWar(w *AIWar, id string, sideA bool) {
 }
 
 // sideStrength sums the forces a side can use in this war.
-func (c *Campaign) sideStrength(side []string) float64 {
+func (c *Campaign) sideStrength(w *AIWar, side []string) float64 {
 	s := 0.0
 	for _, id := range side {
 		n := c.Nations[id]
@@ -215,9 +225,10 @@ func (c *Campaign) sideStrength(side []string) float64 {
 			continue
 		}
 		f := n.MilitaryStock
-		if w := c.war(id); w != nil {
-			f *= 1 - c.enemyCommitment(w) // the rest is fighting Poland
+		if pw := c.war(id); pw != nil {
+			f *= 1 - c.enemyCommitment(pw) // the rest is fighting Poland
 		}
+		f *= c.theatreShare(id, w)
 		switch id {
 		case "USA":
 			f *= 0.6 // across an ocean
@@ -231,11 +242,12 @@ func (c *Campaign) sideStrength(side []string) float64 {
 
 // worldTick runs AI wars and the scripted-but-conditional world after 1939.
 func (c *Campaign) worldTick() {
+	c.farEastTick()
 	c.triggerAIWars()
 	rng := c.rng()
 	for _, w := range append([]*AIWar(nil), c.AIWars...) {
 		w.Months++
-		a, b := c.sideStrength(w.SideA), c.sideStrength(w.SideB)
+		a, b := c.sideStrength(w, w.SideA), c.sideStrength(w, w.SideB)
 		if a <= 0 || b <= 0 {
 			c.endAIWar(w, a > b)
 			continue
@@ -246,10 +258,12 @@ func (c *Campaign) worldTick() {
 		if delta > 0 && contains(w.SideB, "SOV") || delta < 0 && contains(w.SideA, "SOV") {
 			delta *= 0.5
 		}
+		delta = c.farEastWarDelta(w, delta)
 		w.Progress += delta
 		// Attrition, spread over members by size.
-		c.attrition(w.SideA, b*0.02, a)
-		c.attrition(w.SideB, a*0.02, b)
+		la, lb := c.farEastAttrition(w, b*0.02, a*0.02)
+		c.attrition(w.SideA, la, a)
+		c.attrition(w.SideB, lb, b)
 		// The front on the map follows the war, week by week.
 		w.Attacks, w.Taken = nil, nil
 		frng := rand.New(rand.NewSource(c.Seed + int64(c.Turn)*7919 + 91))
@@ -284,10 +298,10 @@ func (c *Campaign) endAIWar(w *AIWar, aWins bool) {
 	occupied := map[string]bool{}
 	stillFighting := false
 	for _, id := range losers {
-		if c.controller(id) != id {
+		if c.controller(id) != id || c.Nations[id] == nil {
 			continue
 		}
-		if remote[id] {
+		if remote[id] && !(id == "JPN" && contains(winners, "USA")) {
 			peace = append(peace, c.Nations[id].Name)
 			continue
 		}
@@ -298,7 +312,7 @@ func (c *Campaign) endAIWar(w *AIWar, aWins bool) {
 	c.settleAIWarMap(winners, losers, occupied)
 	_ = stillFighting
 	c.removeAIWar(w)
-	msg := fmt.Sprintf("The %s ends: %s prevails", w.Name, c.Nations[leader].Name)
+	msg := fmt.Sprintf("The %s ends: %s prevails", w.Name, nationLabel(c, leader))
 	if len(fallen) > 0 {
 		msg += "; " + strings.Join(fallen, ", ") + " defeated and occupied"
 	}
@@ -364,6 +378,10 @@ func (c *Campaign) occupy(id string, winners []string) {
 		if !contains(winners, "SOV") && contains(winners, c.me()) {
 			c.Control["GER"] = winners[0]
 		}
+		return
+	}
+	if id == "JPN" {
+		c.japanOccupied(winners)
 		return
 	}
 	if id == "SOV" {
@@ -453,17 +471,22 @@ func (c *Campaign) triggerAIWars() {
 		}
 	}
 	// The United States enters the war.
-	if c.me() == "USA" && !c.Date.Before(1941, 12) && c.Flags[FlagNazi] && !c.Flags["pearl_harbor"] {
+	if c.me() == "USA" && c.usEntersEurope() && c.Flags[FlagNazi] && !c.Flags["pearl_harbor"] {
 		for _, w := range c.AIWars {
 			if contains(w.SideA, "GER") && (contains(w.SideB, "GBR") || contains(w.SideB, "SOV")) {
 				c.Flags["pearl_harbor"] = true
-				c.offerJoin(w, false, "Japanese carriers have struck Pearl Harbor, and Germany declares war on the United States. "+
-					"Congress waits for the President: enter the war in Europe against Germany and its allies?")
+				text := "Japanese carriers have struck Pearl Harbor, and Germany declares war on the United States. " +
+					"Congress waits for the President: enter the war in Europe against Germany and its allies?"
+				if !c.Flags[FlagPearlHarbor] || !c.allied("GER", "JPN") {
+					text = "U-boats sink American ships in the Atlantic, and Britain and Russia are bleeding. " +
+						"Congress waits for the President: enter the war in Europe against Germany and its allies?"
+				}
+				c.offerJoin(w, false, text)
 				break
 			}
 		}
 	}
-	if !c.Date.Before(1941, 12) && c.Flags[FlagNazi] {
+	if c.me() != "USA" && c.usEntersEurope() && c.Flags[FlagNazi] {
 		for _, w := range c.AIWars {
 			if contains(w.SideA, "GER") && !contains(w.SideB, "USA") && (contains(w.SideB, "GBR") || contains(w.SideB, "SOV")) {
 				c.joinAIWar(w, "USA", false)
@@ -476,6 +499,19 @@ func (c *Campaign) triggerAIWars() {
 			pw.Allies = append(pw.Allies, "USA")
 		}
 	}
+}
+
+// usEntersEurope: the United States comes into the European war — after
+// Pearl Harbor, when Germany stands by Japan; without it, half a year later,
+// drawn in by the war in the Atlantic.
+func (c *Campaign) usEntersEurope() bool {
+	if !c.hasFarEast() {
+		return !c.Date.Before(1941, 12)
+	}
+	if c.Flags[FlagPearlHarbor] && c.allied("GER", "JPN") {
+		return true
+	}
+	return !c.Date.Before(1942, 6)
 }
 
 // barbarossa: Germany attacks the Soviet Union, through or with Poland.
@@ -541,7 +577,7 @@ type AIWarView struct {
 func (c *Campaign) WorldWars() []AIWarView {
 	out := []AIWarView{}
 	for _, w := range c.AIWars {
-		out = append(out, AIWarView{w, c.sideStrength(w.SideA), c.sideStrength(w.SideB), c.aiFront(w)})
+		out = append(out, AIWarView{w, c.sideStrength(w, w.SideA), c.sideStrength(w, w.SideB), c.aiFront(w)})
 	}
 	return out
 }
@@ -577,7 +613,7 @@ func nationLabel(c *Campaign, id string) string {
 	if n := c.Nations[id]; n != nil {
 		return n.Name
 	}
-	return map[string]string{"DAN": "Danzig", "AUT": "Austria"}[id]
+	return map[string]string{"DAN": "Danzig", "AUT": "Austria", "NLD": "the Netherlands"}[id]
 }
 
 func (c *Campaign) removeAIWar(w *AIWar) {
@@ -620,6 +656,16 @@ func (c *Campaign) fightingQuality(id string) float64 {
 		}
 	case "ITA":
 		return 0.7
+	case "JPN":
+		switch {
+		case c.Date.Before(1942, 7):
+			return 1.4 // the carriers and the jungle-trained divisions of 1941
+		case c.Date.Before(1944, 1):
+			return 1.05
+		}
+		return 0.85
+	case "CHN":
+		return 0.45
 	}
 	return 1
 }

@@ -257,7 +257,7 @@ func (c *Campaign) enemyCommitment(w *War) float64 {
 		}
 		other += weight
 	}
-	return clamp(0.9-0.8*other, 0.35, 0.9)
+	return clamp(0.9-0.8*other, 0.35, 0.9) * (1 - c.farEastShare(w.Enemy))
 }
 
 // alliedFrontSupport is what allies add directly to the Polish front.

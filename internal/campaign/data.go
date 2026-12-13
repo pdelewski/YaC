@@ -211,6 +211,17 @@ func aiMilitaryShare(id string, d Date) float64 {
 			return 0.03
 		}
 		return 0.02
+	case "JPN":
+		switch {
+		case y < 1931:
+			return 0.016 // the Washington treaty fleet
+		case y < 1937:
+			return 0.022
+		default:
+			return 0.03
+		}
+	case "CHN":
+		return 0.015 // the warlords' armies, then Nanking's
 	default:
 		return 0.02
 	}
@@ -227,6 +238,10 @@ func aiGrowthBonus(id string, d Date) float64 {
 	case "GER":
 		if d.Year >= 1933 && d.Year < 1939 {
 			return 0.03
+		}
+	case "JPN":
+		if d.Year >= 1932 && d.Year < 1941 {
+			return 0.02 // Takahashi's recovery and the war economy
 		}
 	}
 	return 0

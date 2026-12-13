@@ -31,8 +31,10 @@ const signed = (v, d = 1) => `<span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ?
 const me = () => state?.player || 'POL';
 const meInfo = () => state?.derived?.player || { id: 'POL', name: 'Poland', adjective: 'Polish', capital_city: 'Warsaw' };
 // Poland as an AI power keeps its name through loc() (a zero-width joiner).
+// Names of the states in the wars that are not nations of the game.
+const OTHER_NAMES = { NLD: 'Netherlands', DAN: 'Danzig', AUT: 'Austria' };
 const nationName = (id) => {
-    const n = state.nations[id]?.name ?? id;
+    const n = state.nations[id]?.name ?? OTHER_NAMES[id] ?? id;
     return id === 'POL' && me() !== 'POL' ? n.replace('Poland', 'Pol\u200dand') : n;
 };
 // loc rewrites UI text written for Poland for the nation played.

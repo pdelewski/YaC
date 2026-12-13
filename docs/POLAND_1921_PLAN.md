@@ -999,6 +999,48 @@ background the model actually drew.
   front on the map* (frames the densest part of the front, so Europe before
   the colonies).
 
+### The Far East (`fareast.go`)
+
+Japan and China are AI powers (the last rows of `aiRows`, so the order of
+the others is unchanged; saves without them skip all of this). Their
+history runs as the backdrop of every game, each step with conditions:
+
+- Sep 1931 Mukden: Japan takes Manchuria, the army rules in Tokyo.
+- Jul 1937 the war with China (`Theatre: "asia"`, starting at +20 for
+  Manchuria). China's depth: Japan's gains ×0.4 and a stop at +55 while
+  China has an army; China loses men at 0.4 the rate, and once the front
+  stalls both sides fight at 0.3 intensity — the quiet years of 1939–44.
+  China's own offensives go at half speed and cannot cross the sea.
+- Aug 1939 Khalkhin Gol decides north or south (Red Army Far East vs the
+  Kwantung Army); Apr 1941 the neutrality pact if Japan was beaten.
+- Sep 1940 the Tripartite Pact once Germany is at war or has beaten France
+  (an event for the German player); Japan moves into French Indochina if
+  France has fallen.
+- Jul 1941 the oil embargo (an event for the American player: *Keep
+  selling* means no Pearl Harbor), Dec 1941 Pearl Harbor and the Pacific
+  War against America, Britain and the Netherlands — or, for a Japan that
+  won at Khalkhin Gol or sees the USSR collapsing, a strike north.
+- The Pacific War: the attacker's first six months, then slow advances
+  (×0.6) to the perimeter of 1942 (+60); America and Britain bring their
+  strength over 30 months (`pacificRamp`). The home islands fall last
+  (Formosa −30, Korea −50, Japan −85). Aug 1945 the Soviet entry once
+  Germany is beaten; the American bomb ends it (`japanSurrender`), Japan
+  is occupied by America and gives back everything it took.
+- Oct 1949 the People's Republic.
+
+What it changes in Europe (`farEastShare`): the Soviet Union keeps 12% of
+its army in the Far East (8% after the pact, 5% once Japan goes south, 30%
+at war with Japan) — less of a threat to Poland, weaker against Germany;
+America (40%) and Britain (15%) split their forces between two oceans
+(`theatreShare`). The US enters the war in Europe after Pearl Harbor if
+Germany stands by Japan, otherwise in June 1942.
+
+The Asian fronts (`aifront.go`): east of 88°E, provinces weighted by
+people and riches (`asiaWeights`) rather than area, joined across narrow
+seas (`seaLinks`), one province a week, handed back only when the front
+still meets its target without it (no back and forth); in the Pacific
+America takes the islands, and China's land is left to the China war.
+
 ### Walkthrough — a recorded campaign
 
 - Two plans (`walkPlans` in `record.go`): *careful* and *nuclear*. The
