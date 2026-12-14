@@ -80,7 +80,7 @@ func (s *Server) SetupRoutes() http.Handler {
 
 	// Static files
 	fs := http.FileServer(http.Dir(s.staticPath))
-	mux.Handle("/", fs)
+	mux.Handle("/", noCache(fs))
 
 	// Wrap with CORS middleware
 	return corsMiddleware(gzipMiddleware(mux))
@@ -352,4 +352,14 @@ func (s *Server) Run(addr string) error {
 
 	log.Printf("Starting server at %s", addr)
 	return http.ListenAndServe(addr, handler)
+}
+
+// noCache makes browsers check each static file with the server before
+// using their copy (a quick 304 when it has not changed), so a new version
+// of the pages and scripts is never mixed with an old one from the cache.
+func noCache(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		next.ServeHTTP(w, r)
+	})
 }
