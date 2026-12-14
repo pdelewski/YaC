@@ -83,7 +83,7 @@ func (s *Server) SetupRoutes() http.Handler {
 	mux.Handle("/", fs)
 
 	// Wrap with CORS middleware
-	return corsMiddleware(mux)
+	return corsMiddleware(gzipMiddleware(mux))
 }
 
 // handleNewGame creates a new game

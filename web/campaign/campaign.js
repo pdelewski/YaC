@@ -598,7 +598,7 @@ function renderMilitary() {
     const doc = militaryDraft.doctrine ?? m.doctrine;
     const training = militaryDraft.training ?? Math.round(m.training_share * 100);
     let body = `<div class="doc-cards">${Object.entries(d.doctrines).map(([k, v]) => `<button class="doc-card ${k === doc ? 'on' : ''}" data-doctrine="${k}" title="${esc(v.description)}">
-        ${Art.has('doctrines', k) ? `<img src="${Art.url('doctrines', k)}" alt="">` : ''}<b>${esc(v.name)}</b><span>${esc(v.description)}</span></button>`).join('')}</div>
+        ${Art.has('doctrines', k) ? `<img loading="lazy" src="${Art.url('doctrines', k)}" alt="">` : ''}<b>${esc(v.name)}</b><span>${esc(v.description)}</span></button>`).join('')}</div>
         <input type="hidden" id="m-doctrine" value="${doc}">
         <div class="doc-train">${slider('m-training', `${icon('people', 14)} Training (share of the free money)`, training, 0, 100, 5, `${training}%`).replace('data-key="m-training"', 'id="m-training" data-key="m-training"')}
         <button id="m-policy" class="${militaryDraft.doctrine !== undefined || militaryDraft.training !== undefined ? 'ok' : ''}">Apply</button></div>
@@ -801,7 +801,7 @@ function renderIndustry() {
     let body = `<div class="goods">${d.goods.map((g) => {
         const s = ind.goods[g.id];
         const art = GOOD_ART[g.id] || g.id;
-        const pic = Art.has('goods', art) ? `<img src="${Art.url('goods', art)}" alt="">` : icon('factory', 30);
+        const pic = Art.has('goods', art) ? `<img loading="lazy" src="${Art.url('goods', art)}" alt="">` : icon('factory', 30);
         const short_ = s.satisfied < 0.999;
         return `<div class="good-tile ${short_ ? 'short' : ''}" title="${esc(g.name)}: produced ${num(s.production, 1)}, needed ${num(s.demand, 1)}${s.imports > 0.05 ? `, imported ${num(s.imports, 1)}` : ''}${s.exports > 0.05 ? `, exported ${num(s.exports, 1)}` : ''}${g.price ? ` · price ${num(g.price, 1)}` : ' · not traded'}${g.id === 'fuel' && s.military_use ? ` · the army uses ${num(s.military_use, 1)}` : ''}">
             ${pic}<div class="g-name">${esc(g.name)}</div>
@@ -828,7 +828,7 @@ function renderIndustry() {
         const movable = list.filter(([t]) => !d.plant_types.find((x) => x.id === t)?.resource);
         if (!list.length && !(p.resources || []).length) continue;
         body += `<div class="plant-prov ${held ? '' : 'occupied'}"><div class="pp-name">${esc(p.name)}${held ? '' : ' <span class="tag bad">occupied</span>'}
-            ${(p.resources || []).length ? `<span class="pp-res">${p.resources.map((r) => Art.has('goods', GOOD_ART[r] || r) ? `<img src="${Art.url('goods', GOOD_ART[r] || r)}" title="Deposits: ${esc(r)}" alt="">` : esc(r)).join('')}</span>` : ''}</div>
+            ${(p.resources || []).length ? `<span class="pp-res">${p.resources.map((r) => Art.has('goods', GOOD_ART[r] || r) ? `<img loading="lazy" src="${Art.url('goods', GOOD_ART[r] || r)}" title="Deposits: ${esc(r)}" alt="">` : esc(r)).join('')}</span>` : ''}</div>
             <div class="built-row">${list.map(([t, n]) => { const w = plantWorking(t, p);
                 return `<div class="built ${w < 0.5 ? 'idle' : ''}" title="${esc(plantName(t))}: level ${n}, ${pct(w, 0)} working">${buildingImg(t, 40)}<b>${n}</b></div>`; }).join('')}</div>
             ${held && movable.length ? `<details class="move-plant"><summary class="small">Move…</summary><div>
@@ -1119,7 +1119,7 @@ function renderArmies() {
     for (const a of d.armies) {
         const kind = armyMix(a.units)[0]?.kind;
         const art = kindArt(me(), kind);
-        const pic = art ? `<img class="unit-pic" src="${Art.url('units', art)}" alt="">` : `<span class="unit-pic fallback">${icon('helmet', 20)}</span>`;
+        const pic = art ? `<img loading="lazy" class="unit-pic" src="${Art.url('units', art)}" alt="">` : `<span class="unit-pic fallback">${icon('helmet', 20)}</span>`;
         html += `<div class="army-card ${selectedArmy === a.id ? 'selected' : ''} ${a.supplied === false ? 'cut' : ''}">${pic}
             <div class="ac-main"><div class="ac-name"><b>${esc(a.name)}</b>${a.auto ? ' <span class="tag">auto</span>' : ''}${a.supplied === false ? ' <span class="tag bad">cut off</span>' : ''}</div>
               <div class="ac-where">${icon('flag', 12)} ${esc(a.location_name)} · ${armyOrderText(a)}</div>
@@ -1369,7 +1369,7 @@ function renderArmyPanel() {
     panel.classList.remove('hidden');
     const kind = armyMix(a.units)[0]?.kind;
     const art = kindArt(me(), kind);
-    const pic = art ? `<img class="ap-pic" src="${Art.url('units', art)}" alt="">` : `<span class="ap-pic fallback">${icon('helmet', 26)}</span>`;
+    const pic = art ? `<img loading="lazy" class="ap-pic" src="${Art.url('units', art)}" alt="">` : `<span class="ap-pic fallback">${icon('helmet', 26)}</span>`;
     const types = state.derived.unit_types.filter((t) => t.branch !== 'navy' && (a.units[t.id] || 0) >= 0.05);
     const tiles = types.map((t) => `<span class="ap-unit" title="${esc(t.name)}: ${num(a.units[t.id], 1)}">${unitPic(t, 30)}<b>${num(a.units[t.id], a.units[t.id] < 10 ? 1 : 0)}</b></span>`).join('');
     const order = a.auto ? 'auto' : a.order;
@@ -1970,7 +1970,7 @@ const BRANCH_ICONS = { industry: 'factory', agriculture: 'growth', infrastructur
 // lines join them. Hover for what it does; click an available one to start.
 
 function techIcon(t, size) {
-    return Art.has('tech', t.id) ? `<img class="tech-ico" src="${Art.url('tech', t.id)}" width="${size}" height="${size}" alt="">`
+    return Art.has('tech', t.id) ? `<img loading="lazy" class="tech-ico" src="${Art.url('tech', t.id)}" width="${size}" height="${size}" alt="">`
         : `<span class="tech-ico fallback" style="width:${size}px;height:${size}px">${icon(BRANCH_ICONS[t.branch], size * 0.6)}</span>`;
 }
 
@@ -3066,7 +3066,7 @@ async function startPanel(which) {
     bindTopbar();
     initMap();
     try {
-        state = await api('');
+        state = await (window.bootState || api('')); // asked for from the page's head
         buildProposeForm();
         render();
         document.documentElement.classList.remove('booting');

@@ -9,7 +9,15 @@
     <!-- Links into the game (a walkthrough step, a tab) skip the start screen
          from the first paint; a plain visit shows it at once. -->
     <script>document.documentElement.classList.add('booting'); // the game stays hidden until the server's state is drawn
-        if (/[?&]walk=/.test(location.search) || location.hash) document.documentElement.classList.add('no-start');</script>
+        if (/[?&]walk=/.test(location.search) || location.hash) document.documentElement.classList.add('no-start');
+        // The game's state is asked for at once, while the scripts and the map still load.
+        window.bootState = fetch('/api/campaign').then(async (r) => {
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.error || r.statusText);
+            return d;
+        });
+        window.bootState.catch(() => {}); // handled where it is awaited
+    </script>
 </head>
 <body>
 <header id="topbar">
@@ -178,12 +186,16 @@
 <div id="walk-arrow" class="walk-arrow hidden"><div class="walk-arrow-label" id="walk-arrow-label"></div>
     <svg viewBox="0 0 120 60" width="96" height="48"><path d="M4 22 H80 V6 L116 30 L80 54 V38 H4 Z"/></svg></div>
 
+<div id="boot" class="boot"><div class="boot-box"><div class="boot-title">The Century of Nations</div>
+    <div class="boot-bar"><i></i></div><div class="boot-text">Loading the game…</div></div></div>
+
 <div id="start" class="start">
     <div class="start-menu">
         <div class="start-eyebrow">Grand strategy · from 1921</div>
         <h1>The Century of Nations</h1>
         <p class="start-sub">Economy, diplomacy and war — lead Poland or one of the great powers through the twentieth century.</p>
-        <button id="st-continue" class="start-btn first"><b id="st-continue-label">Continue</b><span id="st-continue-what">Loading…</span></button>
+        <button id="st-continue" class="start-btn first"><b id="st-continue-label">Continue</b><span id="st-continue-what">Loading the game…</span>
+            <span class="boot-bar small"><i></i></span></button>
         <button id="st-new" class="start-btn"><b>New game</b><span>Choose a nation, the year you take over and the kind of history</span></button>
         <button id="st-walk" class="start-btn" data-panel="walk"><b>Walkthroughs</b><span>Whole campaigns played click by click, like a tutorial</span></button>
         <button id="st-load" class="start-btn" data-panel="load"><b>Load game</b><span>Go back to a saved campaign</span></button>

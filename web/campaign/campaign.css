@@ -830,3 +830,15 @@ details.sect > summary:hover { background: rgba(212,169,74,0.07); }
 .toast { z-index: 80; }
 .no-start #start { display: none; }
 .booting #topbar, .booting main { visibility: hidden; }
+
+/* ---------- loading ---------- */
+.boot { display: none; }
+.booting.no-start .boot { display: flex; position: fixed; inset: 0; z-index: 60; align-items: center; justify-content: center; background: var(--bg); }
+.boot-box { width: 320px; text-align: center; }
+.boot-title { color: var(--accent); font-size: 26px; margin-bottom: 14px; }
+.boot-text { color: var(--muted); font-size: 13px; margin-top: 8px; }
+.boot-bar { display: block; position: relative; height: 4px; overflow: hidden; border-radius: 2px; background: rgba(212,169,74,0.18); }
+.boot-bar i { position: absolute; top: 0; bottom: 0; width: 35%; border-radius: 2px; background: var(--accent); animation: boot-slide 1.1s ease-in-out infinite; }
+.boot-bar.small { width: 100%; height: 3px; margin-top: 6px; }
+html:not(.booting) .start-btn .boot-bar { display: none; }
+@keyframes boot-slide { 0% { left: -35%; } 100% { left: 100%; } }

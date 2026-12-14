@@ -163,7 +163,7 @@ const ADVISER_NAMES = { finance: 'Treasury', diplomat: 'Foreign affairs', genera
 
 // adviserCard: a portrait and one line of advice; cls good, warn or bad.
 function adviserCard(role, text, cls = '') {
-    const pic = Art.has('portraits', role) ? `<img src="${Art.url('portraits', role)}" alt="">` : `<span class="adv-fallback">${icon('people', 26)}</span>`;
+    const pic = Art.has('portraits', role) ? `<img loading="lazy" src="${Art.url('portraits', role)}" alt="">` : `<span class="adv-fallback">${icon('people', 26)}</span>`;
     return `<div class="adviser ${cls}">${pic}<div><div class="adv-role">${ADVISER_NAMES[role] || role}</div><div class="adv-text">${text}</div></div></div>`;
 }
 
@@ -241,7 +241,7 @@ function advice(tab) {
 // ---------- buildings ----------
 
 function buildingImg(type, size, extra = '') {
-    return Art.has('buildings', type) ? `<img class="bld" src="${Art.url('buildings', type)}" width="${size}" height="${size}" alt="" ${extra}>`
+    return Art.has('buildings', type) ? `<img loading="lazy" class="bld" src="${Art.url('buildings', type)}" width="${size}" height="${size}" alt="" ${extra}>`
         : `<span class="bld fallback" style="width:${size}px;height:${size}px" ${extra}>${icon('factory', size * 0.55)}</span>`;
 }
 
@@ -274,9 +274,9 @@ function kindArt(nation, kind) {
 function unitPic(u, size) {
     const kind = (typeof armyKinds !== 'undefined' && armyKinds[u.id]) || '';
     // A generic picture of this very unit (ships, bombers) beats the nation's picture of its kind.
-    if (Art.has('units', `any_${u.id}`)) return `<img class="unit-pic" src="${Art.url('units', `any_${u.id}`)}" style="max-width:${size}px;max-height:${size * 0.8}px" alt="">`;
+    if (Art.has('units', `any_${u.id}`)) return `<img loading="lazy" class="unit-pic" src="${Art.url('units', `any_${u.id}`)}" style="max-width:${size}px;max-height:${size * 0.8}px" alt="">`;
     const key = kindArt(me(), kind);
-    if (key) return `<img class="unit-pic" src="${Art.url('units', key)}" style="max-width:${size}px;max-height:${size * 0.8}px" alt="">`;
+    if (key) return `<img loading="lazy" class="unit-pic" src="${Art.url('units', key)}" style="max-width:${size}px;max-height:${size * 0.8}px" alt="">`;
     return `<span class="unit-pic fallback" style="width:${size}px;height:${size * 0.8}px">${icon(u.branch === 'navy' ? 'anchor' : UNIT_KIND_ICON[kind] || 'helmet', size * 0.45)}</span>`;
 }
 
