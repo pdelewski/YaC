@@ -101,6 +101,11 @@ var japanSea = &seaPlan{
 	},
 }
 
+// landingOdds: the odds the walkthrough waits for — a landing is one
+// throw: at 1.8:1 it gets ashore more often than not, and a failure costs
+// a sixth of the army.
+const landingOdds = 1.8
+
 // seaOps: the month's work of the sea war — fleets, then landings.
 func (r *recorder) seaOps(p *seaPlan) {
 	c := r.c
@@ -154,11 +159,11 @@ func (r *recorder) seaOps(p *seaPlan) {
 			continue
 		}
 		fc := c.landingForecast(a, t)
-		if fc.Odds < 1.3 && !strings.Contains(strings.Join(fc.Factors, " "), "first wave") {
+		if fc.Odds < landingOdds && fc.Odds >= 0.5 && !strings.Contains(strings.Join(fc.Factors, " "), "first wave") {
 			r.reinforce(a, op)
 			fc = c.landingForecast(a, t)
 		}
-		if fc.Odds < 1.3 {
+		if fc.Odds < landingOdds {
 			if r.done["wait:"+op.region+":"+fmt.Sprint(c.Date.Year*12+c.Date.Month-6)] {
 				r.done["op:"+op.region] = true // half a year without a chance: the plan is shelved
 				r.decided("%s is called off: half a year on, the odds for %s are still %.2f:1.", titleCase(op.name), op.region, fc.Odds)
@@ -172,7 +177,7 @@ func (r *recorder) seaOps(p *seaPlan) {
 		if c.OrderArmy(a.ID, OrderLand, t, false) == nil {
 			r.click(pre, "Map → "+a.Name, "map", op.region, WalkClick{Target: "#map-canvas",
 				Action: fmt.Sprintf("Select <b>%s</b> on the map, then click <b>%s</b> (🚢 land here)", htmlEsc(a.Name), op.region),
-				Why:    fmt.Sprintf("%s The %s holds the %s; the forecast gives %.1f:1 and a %.0f%% chance a week.", op.why, f.Name, zoneName(zone), fc.Odds, fc.Chance*100)})
+				Why:    fmt.Sprintf("%s The %s holds the %s; the forecast gives %.1f:1, a %.0f%% chance of getting ashore.", op.why, f.Name, zoneName(zone), fc.Odds, fc.Chance*100)})
 			r.decided("%s: %s lands in %s.", op.name, a.Name, op.region)
 			r.done["landing:"+a.ID] = true
 			r.landing[a.ID] = op

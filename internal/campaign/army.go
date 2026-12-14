@@ -1067,6 +1067,15 @@ func (c *Campaign) depthFromPoland() map[int]int {
 			queue = append(queue, r)
 		}
 	}
+	if !c.polish() {
+		// A beachhead overseas is supplied by sea: its depth runs from the beach.
+		for r := range c.overseasSet() {
+			if _, seen := d[r]; !seen && len(c.Regions[r].Zones) > 0 && c.regionController(r) == c.me() {
+				d[r] = 0
+				queue = append(queue, r)
+			}
+		}
+	}
 	for len(queue) > 0 {
 		r := queue[0]
 		queue = queue[1:]

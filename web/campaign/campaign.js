@@ -1245,8 +1245,9 @@ function forecastFor(a, r) {
     return (a.forecasts || []).find((f) => f.target === r);
 }
 
-function forecastLine(f) {
-    const cls = f.odds >= 1.3 ? 'pos' : f.odds > 1.12 ? '' : 'neg';
+function forecastLine(f, landing) {
+    const cls = f.odds >= (landing ? 1.7 : 1.3) ? 'pos' : f.odds > 1.12 ? '' : 'neg';
+    if (landing) return `odds <b class="${cls}">${num(f.odds, 2)}:1</b> · chance of getting ashore <b class="${cls}">${Math.round(f.chance * 100)}%</b> · a failure costs ~${num(f.loss * 100 + 15, 0)}% of the army`;
     return `odds <b class="${cls}">${num(f.odds, 2)}:1</b> · chance this week <b class="${cls}">${Math.round(f.chance * 100)}%</b> · losses ~${num(f.loss * 100, 1)}%/week`;
 }
 
@@ -1331,7 +1332,7 @@ function hoverAction(info) {
     if ((a.airdrop_options || []).includes(r)) return `<br><b class="neg">Click: 🪂 airdrop${est}</b>`;
     if ((a.landing_options || []).includes(r)) {
         const f = forecastFor(a, r);
-        return `<br><b class="neg">Click: 🚢 land here</b>${f ? (f.odds ? `<br>${forecastLine(f)}` : '') + `<br><i>${esc(f.advice || '')}</i>` : est}`;
+        return `<br><b class="neg">Click: 🚢 land here</b>${f ? (f.odds ? `<br>${forecastLine(f, true)}` : '') + `<br><i>${esc(f.advice || '')}</i>` : est}`;
     }
     if ((a.ship_options || []).includes(r)) return '<br><b class="pos">Click: ⛴ ship the army here by sea</b>';
     if (regionController(r) === me()) return '<br><b>Click: move here</b>';

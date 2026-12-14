@@ -419,6 +419,8 @@ func (c *Campaign) landingForecast(a *Army, t int) AttackForecast {
 	switch {
 	case f.Odds >= 2:
 		f.Advice = "Good odds: the beachhead should hold."
+	case f.Odds >= 1.7:
+		f.Advice = "Better than even: one landing in two or more gets ashore. A failure costs a sixth of the army."
 	case f.Odds >= 1.2:
 		f.Advice = "A gamble: a failed landing costs a sixth of the army. More warships off the beach, or carriers, would carry a stronger first wave."
 	default:
