@@ -128,6 +128,7 @@ type Campaign struct {
 	Air        AirState           `json:"air"`
 	Fleets     []*Fleet           `json:"fleets,omitempty"`
 	Navies     map[string]float64 `json:"navies,omitempty"`
+	Struck     map[string]float64 `json:"struck,omitempty"` // nation:zone → share of its ships there put out of action by a carrier strike
 	SeaControl map[string]string  `json:"sea_control,omitempty"`
 	SeaBattles []SeaBattle        `json:"sea_battles,omitempty"`
 	// FortLines: the historical fortifications standing this month (for the

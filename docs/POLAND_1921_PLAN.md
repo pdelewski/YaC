@@ -664,6 +664,16 @@ government-in-exile play after capitulation.
   1939, Pact of Steel) and `italyEntersWar` bring Italy into a German
   player's war; `jointArmistice` ends the allies' wars with the enemy too.
   A remote great power's unconditional surrender ends our war with it.
+- Carrier strikes (`strike.go`, `FleetStrike`): a fleet with carriers sails
+  (three zones a month, in peace too) to a zone where a foreign navy is
+  based; on arrival its aircraft attack it. If we are at peace the strike
+  starts the war (`goToWar`; Japan striking America after the embargo:
+  `japanStrikesSouth`, the Hull note dropped); a surprise also in the first
+  four weeks of a war we started. Hit = min(60%, carrier power × 0.5 ×
+  luck / ships there), kept in `Struck` (nation:zone, ×0.93 a month; the
+  American Pacific fleet as `USA:pacific`, which `usPacificFleet` turns
+  into the recovery ramp — no strike, no loss). Without surprise it is a
+  battle. The striking force returns to where it sailed from.
 - Walkthroughs (`walkops.go`): a nation's `seaPlan` forms fleets after
   its war begins and runs landing operations in history's order, never
   before their month, one at a time per fleet: sail the fleet off the

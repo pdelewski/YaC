@@ -870,7 +870,7 @@ function syncIndustryMap() {
 }
 
 const ORDER_NAMES = { hold: 'Hold', delay: 'Fighting retreat', move: 'Move', attack: 'Attack', land: 'Landing', airdrop: 'Airdrop', ship: 'By sea' };
-const FLEET_ORDER_NAMES = { hold: 'Hold the zone', move: 'Sail', raid: 'Raid shipping', bombard: 'Bombard' };
+const FLEET_ORDER_NAMES = { hold: 'Hold the zone', move: 'Sail', raid: 'Raid shipping', bombard: 'Bombard', strike: 'Strike' };
 let selectedArmy = null;
 let selectedFleet = null;
 let openFleet = null;
@@ -949,7 +949,7 @@ function renderNavy() {
         <span class="chip ${nv.home_port ? '' : 'bad'}" title="The fleet's base">${icon('anchor', 14)}<span>Home port</span><b>${esc(nv.home_port || 'none')}</b></span>
         <span class="chip" title="Shipyards build warships without the 40% import premium">${icon('factory', 14)}<span>Shipyards</span><b>${nv.shipyards}</b></span>
         ${atWar ? `<span class="chip ${nv.sea_lane ? 'good' : 'bad'}" title="Imports by sea">${icon('globe', 14)}<span>Sea lane to Gdynia</span><b>${nv.sea_lane ? 'open' : 'closed'}</b></span>` : ''}
-        ${helpTip('Build destroyers, submarines and — with Naval Aviation — aircraft carriers in Forces. Carriers strike first in a battle at sea, cover landings from the air and bomb the coast. Form a fleet from the ships in port and command it here or on the map: click the fleet, then a sea to sail there or an enemy coast to bombard it. A fleet holding a zone keeps it for our shipping, supplies troops ashore and lets armies in a Polish port land on an enemy coast there.')}</div>
+        ${helpTip('Build destroyers, submarines and — with Naval Aviation — aircraft carriers in Forces. Carriers strike first in a battle at sea, cover landings from the air and bomb the coast. Form a fleet from the ships in port and command it here or on the map: click the fleet, then a sea to sail there or an enemy coast to bombard it. Strike sends the carriers against a foreign fleet base: as the opening blow of a war we start, the ships are caught at anchor. A fleet holding a zone keeps it for our shipping, supplies troops ashore and lets armies in a Polish port land on an enemy coast there.')}</div>
         <div class="in-port">${icon('anchor', 14)} In port: ${shipTiles(nv.port)}
           ${Object.keys(nv.port).length && nv.home_port ? `<span class="new-fleet"><input id="fleet-name" placeholder="Fleet name" maxlength="40">${(nv.port_zones || []).length > 1 ? `<select id="fleet-zone" title="The port it forms in">${nv.port_zones.map((z) => `<option value="${z.id}" ${z.id === nv.home_zone ? 'selected' : ''}>${esc(z.name)}</option>`).join('')}</select>` : ''}<button id="fleet-create" class="small">Form a fleet</button></span>` : ''}</div>`;
 
@@ -1023,6 +1023,8 @@ function bindNavy(tab) {
     tab.querySelectorAll('[data-fo-set]').forEach((b) => b.onclick = () => { fleetDraft[b.dataset.foSet] = b.dataset.value; renderMilitary(); });
     tab.querySelectorAll('[data-fo-apply]').forEach((b) => b.onclick = () => {
         const id = b.dataset.foApply;
+        const order = tab.querySelector(`[data-fo-order="${id}"]`).value;
+        if (order === 'strike' && !confirm('A surprise strike is an act of war: if we are at peace with the navy based there, the war begins when the carriers arrive. Give the order?')) return;
         act('/fleet/order', { id, order: tab.querySelector(`[data-fo-order="${id}"]`).value,
             zone: tab.querySelector(`[data-fo-zone="${id}"]`).value, region: parseInt(tab.querySelector(`[data-fo-region="${id}"]`).value, 10) || 0 });
     });
@@ -2063,7 +2065,7 @@ const AIR_ICONS = { front: 'sword', defend: 'stability', support: 'helmet', stra
 
 const AIR_SHORT = { front: 'Over the front', defend: 'Defend cities', support: 'Support the army', strategic: 'Strategic bombing', naval: 'Strike fleets', reserve: 'Reserve' };
 
-const FLEET_ORDER_ICONS = { hold: 'anchor', move: 'globe', raid: 'sword', bombard: 'factory' };
+const FLEET_ORDER_ICONS = { hold: 'anchor', move: 'globe', raid: 'sword', bombard: 'factory', strike: 'plane' };
 
 // shipTiles: the ships of a fleet or of the port as small pictures with counts.
 
@@ -2466,7 +2468,7 @@ function syncMapFx() {
         }
     }
     for (const b of state.sea_battles || []) {
-        if (b.kind === 'battle' || b.kind === 'raid') battles.push({ x: b.x, y: b.y, intensity: b.kind === 'battle' ? 1 : 0.4, sea: true });
+        if (b.kind === 'battle' || b.kind === 'raid' || b.kind === 'strike') battles.push({ x: b.x, y: b.y, intensity: b.kind === 'raid' ? 0.4 : 1, sea: true });
     }
     for (const w of state.derived.world_wars || []) {
         const hit = new Set((w.attacks || []).map(([, to]) => to));
@@ -2554,7 +2556,7 @@ function mapNews(prev, cur) {
     }
     // At sea: battles, raids, landings and airdrops.
     for (const b of cur.sea_battles || []) {
-        const icon = { battle: '⚓', raid: '🌊', landing: '🚢', airdrop: '🪂' }[b.kind] || '⚓';
+        const icon = { battle: '⚓', raid: '🌊', landing: '🚢', airdrop: '🪂', strike: '✈' }[b.kind] || '⚓';
         const what = { battle: `Naval battle in the ${b.name}${b.won ? ' — won' : ' — lost'}`, raid: `Raiders in the ${b.name}`,
             landing: `Landing in ${b.name}${b.won ? ' — ashore' : ' — thrown back'}`, airdrop: `Airdrop on ${b.name}${b.won ? ' — taken' : ' — failed'}` }[b.kind];
         items.push({ x: b.x, y: b.y, icon, text: what, color: b.won ? '#7fc4ff' : '#e06a5a' });

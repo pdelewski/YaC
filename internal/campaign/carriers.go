@@ -145,6 +145,9 @@ func (c *Campaign) usPacificFleet(zone string) float64 {
 	if !pacificZones[zone] || !c.Flags[FlagPearlHarbor] || !c.japanPlayed() {
 		return 1
 	}
+	// What the Japanese carriers left of the battle line at Pearl Harbor
+	// (nothing struck, nothing lost), then the shipyards' recovery.
+	left := 1 - c.Struck["USA:pacific"]
 	y := float64(c.Date.Year) + float64(c.Date.Month-1)/12
-	return clamp(0.4+0.45*(y-1942), 0.4, 1.4)
+	return clamp(left+0.45*math.Max(0, y-1942), left, 1.4)
 }

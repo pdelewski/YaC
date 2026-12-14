@@ -395,9 +395,9 @@ var japaneseEvents = []Event{
 			return c.Flags[FlagEmbargo] && !c.Flags[FlagPearlHarbor] && !c.AtWar("USA") && c.controller("USA") == "USA"
 		},
 		Text: "The talks in Washington end with a note from Secretary Hull: Japan must withdraw all its forces from China and Indochina and recognise Chiang's government. " +
-			"In Hitokappu Bay the carriers of the Kidō Butai are ready to sail for Hawaii.",
+			"In Hitokappu Bay the carriers of the Kidō Butai are ready to sail for Hawaii: a fleet with carriers ordered to strike the Hawaiian Waters (Navy, Strike) — before this choice, or in the first month of the war — catches the American battle line at anchor.",
 		Choices: []EventChoice{
-			{Label: "Strike: Pearl Harbor and the south", Effect: "War with America, Britain and the Netherlands; the Dutch East Indies and their oil are seized in the first months",
+			{Label: "War: the south, and Pearl Harbor", Effect: "War with America, Britain and the Netherlands; the Dutch East Indies and their oil are seized in the first months. Pearl Harbor is the carriers' work: strike in the first month, or the American fleet is on alert",
 				apply: func(c *Campaign) { c.japanStrikesSouth() }},
 			{Label: "Accept: leave China and Indochina", Effect: "Peace with China, Indochina given back, the embargo is lifted; army loyalty −30, stability −10",
 				apply: func(c *Campaign) { c.japanAcceptsHullNote() }},
@@ -431,7 +431,7 @@ func (c *Campaign) japanTakesManchuria() {
 // japanStrikesSouth: Pearl Harbor. The Indies fall with Malaya's flank.
 func (c *Campaign) japanStrikesSouth() {
 	c.Flags[FlagPearlHarbor] = true
-	c.logf("war", "Japanese carriers strike the American fleet at Pearl Harbor; troops land in Malaya and the Philippines.")
+	c.logf("war", "Japan goes to war with America, Britain and the Netherlands: troops land in Malaya and the Philippines.")
 	for _, id := range []string{"USA", "GBR"} {
 		if c.controller(id) == id && !c.AtWar(id) && !c.allied(c.me(), id) {
 			c.startWar(id, true)

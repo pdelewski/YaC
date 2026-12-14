@@ -25,6 +25,12 @@ type seaPlan struct {
 	fleets []seaFleet
 	ops    []landingOp
 	ready  func(c *Campaign) bool // when the sea war begins (default: at war)
+	strike *strikeOp              // a carrier strike at the outset
+}
+
+// strikeOp: a surprise strike on an enemy fleet base.
+type strikeOp struct {
+	fleet, zone, name, why string
 }
 
 // seaFleet: a fleet the walkthrough forms after the war begins.
@@ -77,6 +83,8 @@ var japanSea = &seaPlan{
 		{name: "Kidō Butai", port: "pacific_w", share: map[string]float64{"carrier": 1, "destroyer": 1, "submarine": 1},
 			why: "The rest is the carrier striking force that hit Pearl Harbor. It must finish the American fleet before America's shipyards replace it."},
 	},
+	strike: &strikeOp{fleet: "Kidō Butai", zone: "hawaii", name: "Pearl Harbor",
+		why: "Six carriers, 400 aircraft: the American battle line lies at anchor in Pearl Harbor. Struck in the first month of the war, before it is on alert, it can be sunk in the harbour — and America will need a year and more to come back across the Pacific. Japan has that year to take the south."},
 	ops: []landingOp{
 		{region: "Malaya", from: Date{1941, 12}, name: "the landings in Malaya", fleet: "Southern Force",
 			why:  "Kota Bharu, as on 8 December 1941: Malaya leads to Singapore, Britain's fortress in the East, and to the oil and rubber of the south.",
@@ -102,6 +110,7 @@ func (r *recorder) seaOps(p *seaPlan) {
 	r.reportLandings(p)
 	r.handOver()
 	r.formFleets(p)
+	r.carrierStrikeOp(p)
 	busy := map[string]bool{} // one operation at a time for each fleet
 	for _, op := range p.ops {
 		if busy[op.fleet] {
@@ -429,4 +438,27 @@ func (r *recorder) handOver() {
 		}
 	}
 	r.ferried = keep
+}
+
+// carrierStrikeOp: the plan's carrier strike, ordered once.
+func (r *recorder) carrierStrikeOp(p *seaPlan) {
+	c := r.c
+	s := p.strike
+	if s == nil || r.done["strike:"+s.zone] {
+		return
+	}
+	f := r.fleetNamed(s.fleet)
+	if f == nil {
+		return
+	}
+	r.done["strike:"+s.zone] = true
+	pre := r.capture()
+	if err := c.OrderFleet(f.ID, FleetStrike, s.zone, 0); err != nil {
+		r.decided("%s cannot strike: %s", s.fleet, err.Error())
+		return
+	}
+	r.click(pre, "Military tab · Navy · "+f.Name, "military", "", WalkClick{Target: fmt.Sprintf(`#tab-military [data-fleet-edit="%s"]`, f.ID),
+		Action: fmt.Sprintf("Click <b>Command</b> on the %s, choose <b>Strike</b>, the sea <b>%s</b>, and <b>Give the order</b>", htmlEsc(f.Name), zoneName(s.zone)),
+		Why:    s.why})
+	r.decided("%s: the %s sails to strike the %s.", s.name, f.Name, zoneName(s.zone))
 }

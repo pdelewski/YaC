@@ -192,7 +192,13 @@ func japaneseSteps(r *recorder) {
 	case r.at(1942, 1):
 		text := `<p>January 1942. `
 		if c.Flags[FlagPearlHarbor] {
-			text = `<p>The carriers have struck Pearl Harbor, and the army is landing in Malaya, the Philippines and the Dutch East Indies. Japan must win quickly: America's industry is many times ours. `
+			text = `<p>The Hull note was answered with war, and the army is landing in Malaya, the Philippines and the Dutch East Indies. `
+			if h := c.Struck["USA:pacific"]; h > 0 {
+				text += fmt.Sprintf(`The Kidō Butai sailed in the first days of the war and its aircraft caught the American battle line at anchor in Pearl Harbor: %.0f%% of the ships there sunk or crippled. America's shipyards will need a year to make up the loss — that year is Japan's. `, h*100)
+			} else {
+				text += `The carriers never struck Pearl Harbor: the American fleet is intact and on alert. `
+			}
+			text += `Japan must win quickly: America's industry is many times ours. `
 		}
 		r.warStep("pacific", "The Pacific War", text+r.forces()+`</p>`, `<p>January 1942: Japan is at peace.`+r.fallen()+` `+r.forces()+`</p>`)
 	case r.at(1942, 8):

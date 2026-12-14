@@ -190,6 +190,7 @@ var FleetOrders = map[string]string{
 	FleetMove:    "Sail to another zone (three zones a month).",
 	FleetRaid:    "Raid enemy shipping in the zone: submarines sink cargo and avoid battle unless the enemy is overwhelming.",
 	FleetBombard: "Bombard an enemy coastal province in the zone: supports landings and attacks there and wears down its defenders.",
+	FleetStrike:  "Surprise strike: the carriers sail to a foreign fleet base in the zone and their aircraft attack the ships there, then turn for home. As the act that starts a war — or in the first month of a war we started — the ships are caught at anchor; later the enemy is on alert and it is a battle. Needs aircraft carriers.",
 }
 
 // Fleet is a group of warships under one command.
@@ -201,6 +202,8 @@ type Fleet struct {
 	Order    string             `json:"order"`
 	Target   string             `json:"target,omitempty"` // zone to sail to
 	Region   int                `json:"region,omitempty"` // province to bombard
+	Victim   string             `json:"victim,omitempty"` // the navy a strike is sent against
+	From     string             `json:"from,omitempty"`   // where a striking force returns to
 	Report   string             `json:"report,omitempty"`
 	Strength float64            `json:"strength"`
 }
@@ -397,6 +400,10 @@ func (c *Campaign) OrderFleet(id, order, zone string, region int) error {
 		if len(c.Wars) == 0 {
 			f.Zone, f.Target, order = zone, "", FleetHold // peacetime: there this month
 		}
+	case FleetStrike:
+		if err := c.strikeOrder(f, zone); err != nil {
+			return err
+		}
 	case FleetBombard:
 		if region <= 0 || region >= len(c.Regions) || !c.AtWar(c.regionController(region)) {
 			return &ActionError{"Bombard an enemy-held province."}
@@ -504,9 +511,9 @@ func (c *Campaign) presence(id, zone string) float64 {
 		if total == 0 {
 			return 0
 		}
-		return c.invasionFleet(id, zone, c.navy(id)*cnt[zone]/total)
+		return c.invasionFleet(id, zone, c.navy(id)*cnt[zone]/total*(1-c.struck(id, zone)))
 	}
-	p := c.navy(id) * w[zone]
+	p := c.navy(id) * w[zone] * (1 - c.struck(id, zone))
 	if id == "USA" {
 		p *= c.usPacificFleet(zone)
 	}
@@ -550,12 +557,13 @@ func (c *Campaign) navalMonth() {
 	c.SeaBattles = nil
 	c.bombard = map[int]float64{}
 	c.syncFleets()
-	steps := 3
-	if len(c.Wars) == 0 {
-		steps = 99
-	}
+	c.repairs()
 	for _, f := range c.Fleets {
 		f.Report = ""
+		steps := 3
+		if len(c.Wars) == 0 && f.Order != FleetStrike {
+			steps = 99 // in peace a fleet is there at once; a striking force sails unseen
+		}
 		if f.Target != "" {
 			p := zonePath(f.Zone, f.Target)
 			switch {
@@ -581,6 +589,7 @@ func (c *Campaign) navalMonth() {
 			}
 		}
 	}
+	struck := c.carrierStrikes(rng) // may start a war
 	if len(c.Wars) == 0 {
 		c.SeaControl = nil
 		return
@@ -588,7 +597,9 @@ func (c *Campaign) navalMonth() {
 	c.SeaControl = map[string]string{}
 	byZone := map[string][]*Fleet{}
 	for _, f := range c.Fleets {
-		byZone[f.Zone] = append(byZone[f.Zone], f)
+		if !struck[f] {
+			byZone[f.Zone] = append(byZone[f.Zone], f)
+		}
 	}
 	for _, z := range seaZones {
 		E, enemies := c.enemyPresence(z.ID)

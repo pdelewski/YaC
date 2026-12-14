@@ -113,8 +113,18 @@ asks for an earlier date.
   warships off the beach can cover; hovering a beach shows the odds, the
   chance and advice. An enemy defends its homeland with its reserves, so a
   landing in Britain or Japan needs far more than one in their colonies.
-  Pearl Harbor sinks part of the American fleet; Italy enters the war at
-  Germany's side when France is falling; an armistice covers our allies.
+  Italy enters the war at Germany's side when France is falling; an
+  armistice covers our allies.
+- **Carrier strikes**: a fleet with aircraft carriers ordered to **Strike**
+  sails unseen to a foreign fleet base and its aircraft attack the ships
+  there, then turn for home. As the act that starts a war — or in the first
+  month of a war we started — the ships are caught at anchor (up to 60% of
+  them out of action, repaired over the following year); later the enemy
+  is on alert and it is a battle. Pearl Harbor is such an operation: as
+  Japan, send the Kidō Butai to the Hawaiian Waters — before the Hull note
+  (the strike starts the war and the move south) or in the war's first
+  month. Without it the American fleet enters the war intact. Playing
+  America, a computer Japan's strike costs part of the fleet.
 - **Air force**: missions instead of counters. Fighters fight for the sky
   over the fronts (control of the sky makes the enemy weaker or stronger on
   the ground) or defend Polish cities with the anti-aircraft regiments;
