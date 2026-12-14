@@ -3024,6 +3024,7 @@ function showStart(panel) {
     $('st-continue-label').textContent = started ? 'Continue' : 'Play';
     $('st-continue-what').textContent = started ? `${what} — the game in progress`
         : `${what}: the first month${me() === 'POL' ? ', with a short tour' : ''}`;
+    document.documentElement.classList.remove('no-start');
     $('start').classList.remove('hidden');
     startPanel(panel || null);
 }
@@ -3068,6 +3069,7 @@ async function startPanel(which) {
         state = await api('');
         buildProposeForm();
         render();
+        document.documentElement.classList.remove('booting');
         Art.ready.then(() => render()); // pictures once their lists are in
         const tabBtn = document.querySelector(`.tabs [data-tab="${location.hash.slice(1)}"]`);
         if (tabBtn) tabBtn.click();
@@ -3075,8 +3077,10 @@ async function startPanel(which) {
         const walkAt = parseInt(q.get('walk'), 10);
         if (walkAt > 0) startWalkthrough(walkAt, q.get('plan') || 'careful');
         else if (location.hash === '#report') showReport();
-        else if (!location.hash) showStart(); // a plain visit opens on the start screen
+        else if (!location.hash) showStart(); // a plain visit opens on the start screen (shown from the first paint)
+        if (walkAt > 0 || location.hash) hideStart();
     } catch (e) {
+        document.documentElement.classList.remove('booting');
         toast('Cannot reach the server: ' + e.message);
     }
 })();
