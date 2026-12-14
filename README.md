@@ -19,7 +19,9 @@ A web-based, single-player strategy game inspired by Civilization 1 (1991), buil
 ## Campaign mode: Poland 1921
 
 A second, separate game mode at [http://localhost:8888/campaign/](http://localhost:8888/campaign/)
-(also linked from the start screen): a turn-based grand-strategy sim that
+(also linked from the start screen; it opens on a start screen of its own — continue
+the game in progress, start a new one, watch a walkthrough, load a save or take
+the tour, and ☰ → Main menu leads back to it): a turn-based grand-strategy sim that
 starts in Poland in January 1921 and lasts as long as Poland survives. One
 turn is one month. It is built to test alternative strategies: a modern
 economy and science (up to a Polish atomic bomb), an alliance with France,

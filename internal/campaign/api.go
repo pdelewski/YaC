@@ -928,7 +928,7 @@ func (h *Handler) save(r *http.Request) (interface{}, error) {
 	if err := os.MkdirAll(h.savesPath, 0o755); err != nil {
 		return nil, err
 	}
-	name := savePrefix + h.c.Date.String() + "_" + time.Now().Format("2006-01-02_15-04-05") + ".json"
+	name := savePrefix + h.c.me() + "_" + h.c.Date.String() + "_" + time.Now().Format("2006-01-02_15-04-05") + ".json"
 	name = strings.ReplaceAll(name, " ", "-")
 	data, err := json.Marshal(h.c)
 	if err != nil {
@@ -945,14 +945,41 @@ func (h *Handler) listSaves(r *http.Request) (interface{}, error) {
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
-	names := []string{}
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasPrefix(e.Name(), savePrefix) && strings.HasSuffix(e.Name(), ".json") {
-			names = append(names, e.Name())
-		}
+	// Each save: the nation and month it holds (from its name), and when it
+	// was saved; the newest first.
+	type saveInfo struct {
+		File   string `json:"file"`
+		Nation string `json:"nation,omitempty"`
+		Date   string `json:"date"`
+		Saved  string `json:"saved"`
+		t      time.Time
 	}
-	sort.Sort(sort.Reverse(sort.StringSlice(names)))
-	return map[string][]string{"saves": names}, nil
+	list := []saveInfo{}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), savePrefix) || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		si := saveInfo{File: e.Name()}
+		if fi, err := e.Info(); err == nil {
+			si.t = fi.ModTime()
+			si.Saved = si.t.Format("2006-01-02 15:04")
+		}
+		// campaign_[NAT_]Mon-YYYY_stamp.json
+		parts := strings.Split(strings.TrimPrefix(e.Name(), savePrefix), "_")
+		if len(parts) > 0 && len(parts[0]) == 3 && strings.ToUpper(parts[0]) == parts[0] {
+			si.Nation, parts = parts[0], parts[1:]
+		}
+		if len(parts) > 0 {
+			si.Date = strings.ReplaceAll(parts[0], "-", " ")
+		}
+		list = append(list, si)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].t.After(list[j].t) })
+	names := make([]string, len(list))
+	for i, si := range list {
+		names[i] = si.File
+	}
+	return map[string]any{"saves": names, "details": list}, nil
 }
 
 func (h *Handler) load(r *http.Request) (interface{}, error) {

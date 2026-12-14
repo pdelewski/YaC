@@ -250,6 +250,7 @@ var sets = []*set{
 		{"war", "an army staff room: a large map table with unit counters, telephones, field radios and officers seen from behind"},
 		{"research", "a university laboratory with blackboards of formulas, glassware, a radio set and books"},
 		{"world", "an embassy reception hall with a large globe, maps on the walls and diplomats talking in small groups"},
+		{"title", "a sweeping panorama of Europe between the wars at dusk: a river port city with steamships and cranes on the left, factory chimneys and a railway viaduct with a steam train in the middle, a column of soldiers and lorries on a country road and biplanes in a glowing sky on the right; the left third of the picture darker and calmer, for a menu over it"},
 		{"charts", "a statistics office: long tables with ledgers, hand-drawn line graphs and bar charts pinned to the walls, a mechanical calculator, clerks seen from behind"},
 	}},
 

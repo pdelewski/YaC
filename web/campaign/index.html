@@ -19,6 +19,7 @@
         <div class="menu-wrap">
             <button id="btn-menu" class="icon-btn" title="Game menu"></button>
             <div id="game-menu" class="game-menu hidden">
+                <button id="btn-main">Main menu</button>
                 <button id="btn-walk">Walkthrough</button>
                 <button id="btn-help">How to play</button>
                 <button id="btn-save">Save</button>
@@ -171,6 +172,20 @@
 </div>
 <div id="walk-arrow" class="walk-arrow hidden"><div class="walk-arrow-label" id="walk-arrow-label"></div>
     <svg viewBox="0 0 120 60" width="96" height="48"><path d="M4 22 H80 V6 L116 30 L80 54 V38 H4 Z"/></svg></div>
+
+<div id="start" class="start hidden">
+    <div class="start-menu">
+        <h1>Poland 1921</h1>
+        <p class="start-sub">Economy, diplomacy and war from 1921 on — as Poland or as one of the great powers.</p>
+        <button id="st-continue" class="start-btn first"><b id="st-continue-label">Continue</b><span id="st-continue-what"></span></button>
+        <button id="st-new" class="start-btn"><b>New game</b><span>Choose a nation, the year you take over and the kind of history</span></button>
+        <button id="st-walk" class="start-btn" data-panel="walk"><b>Walkthroughs</b><span>Whole campaigns played click by click, like a tutorial</span></button>
+        <button id="st-load" class="start-btn" data-panel="load"><b>Load game</b><span>Go back to a saved campaign</span></button>
+        <button id="st-help" class="start-btn"><b>How to play</b><span>A short tour of the screens</span></button>
+        <a href="../" class="start-link">Classic mode ›</a>
+    </div>
+    <div id="start-panel" class="start-panel hidden"></div>
+</div>
 
 <div id="toast" class="toast hidden"></div>
 

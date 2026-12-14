@@ -2915,6 +2915,18 @@ function bindTopbar() {
     $('btn-end-week').onclick = () => act('/endweek', {});
     $('btn-report').onclick = showReport;
     $('btn-walk').onclick = () => startWalkthrough();
+    $('btn-main').onclick = () => showStart();
+    $('st-continue').onclick = () => {
+        hideStart();
+        if ((state?.turn || 0) === 0 && $('walk').classList.contains('hidden')) startTutorial(false);
+    };
+    $('st-new').onclick = () => $('btn-new').click();
+    $('st-help').onclick = () => {
+        if (me() !== 'POL') { toast('The tour shows Poland\'s screens: start a new game as Poland, or watch a walkthrough of your nation.'); return; }
+        hideStart(); startTutorial(true);
+    };
+    document.querySelectorAll('.start-btn[data-panel]').forEach((b) => b.onclick = () =>
+        startPanel(b.classList.contains('on') ? null : b.dataset.panel));
     $('walk-prev').onclick = () => { stopWalkAuto(); showWalkStep(walk.i - 1); };
     $('walk-next').onclick = () => { stopWalkAuto(); showWalkStep(walk.i + 1); };
     $('walk-prev-hl').onclick = () => { stopWalkAuto(); walkJump(-1, 'highlight'); };
@@ -2951,6 +2963,7 @@ function bindTopbar() {
                 <span>${esc(s.summary)}</span></button>`).join('')}</div>` : '';
             $('newgame-starts').querySelectorAll('[data-start]').forEach((b) => b.onclick = async () => {
                 $('newgame').classList.add('hidden');
+                hideStart();
                 budgetDraft = null;
                 closeWalkthrough();
                 toast('Preparing the turning point: the campaign is played up to it (a few seconds, the first time only)…');
@@ -2962,6 +2975,7 @@ function bindTopbar() {
     $('newgame-cancel').onclick = () => $('newgame').classList.add('hidden');
     document.querySelectorAll('#newgame [data-free]').forEach((b) => b.onclick = async () => {
         $('newgame').classList.add('hidden');
+        hideStart();
         budgetDraft = null;
         const nation = document.querySelector('#newgame input[name=nation]:checked')?.value || 'POL';
         const [year, month] = ($('newgame-date').value || '1921-1').split('-').map(Number);
@@ -2975,15 +2989,7 @@ function bindTopbar() {
         const r = await act('/save', {});
         if (r) toast(`Saved as ${r.filename}`);
     };
-    $('btn-load').onclick = async () => {
-        const r = await act('/saves');
-        if (!r) return;
-        if (!r.saves.length) { toast('No campaign saves yet.'); return; }
-        const list = r.saves.slice(0, 15).map((s, i) => `${i + 1}. ${s}`).join('\n');
-        const pick = prompt(`Load which save?\n${list}`, '1');
-        const idx = parseInt(pick, 10) - 1;
-        if (r.saves[idx]) { budgetDraft = null; await act('/load', { filename: r.saves[idx] }); }
-    };
+    $('btn-load').onclick = () => showStart('load');
     document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
         activeTab = b.dataset.tab;
         document.body.classList.toggle('on-map', activeTab === 'map');
@@ -3007,6 +3013,54 @@ function bindTopbar() {
     });
 }
 
+// ---------- start screen ----------
+
+// showStart: the title screen and its menu; panel opens a list beside it
+// (walk: the walkthroughs, load: the saved games).
+function showStart(panel) {
+    $('game-menu').classList.add('hidden');
+    const started = (state?.turn || 0) > 0;
+    const what = state ? `${nationName(me())}, ${dateText(state.date)}` : '';
+    $('st-continue-label').textContent = started ? 'Continue' : 'Play';
+    $('st-continue-what').textContent = started ? `${what} — the game in progress`
+        : `${what}: the first month${me() === 'POL' ? ', with a short tour' : ''}`;
+    $('start').classList.remove('hidden');
+    startPanel(panel || null);
+}
+
+function hideStart() { $('start').classList.add('hidden'); }
+
+async function startPanel(which) {
+    const p = $('start-panel');
+    document.querySelectorAll('.start-btn[data-panel]').forEach((b) => b.classList.toggle('on', b.dataset.panel === which));
+    if (!which) { p.classList.add('hidden'); return; }
+    p.classList.remove('hidden');
+    p.innerHTML = '<p class="note">Loading…</p>';
+    try {
+        if (which === 'walk') {
+            const r = await api('/walkthrough');
+            p.innerHTML = `<h3>Walkthroughs</h3><p class="note">A whole campaign replayed click by click: a golden arrow points at every click, with what to do and why. Watching one replaces the game in progress — save it first to keep it.</p>` +
+                r.plans.map((pl) => `<div class="start-row"><div><b>${esc(pl.title)}</b><p>${esc(pl.summary)}</p></div>
+                    <button class="small ok" data-st-walk="${pl.id}">Watch ▶</button></div>`).join('');
+            p.querySelectorAll('[data-st-walk]').forEach((b) => b.onclick = () => { hideStart(); startWalkthrough(1, b.dataset.stWalk); });
+        } else if (which === 'load') {
+            const r = await api('/saves');
+            const list = r.details || r.saves.map((f) => ({ file: f }));
+            p.innerHTML = `<h3>Load game</h3>` + (list.length
+                ? `<p class="note">Saved campaigns, the newest first. To save, use ☰ → Save in the game.</p>` +
+                  list.slice(0, 40).map((s) => `<div class="start-row"><div><b>${esc(s.nation ? nationName(s.nation) : 'Campaign')} · ${esc(s.date || s.file)}</b>
+                    <p>Saved ${esc(s.saved || '')}</p></div><button class="small ok" data-st-load="${esc(s.file)}">Load</button></div>`).join('')
+                : '<p class="note">No saved campaigns yet. To save, use ☰ → Save in the game.</p>');
+            p.querySelectorAll('[data-st-load]').forEach((b) => b.onclick = async () => {
+                budgetDraft = null;
+                closeWalkthrough();
+                const d = await act('/load', { filename: b.dataset.stLoad });
+                if (d) { hideStart(); toast(`Loaded: ${nationName(me())}, ${dateText(d.date)}.`); }
+            });
+        }
+    } catch (e) { p.innerHTML = `<p class="note">${esc(e.message)}</p>`; }
+}
+
 (async function init() {
     bindTopbar();
     initMap();
@@ -3021,7 +3075,7 @@ function bindTopbar() {
         const walkAt = parseInt(q.get('walk'), 10);
         if (walkAt > 0) startWalkthrough(walkAt, q.get('plan') || 'careful');
         else if (location.hash === '#report') showReport();
-        else if (state.turn === 0 && !location.hash) startTutorial(false);
+        else if (!location.hash) showStart(); // a plain visit opens on the start screen
     } catch (e) {
         toast('Cannot reach the server: ' + e.message);
     }
