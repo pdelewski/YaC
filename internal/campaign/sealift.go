@@ -19,7 +19,7 @@ const OrderShip = "ship"
 
 // liftShare: the part of the warships' strength in the zone that a first
 // wave can match — transports, landing craft and the guns that cover them.
-const liftShare = 0.5
+const liftShare = 1.0
 
 // portZones: the seas our ports open on, where fleets form and take ships.
 func (c *Campaign) portZones() []string {

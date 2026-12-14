@@ -653,7 +653,7 @@ government-in-exile play after capitulation.
 - Landings for great powers reach any enemy coast by `zonePath` (the convoy
   sails with its escort) once our fleet holds the zone or an ally's
   presence outweighs the enemy's (`alliedHold`). The first wave is capped
-  by `liftIn(zone)` (half the battle power of our fleets there, plus allied
+  by `liftIn(zone)` (the battle power of our fleets there, plus allied
   presence) times carrier cover. `homelandDefence`: an enemy defends its
   own land with 40–70% of its army, spread over its coasts.
   `landingForecast` gives odds, the weekly chance and advice (hover).
@@ -678,12 +678,28 @@ government-in-exile play after capitulation.
   its war begins and runs landing operations in history's order, never
   before their month, one at a time per fleet: sail the fleet off the
   beach, win the sea, form an army in the fleet's port, reinforce it until
-  the odds are 1.3:1, land, hand the beachhead to the general staff. A beach
+  the odds are 1.8:1, land, hand the beachhead to the general staff. A beach
   next to one we hold is reached overland instead (ship to the beachhead);
-  an operation without a chance for half a year is called off. The United
-  States: the Pacific and Atlantic fleets — Malaya, Torch, Sicily, Salerno,
-  Formosa, Japan, Normandy; Japan: the Southern Force and Kidō Butai —
-  Malaya, Mindanao, Burma, Hawaii.
+  an operation without a chance for half a year is called off — unless what
+  is short is the lift (too few warships for the first wave): then it waits
+  for the fleet, the factories build carriers (`seaPlan.build`) and new
+  ships in port join the fleet (`manFleets`). An operation with `alts`
+  lands on the least defended of its beaches. The United States: the
+  Pacific and Atlantic fleets — Malaya, Torch, Sicily, Salerno, Formosa,
+  Japan, Normandy; Japan: the Southern Force and Kidō Butai — Malaya,
+  Mindanao, Burma, Hawaii; Britain: the Home Fleet — D-Day (Normandy, Nord,
+  Aquitaine, Languedoc or Provence).
+- Land operations in walkthroughs (`walkplan.land`, `landOps`): a named
+  army (or the nearest) takes a share of the garrison's divisions, marches
+  to the front and attacks its objectives one by one at 1.5:1 or better.
+  Short of that, the neighbouring armies that would make it 1.5:1 attack
+  with it (`concentrate`; the forecast counts every army ordered against
+  the province); otherwise, or when the army is worn out (fatigue over 40),
+  it holds and rests. After `patience` months (default three) without fair
+  odds the operation ends; at the end the armies go back to Auto. Poland:
+  Silesia, East Prussia, the offensive of 1942; the Soviet Union: eastern
+  Poland 1939, the Vistula, East Prussia, Berlin; France: the Saar, the
+  Alps, the Rhine; Britain: East Africa.
 
 ### Air force (`air.go`)
 

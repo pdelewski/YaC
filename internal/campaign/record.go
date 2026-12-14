@@ -46,6 +46,8 @@ type recorder struct {
 	landing   map[string]landingOp // armies sent ashore last month, by ID
 	opArmy    map[string]string    // armies raised for an operation: ID → beach
 	ferried   []string             // armies sailing to a beachhead
+	runs      map[string]*landRun  // land operations under way, by name
+	beaches   map[string]string    // the beach chosen for each landing operation
 	quick     bool                 // fast-forward: no snapshots, no commentary
 }
 
@@ -67,22 +69,23 @@ type walkPlan struct {
 	// next technology on the list, banking research points, instead of
 	// starting another one.
 	research []string
-	science  float64 // the science share of the peacetime budget
-	nuclear  bool    // races for the atomic bomb and uses it
-	until    Date    // the recording stops here (or at the end of the game)
-	history  bool    // follows history (the autopilot of a later start)
-	queue    int     // production orders kept in the queue in peacetime (0: 4)
-	nation   string  // the nation played ("": Poland)
-	Nation   string  `json:"nation"`
+	science  float64  // the science share of the peacetime budget
+	nuclear  bool     // races for the atomic bomb and uses it
+	until    Date     // the recording stops here (or at the end of the game)
+	history  bool     // follows history (the autopilot of a later start)
+	queue    int      // production orders kept in the queue in peacetime (0: 4)
+	nation   string   // the nation played ("": Poland)
+	land     []landOp // operations on land the walkthrough carries out
+	Nation   string   `json:"nation"`
 }
 
 var walkPlans = []*walkPlan{
 	{ID: "careful", Title: "The careful player, 1921–1941",
 		Summary: "Sound money, investment, alliances with France and Romania; Poland honours the French alliance, holds its border in September 1939 — so Stalin waits — and fights Germany for years.",
-		choices: eventChoices, research: walkResearch, science: 0.06, until: Date{1946, 1}},
+		choices: eventChoices, research: walkResearch, science: 0.06, until: Date{1946, 1}, land: polishOps},
 	{ID: "nuclear", Title: "The Polish bomb, 1921–1945",
 		Summary: "The same careful start, but science comes first: Poland banks research for fission, buys uranium from Czechoslovakia, builds the atomic bomb in 1939 — and uses it when war comes.",
-		choices: eventChoices, research: nuclearResearch, science: 0.18, nuclear: true, until: Date{1942, 1}},
+		choices: eventChoices, research: nuclearResearch, science: 0.18, nuclear: true, until: Date{1942, 1}, land: polishOps},
 	{ID: "barbarossa", Title: "Germany: the road to Barbarossa, 1921–1941", Nation: "GER",
 		Summary: "Germany played: the Ruhr and the Rentenmark, Hitler, rearmament, Austria and Munich, the pact with Stalin, Poland and France — and on 22 June 1941 the attack on the Soviet Union, army group by army group.",
 		choices: germanChoices, research: germanResearch, science: 0.05, until: Date{1942, 4}, nation: "GER"},
@@ -264,6 +267,12 @@ func (r *recorder) month() error {
 			r.landing, r.opArmy = map[string]landingOp{}, map[string]string{}
 		}
 		r.seaOps(w.sea)
+	}
+	if r.s != nil && len(r.s.land) > 0 {
+		if r.landing == nil {
+			r.landing, r.opArmy = map[string]landingOp{}, map[string]string{}
+		}
+		r.landOps(r.s.land)
 	}
 	r.strike()
 	r.events()
@@ -958,6 +967,9 @@ func (r *recorder) military() {
 		if w.sea != nil && len(w.sea.fleets) > 0 && r.done["fleet:"+w.sea.fleets[0].name] {
 			// The fleets rule the sea: now the divisions they will carry ashore.
 			units = []string{"infantry", "armour", "infantry", "artillery", "fighter", "destroyer", "carrier"}
+			if len(w.sea.build) > 0 {
+				units = w.sea.build
+			}
 		}
 	}
 	if r.ger() {

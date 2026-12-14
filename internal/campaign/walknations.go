@@ -116,13 +116,13 @@ func (r *recorder) forces() string {
 var nationPlans = []*walkPlan{
 	{ID: "soviet", Title: "The Soviet Union: from the NEP to the war with Germany, 1921–1943", Nation: "SOV", nation: "SOV",
 		Summary: "The Soviet Union played: the NEP, Stalin and the Five-Year Plans, the purge of the Red Army, the pact with Hitler and the share of Poland — and on 22 June 1941 the German invasion.",
-		choices: map[string]int{}, research: sovietResearch, science: 0.05, until: Date{1944, 1}},
+		choices: map[string]int{}, research: sovietResearch, science: 0.05, until: Date{1944, 1}, land: sovietOps},
 	{ID: "france", Title: "France: the Maginot Line and the war with Germany, 1921–1945", Nation: "FRA", nation: "FRA",
 		Summary: "France played: the victor of 1918 rebuilds, builds the Maginot Line, keeps its alliances in the East, gives way at Munich — and in September 1939 goes to war for Poland.",
-		choices: map[string]int{}, research: frenchResearch, science: 0.05, until: Date{1945, 6}},
+		choices: map[string]int{}, research: frenchResearch, science: 0.05, until: Date{1945, 6}, land: frenchOps},
 	{ID: "britain", Title: "Britain: empire, appeasement and the war at sea, 1921–1945", Nation: "GBR", nation: "GBR",
 		Summary: "Britain played: the gold standard and the General Strike, the slump, appeasement and Munich, the guarantee to Poland — and the war at sea and in the air against Germany, then Japan.",
-		choices: map[string]int{}, research: britishResearch, science: 0.05, until: Date{1945, 6}},
+		choices: map[string]int{}, research: britishResearch, science: 0.05, until: Date{1945, 6}, land: britishOps},
 	{ID: "usa", Title: "The United States: from boom to the arsenal of democracy, 1921–1945", Nation: "USA", nation: "USA",
 		Summary: "The United States played: the twenties boom, the Crash and the New Deal, neutrality while Europe and Asia go to war, Pearl Harbor — and the landings: Torch, Sicily, the islands of the Pacific, Normandy.",
 		choices: map[string]int{}, research: americanResearch, science: 0.05, until: Date{1945, 6}},
@@ -168,7 +168,8 @@ func init() {
 		units:  []string{"destroyer", "fighter", "submarine", "infantry", "bomber", "armour"},
 		rivals: []string{"GER", "ITA", "JPN"},
 		steps:  britishSteps,
-		other:  "rearming before Munich, standing by Czechoslovakia, an alliance with the Soviet Union in 1939, or staying out of the war."}
+		other:  "rearming before Munich, standing by Czechoslovakia, an alliance with the Soviet Union in 1939, or staying out of the war.",
+		sea:    britishSea}
 	nationWalks["USA"] = &nationWalk{nation: "USA", watched: []string{"JPN", "GER", "GBR", "FRA", "SOV", "CHN"},
 		projects: [][2]string{{"Midwest", "vehicle_works"}, {"Pacific Coast", "shipyard"}, {"Texas", "refinery"}, {"Pacific Coast", "aircraft_works"}, {"Northeast", "shipyard"}, {"South", "power"}, {"Midwest", "aircraft_works"},
 			{"Hawaii", "fort"}, {"Philippines", "fort"}},

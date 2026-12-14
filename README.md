@@ -187,7 +187,7 @@ asks for an earlier date.
   arrow keys, or clicking the element the arrow points at) move one step,
   « » one month, ⏮ ⏭ between highlights; **Auto** plays on and stops at each
   highlight; **Play from here** hands the game over to you. Eight walkthroughs:
-  *The careful player* (1921–1941), *The Polish bomb* (1921–1942: science
+  *The careful player* (1921–1946), *The Polish bomb* (1921–1942: science
   first, uranium from Czechoslovakia, the bomb in 1939, used in 1940) and
   *Germany: the road to Barbarossa* (1921–1942, played as Germany: the
   hyperinflation, Hitler, rearmament, Austria, Munich, Prague, the pact,
@@ -198,11 +198,17 @@ asks for an earlier date.
   purge, the pact, the share of Poland and Barbarossa), *France* (1921–1945:
   the franc, the Maginot Line, Munich, the war for Poland), *Britain*
   (1921–1945: the slump, the Navy and the RAF, Munich, the war at sea and in
-  the air, then Japan), *The United States* (1921–1945: the Crash,
+  the air, East Africa, the build-up and D-Day), *The United States* (1921–1945: the Crash,
   neutrality, the oil embargo, Pearl Harbor, then two fleets and the
   landings: Malaya, Torch, Sicily, Salerno, Formosa, Japan and D-Day) and *Japan* (1921–1943:
   Manchukuo, the war with China, the Axis, the embargo, Pearl Harbor, the
-  Southern Force's landings and the gamble for Hawaii). A
+  Southern Force's landings and the gamble for Hawaii). Every walkthrough
+  fights its war click by click: armies given divisions, marched to the
+  front and sent to attack (with neighbouring armies joining in when one
+  army alone is too weak, and rest when it is worn out) — Poland's Silesian
+  and East Prussian offensives, the Soviet march into Poland, the Vistula,
+  East Prussia and Berlin, France's Saar, Alpine and Rhine offensives,
+  Britain's East African campaign and D-Day, built up for with carriers. A
   step can be linked directly: `/campaign/?walk=12&plan=nuclear`.
 - **Atomic bomb**: the Nuclear Weapon technology gives one bomb; more are
   built in the Military tab (300 mln zł, 6 months). In war, a bomber squadron
