@@ -3062,7 +3062,15 @@ async function startPanel(which) {
     } catch (e) { p.innerHTML = `<p class="note">${esc(e.message)}</p>`; }
 }
 
+// cssReady: the full stylesheet is in (it loads without holding back the
+// first paint; the game is laid out only after it).
+function cssReady() {
+    return window.cssLoaded || !document.querySelector('link[href="campaign.css"][media="print"]') ? Promise.resolve()
+        : new Promise((ok) => addEventListener('css-ready', ok, { once: true }));
+}
+
 (async function init() {
+    await cssReady();
     bindTopbar();
     initMap();
     try {
