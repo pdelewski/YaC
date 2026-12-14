@@ -826,12 +826,31 @@ class WorldMapView {
         requestAnimationFrame(() => { this.pending = false; this.draw(); });
     }
 
+    // minZoom: the widest view in which the map still fills the screen.
+    minZoom() {
+        const vw = this.canvas.width / this.dpr, vh = this.canvas.height / this.dpr;
+        if (!this.m || !vw || !vh) return MIN_ZOOM;
+        return Math.max(MIN_ZOOM, vw / this.m.width, vh / this.m.height);
+    }
+
+    // clampView keeps the screen on the map: no zooming out past the map's
+    // size and no panning past its edges (no empty sea around it).
+    clampView() {
+        const vw = this.canvas.width / this.dpr, vh = this.canvas.height / this.dpr;
+        const { width: W, height: H } = this.m;
+        this.zoom = Math.max(this.minZoom(), Math.min(MAX_ZOOM, this.zoom));
+        const hw = vw / (2 * this.zoom), hh = vh / (2 * this.zoom);
+        this.cx = hw * 2 >= W ? W / 2 : Math.max(hw, Math.min(W - hw, this.cx));
+        this.cy = hh * 2 >= H ? H / 2 : Math.max(hh, Math.min(H - hh, this.cy));
+    }
+
     draw() {
         const ctx = this.ctx;
         const { width: W, height: H } = this.m;
         const F = this.d.factor;
         const cw = this.canvas.width, chh = this.canvas.height;
         if (!cw || !chh) return;
+        this.clampView();
         const vw = cw / this.dpr, vh = chh / this.dpr;
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         ctx.fillStyle = 'rgb(42,74,120)';
@@ -1826,6 +1845,10 @@ class WorldMapView {
                 if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
                 this.cx = drag.cx - dx / this.zoom;
                 this.cy = drag.cy - dy / this.zoom;
+                const wx = this.cx, wy = this.cy;
+                this.clampView();
+                // Held at an edge: drag on from here, so moving back answers at once.
+                if (wx !== this.cx || wy !== this.cy) Object.assign(drag, { x: e.offsetX, y: e.offsetY, cx: this.cx, cy: this.cy });
                 this.render();
             }
             if (this.onHover) this.onHover(this.tileInfo(e.offsetX, e.offsetY), e);
@@ -1870,8 +1893,10 @@ class WorldMapView {
             } else if (!now.dist && !touch.dist) {
                 this.cx = touch.cx - (now.x - touch.x) / this.zoom;
                 this.cy = touch.cy - (now.y - touch.y) / this.zoom;
+                this.clampView();
+                touch = { x: now.x, y: now.y, cx: this.cx, cy: this.cy };
                 this.render();
-                return; // keep the start point of the drag
+                return;
             }
             touch = now;
         }, { passive: false });
@@ -1884,7 +1909,7 @@ class WorldMapView {
         if (!this.ready) return;
         if (sx === undefined) { sx = this.canvas.width / (2 * this.dpr); sy = this.canvas.height / (2 * this.dpr); }
         const [tx, ty] = this.toTile(sx, sy);
-        this.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.zoom * f));
+        this.zoom = Math.max(this.minZoom(), Math.min(MAX_ZOOM, this.zoom * f));
         const [nx, ny] = this.toTile(sx, sy);
         this.cx += tx - nx;
         this.cy += ty - ny;
@@ -1894,7 +1919,7 @@ class WorldMapView {
     // zoomStep: one press of + or −, eased.
     zoomStep(dir) {
         const base = this.zoomTarget ?? this.zoom; // quick presses add up
-        const target = this.zoomTarget = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, base * (dir > 0 ? 1.6 : 1 / 1.6)));
+        const target = this.zoomTarget = Math.max(this.minZoom(), Math.min(MAX_ZOOM, base * (dir > 0 ? 1.6 : 1 / 1.6)));
         const from = this.zoom, t0 = performance.now(), ms = 180;
         cancelAnimationFrame(this.zoomAnim);
         const step = (t) => {
