@@ -1899,7 +1899,8 @@ const UnitSprites = {
     },
     // get: the sprite for a nation's kind of troops, once loaded (else null).
     get(nation, kind) {
-        const id = `${nation}_${kind}`;
+        let id = `${nation}_${kind}`;
+        if (this.have && !this.have.has(id) && kind === 'airborne') id = 'any_paratroopers'; // no nation has its own
         if (!this.have || !this.have.has(id)) return null;
         let im = this.imgs[id];
         if (!im) {

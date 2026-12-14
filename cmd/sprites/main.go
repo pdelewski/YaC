@@ -120,7 +120,7 @@ func main() {
 			out := filepath.Join(*outRoot, j.st.Name, j.it.ID+j.st.ext())
 			var err error
 			if j.st.Key {
-				err = processFile(rawPath, out, j.st.Size, j.st.Despill)
+				err = processFile(rawPath, out, j.st.Size, j.st.Despill || despillItems[j.it.ID])
 			} else {
 				err = resizeFile(rawPath, out, j.st.Size)
 			}

@@ -21,6 +21,10 @@ type set struct {
 	Items   []item
 }
 
+// despillItems: pictures of a set without Despill whose magenta tint
+// is removed anyway (windows and rotors the background showed through).
+var despillItems = map[string]bool{"GBR_motorised": true, "ITA_motorised": true, "any_helicopter": true}
+
 func (s *set) ext() string {
 	if s.Key {
 		return ".png"
@@ -105,7 +109,38 @@ var sets = []*set{
 		{"ITA_infantry", "an Italian Army infantryman of 1940 in a grey-green uniform and an M33 steel helmet, carrying a Carcano rifle, marching"},
 		{"ITA_armour", "an Italian M13/40 medium tank of 1940: a small riveted tank with a 47 mm gun in a small turret, in sand-coloured paint"},
 
+		{"JPN_infantry", "an Imperial Japanese Army infantryman of 1941 in a khaki-olive uniform and a Type 90 steel helmet covered with netting, puttees on his legs, carrying an Arisaka rifle with a long bayonet, marching"},
+		{"JPN_armour", "a Japanese Type 97 Chi-Ha medium tank of 1941: a small riveted hull, a small turret with a short 57 mm gun and a horseshoe-shaped radio antenna round the turret top, small road wheels; painted in three-colour camouflage of brown, green and sand with thin yellow stripes, no markings"},
+		{"JPN_cavalry", "a Japanese cavalryman of 1937 in a khaki-olive uniform and a peaked field cap on a small brown horse, a sabre at his side and a carbine on his back, at a walk"},
+		{"JPN_artillery", "a Japanese Type 91 10 cm field howitzer of 1937 in olive brown, with two spoked wheels, a small gun shield and split trail, barrel raised"},
+		{"JPN_motorised", "a Japanese Isuzu Type 94 army lorry of 1940 in khaki-olive with a canvas-covered cargo bed"},
+		{"JPN_air", "a Japanese Nakajima Ki-43 fighter of 1942 in flight: a slim single-engine radial fighter with a bubble canopy, dark green upper surfaces and pale grey underside, no markings"},
+		{"USA_cavalry", "a United States Army cavalryman of 1940 in olive drab uniform and an M1917 steel helmet on a bay horse, a rifle in a saddle scabbard, at a walk"},
+		{"USA_artillery", "an American M2A1 105 mm howitzer of 1943 in olive drab, with two rubber-tyred wheels, a small gun shield and split trail, barrel raised"},
+		{"USA_motorised", "an American GMC CCKW two-and-a-half-ton army truck of 1943 in olive drab, six wheels, with a canvas-covered cargo bed"},
+		{"USA_air", "an American P-51D Mustang fighter of 1944 in flight, bare polished aluminium with an olive-drab anti-glare panel in front of the bubble canopy, no markings"},
+		{"GBR_cavalry", "a British yeomanry cavalryman of 1940 in khaki battledress and a Brodie steel helmet on a dark bay horse, a rifle in a saddle bucket, at a walk"},
+		{"GBR_artillery", "a British Ordnance QF 25-pounder field gun of 1941 in dark green, with two rubber-tyred wheels, a box trail and a round firing platform carried beneath it"},
+		{"GBR_motorised", "a British Bedford QL army lorry of 1941 in khaki-green with a canvas-covered cargo bed"},
+		{"GBR_air", "a British Supermarine Spitfire Mk I fighter of 1940 in flight, with elliptical wings, dark earth and dark green camouflage on top and sky-blue underside, no markings"},
+		{"FRA_cavalry", "a French dragoon of 1940 in a mustard-khaki uniform and an Adrian steel helmet on a grey horse, a carbine on his back and a sabre at his side, at a walk"},
+		{"FRA_artillery", "a French Canon de 75 modèle 1897 field gun of 1940 in khaki-green, with two tall spoked wooden wheels, a gun shield and a single trail"},
+		{"FRA_motorised", "a French Laffly S20 army lorry of 1940 in khaki-green, with a canvas-covered cargo bed"},
+		{"FRA_air", "a French Dewoitine D.520 fighter of 1940 in flight, slim and pointed, green, brown and grey-blue camouflage on top and pale grey underside, no markings"},
+		{"ITA_cavalry", "an Italian cavalryman of 1941 in a grey-green uniform and an M33 steel helmet on a chestnut horse, a sabre at his side and a carbine on his back, at a walk"},
+		{"ITA_artillery", "an Italian Obice da 75/18 howitzer of 1940 in grey-green, with two spoked steel wheels, a small gun shield and split trail, barrel raised"},
+		{"ITA_motorised", "an Italian Fiat 626 army lorry of 1940 in sand-coloured paint, with a canvas-covered cargo bed"},
+		{"ITA_air", "an Italian Macchi C.202 Folgore fighter of 1942 in flight, sand-coloured upper surfaces with small green blotches and light grey underside, no markings"},
+		{"CHN_infantry", "a Chinese National Revolutionary Army infantryman of 1938 in a grey-blue cotton uniform, puttees and a German-style M35 steel helmet, carrying a Hanyang rifle, marching"},
+
 		// Generic pictures for any nation (unitPic prefers any_<unit>).
+		{"any_carrier", "an aircraft carrier of about 1942 under way, a long grey hull shown down to the waterline with a flat wooden flight deck and a small island superstructure on the right side, a few single-engine aircraft parked at the stern; no sea or water around it beyond a small white wake at the waterline"},
+		{"any_paratroopers", "a paratrooper of about 1943 descending under an open round khaki parachute, in an olive jump smock and a round steel helmet, a rifle strapped to his side, no insignia"},
+		{"any_aa", "a towed anti-aircraft gun of about 1940 on a cruciform mount with four folding outriggers, its long barrel pointed steeply up into the sky, painted olive green"},
+		{"any_jet_fighter", "a swept-wing jet fighter of about 1970 in flight, grey-green camouflage on top and light grey underside, a pointed nose and a single tail fin, no markings"},
+		{"any_helicopter", "a military transport helicopter of about 1970 in flight, olive drab, a single main rotor and a tail rotor, open side door, no markings"},
+		{"any_mbt", "a main battle tank of about 1980: a low, angular hull and wide flat turret of composite armour, a long smoothbore gun with a thermal sleeve, side skirts over the tracks; painted in green, brown and black camouflage, no markings"},
+		{"any_missile", "a mobile ballistic missile launcher of about 1970: a long olive-green missile raised at an angle on an eight-wheeled military truck, no markings"},
 		{"any_bomber", "a twin-engine medium bomber of about 1940 in flight, with a glazed nose, olive-green upper surfaces and a light grey underside, no markings"},
 		{"any_destroyer", "a destroyer warship of about 1939 under way, a long narrow grey hull shown down to the waterline with a bow wave, two funnels, gun turrets fore and aft and torpedo tubes amidships; no sea or water around it beyond a small white wake at the waterline"},
 		{"any_submarine", "a submarine of about 1940 surfaced and under way, a long low grey hull shown down to the waterline, a conning tower with a deck gun in front of it; no sea or water around it beyond a small white wake at the waterline"},
@@ -133,6 +168,7 @@ var sets = []*set{
 		{"enigma", "a cipher machine in a wooden box with three rotors and a keyboard of blank keys"},
 		{"electronics", "three glowing vacuum tubes on a small chassis"},
 		{"radar", "a radar antenna: a tall mast with a lattice dish"},
+		{"naval_aviation", "a carrier aircraft with folded wings and a tail hook on a short stretch of wooden flight deck, an arrester wire across the deck"},
 		{"jet_propulsion", "a jet engine with a flame from the exhaust"},
 		{"fission", "an atomic nucleus splitting in two with a burst of bright energy"},
 		{"enrichment", "a row of tall silver centrifuge cylinders"},
@@ -165,6 +201,10 @@ var sets = []*set{
 	}},
 
 	{Name: "events", Style: eventStyle, Aspect: "16:9", Key: false, Size: 1024, Items: []item{
+		{"earthquake", "a great city of wooden houses and brick buildings in flames after an earthquake, collapsed roofs and a vast column of smoke over a bay, people fleeing in the distance"},
+		{"terror", "a dark city street at night in the 1930s, a black closed car waiting under a single street lamp by an apartment block, lit windows, figures in long coats seen from behind"},
+		{"naval_treaty", "a line of grey battleships and cruisers at anchor in a harbour under an overcast sky, their guns trained fore and aft, a small launch carrying officers across the water"},
+		{"market_returns", "a busy market square in a Russian town of the 1920s: peasants selling grain and vegetables from carts, small shops reopening, onion domes in the distance"},
 		{"treaty", "diplomats in morning coats signing a treaty at a long table in an ornate hall with chandeliers, pens and seals on the table"},
 		{"secret_pact", "two diplomats shaking hands at night across a table in a dim, vast hall, a single lamp, a map of Eastern Europe on the table"},
 		{"armistice", "delegates around a table in a railway dining carriage in a forest clearing, an officer handing over a document"},
@@ -210,6 +250,7 @@ var sets = []*set{
 		{"war", "an army staff room: a large map table with unit counters, telephones, field radios and officers seen from behind"},
 		{"research", "a university laboratory with blackboards of formulas, glassware, a radio set and books"},
 		{"world", "an embassy reception hall with a large globe, maps on the walls and diplomats talking in small groups"},
+		{"charts", "a statistics office: long tables with ledgers, hand-drawn line graphs and bar charts pinned to the walls, a mechanical calculator, clerks seen from behind"},
 	}},
 
 	{Name: "buildings", Style: buildingStyle, Aspect: "1:1", Key: true, Size: 96, Despill: true, Items: []item{

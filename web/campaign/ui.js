@@ -72,6 +72,13 @@ const EVENT_ART = {
     ger_ruhr: 'occupation', ger_rentenmark: 'new_money', ger_locarno: 'treaty', ger_hitler: 'torchlight', ger_rearm: 'mobilisation',
     ger_rhineland: 'occupation', ger_axis: 'axis_parade', ger_anschluss: 'occupation', ger_sudeten: 'crisis_map',
     ger_prague: 'occupation', ger_pact: 'secret_pact', ger_weiss: 'invasion', ger_gelb: 'invasion', ger_barbarossa: 'invasion',
+    ger_steel: 'axis_parade',
+    sov_nep: 'market_returns', sov_lenin: 'funeral', sov_five_year: 'steelworks', sov_purge: 'terror', sov_purge_ai: 'terror',
+    sov_pact: 'secret_pact',
+    jpn_washington: 'naval_treaty', jpn_earthquake: 'earthquake', jpn_suffrage: 'parliament', jpn_bank_panic: 'crash',
+    jpn_zhang: 'crisis_map', jpn_london: 'naval_treaty', jpn_mukden: 'invasion', jpn_may15: 'coup', jpn_league: 'parliament',
+    jpn_feb26: 'coup', jpn_marco_polo: 'invasion', jpn_axis: 'axis_parade', jpn_indochina: 'occupation', jpn_embargo: 'oil',
+    jpn_hull_note: 'crisis_map', 'fareast:axis': 'axis_parade', 'fareast:bomb': 'atom_bomb', 'fareast:embargo': 'oil',
 };
 const EVENT_ART_PREFIX = { coalition: 'parliament', peace: 'armistice', ultimatum: 'crisis_map', join: 'invasion', partition: 'secret_pact' };
 
@@ -255,13 +262,21 @@ function helpTip(text) {
 }
 
 const UNIT_KIND_ICON = { infantry: 'helmet', cavalry: 'helmet', armour: 'tank', motorised: 'tank', artillery: 'sword', air: 'plane', airborne: 'plane' };
+// KIND_ART: the generic picture of a kind of troops no nation has its own of.
+const KIND_ART = { airborne: 'any_paratroopers' };
+// kindArt: the picture of a nation's kind of troops, if there is one.
+function kindArt(nation, kind) {
+    if (!kind) return null;
+    if (Art.has('units', `${nation}_${kind}`)) return `${nation}_${kind}`;
+    return KIND_ART[kind] && Art.has('units', KIND_ART[kind]) ? KIND_ART[kind] : null;
+}
 // unitPic: the painted sprite of a formation for the nation played, or an icon.
 function unitPic(u, size) {
     const kind = (typeof armyKinds !== 'undefined' && armyKinds[u.id]) || '';
     // A generic picture of this very unit (ships, bombers) beats the nation's picture of its kind.
     if (Art.has('units', `any_${u.id}`)) return `<img class="unit-pic" src="${Art.url('units', `any_${u.id}`)}" style="max-width:${size}px;max-height:${size * 0.8}px" alt="">`;
-    const key = `${me()}_${kind}`;
-    if (kind && Art.has('units', key)) return `<img class="unit-pic" src="${Art.url('units', key)}" style="max-width:${size}px;max-height:${size * 0.8}px" alt="">`;
+    const key = kindArt(me(), kind);
+    if (key) return `<img class="unit-pic" src="${Art.url('units', key)}" style="max-width:${size}px;max-height:${size * 0.8}px" alt="">`;
     return `<span class="unit-pic fallback" style="width:${size}px;height:${size * 0.8}px">${icon(u.branch === 'navy' ? 'anchor' : UNIT_KIND_ICON[kind] || 'helmet', size * 0.45)}</span>`;
 }
 

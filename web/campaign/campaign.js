@@ -1118,7 +1118,8 @@ function renderArmies() {
     let html = '<div class="army-list">';
     for (const a of d.armies) {
         const kind = armyMix(a.units)[0]?.kind;
-        const pic = kind && Art.has('units', `${me()}_${kind}`) ? `<img class="unit-pic" src="${Art.url('units', `${me()}_${kind}`)}" alt="">` : `<span class="unit-pic fallback">${icon('helmet', 20)}</span>`;
+        const art = kindArt(me(), kind);
+        const pic = art ? `<img class="unit-pic" src="${Art.url('units', art)}" alt="">` : `<span class="unit-pic fallback">${icon('helmet', 20)}</span>`;
         html += `<div class="army-card ${selectedArmy === a.id ? 'selected' : ''} ${a.supplied === false ? 'cut' : ''}">${pic}
             <div class="ac-main"><div class="ac-name"><b>${esc(a.name)}</b>${a.auto ? ' <span class="tag">auto</span>' : ''}${a.supplied === false ? ' <span class="tag bad">cut off</span>' : ''}</div>
               <div class="ac-where">${icon('flag', 12)} ${esc(a.location_name)} · ${armyOrderText(a)}</div>
@@ -1367,7 +1368,8 @@ function renderArmyPanel() {
     }
     panel.classList.remove('hidden');
     const kind = armyMix(a.units)[0]?.kind;
-    const pic = kind && Art.has('units', `${me()}_${kind}`) ? `<img class="ap-pic" src="${Art.url('units', `${me()}_${kind}`)}" alt="">` : `<span class="ap-pic fallback">${icon('helmet', 26)}</span>`;
+    const art = kindArt(me(), kind);
+    const pic = art ? `<img class="ap-pic" src="${Art.url('units', art)}" alt="">` : `<span class="ap-pic fallback">${icon('helmet', 26)}</span>`;
     const types = state.derived.unit_types.filter((t) => t.branch !== 'navy' && (a.units[t.id] || 0) >= 0.05);
     const tiles = types.map((t) => `<span class="ap-unit" title="${esc(t.name)}: ${num(a.units[t.id], 1)}">${unitPic(t, 30)}<b>${num(a.units[t.id], a.units[t.id] < 10 ? 1 : 0)}</b></span>`).join('');
     const order = a.auto ? 'auto' : a.order;
