@@ -483,6 +483,41 @@ func (r *recorder) carrierStrikeOp(p *seaPlan) {
 		Action: fmt.Sprintf("Click <b>Command</b> on the %s, choose <b>Strike</b>, the sea <b>%s</b>, and <b>Give the order</b>", htmlEsc(f.Name), zoneName(s.zone)),
 		Why:    s.why})
 	r.decided("%s: the %s sails to strike the %s.", s.name, f.Name, zoneName(s.zone))
+	r.snapAt(WalkStep{ID: "strike-course:" + s.zone, Title: s.name + ": the course", Tab: "map", Sea: s.zone, Fleet: f.ID, Text: fmt.Sprintf(`
+<p>The map. The %s is selected: the line from its port to the <b>%s</b> is its course. At sea the carriers sail unseen, three seas a month; the strike falls when they arrive. Then the aircraft attack the ships at anchor, and the force turns for home.</p>
+<p>The same order can be followed from the map: click a fleet to select it and see its orders in the panel; click a sea to sail there.</p>`, htmlEsc(f.Name), zoneName(s.zone))})
+}
+
+// strikeNews: a carrier strike fought last month — ours, or one against
+// us — shown on the map where it fell.
+func (r *recorder) strikeNews() {
+	c := r.c
+	for _, b := range c.SeaBattles {
+		if b.Kind != "strike" || r.done["strike-news:"+b.Zone] {
+			continue
+		}
+		title := "Carrier strike: " + b.Name
+		if s := r.planStrike(); s != nil && s.zone == b.Zone {
+			title = s.name
+		} else if b.Zone == "hawaii" {
+			title = "Pearl Harbor"
+		}
+		after := "The struck ships are out of action for months, repaired a little each month; the Navy panel of the enemy's sea zones shows the fleet they can still put to sea."
+		if !b.Won {
+			after = "Enemy carriers came unseen and caught our ships at anchor. What is left of the fleet is in the Military tab's Navy section; the shipyards will need a year to make up the loss."
+		}
+		r.snapAt(WalkStep{ID: "strike-news:" + b.Zone, Title: title, Tab: "map", Sea: b.Zone, Text: fmt.Sprintf(`
+<p>The map, at the <b>%s</b>: the ✈ marks the strike. %s</p>
+<p>%s</p>`, b.Name, htmlEsc(b.Text), after)})
+	}
+}
+
+// planStrike: the carrier strike of the walkthrough's sea plan, if any.
+func (r *recorder) planStrike() *strikeOp {
+	if w := r.nw(); w != nil && w.sea != nil {
+		return w.sea.strike
+	}
+	return nil
 }
 
 // --- Land operations ------------------------------------------------------

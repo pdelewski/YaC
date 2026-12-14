@@ -673,7 +673,13 @@ government-in-exile play after capitulation.
   luck / ships there), kept in `Struck` (nation:zone, ×0.93 a month; the
   American Pacific fleet as `USA:pacific`, which `usPacificFleet` turns
   into the recovery ramp — no strike, no loss). Without surprise it is a
-  battle. The striking force returns to where it sailed from.
+  battle. The striking force returns to where it sailed from. A strike is
+  a sea battle of kind `strike` (✈ on the map), the American side's
+  Pearl Harbor (`pearlHarborBlow`) too. On the map a sailing fleet shows
+  its course as a dashed arrow (orange for a strike). Walkthroughs show the
+  strike on the map twice: the course after the order, and the strike
+  where it fell (`WalkStep.Sea`/`Fleet`: the map flies there and selects
+  the fleet).
 - Walkthroughs (`walkops.go`): a nation's `seaPlan` forms fleets after
   its war begins and runs landing operations in history's order, never
   before their month, one at a time per fleet: sail the fleet off the

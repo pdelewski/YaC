@@ -252,6 +252,9 @@ func (r *recorder) month() error {
 		r.nuclearSteps()
 	}
 	ov := r.overview()
+	if !r.quick {
+		r.strikeNews()
+	}
 	r.events()
 	r.budget()
 	r.money()

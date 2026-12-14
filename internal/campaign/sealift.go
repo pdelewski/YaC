@@ -287,7 +287,10 @@ func (c *Campaign) pearlHarborBlow() {
 			}
 		}
 	}
-	c.logf("war", "Pearl Harbor: the battle line of the Pacific Fleet is sunk or burning in the harbour — some %.0f warships lost. The carriers were at sea and are spared.", lost)
+	text := fmt.Sprintf("Pearl Harbor: the battle line of the Pacific Fleet is sunk or burning in the harbour — some %.0f warships lost. The carriers were at sea and are spared.", lost)
+	c.logf("war", "%s", text)
+	z := seaZones[seaZoneIdx["hawaii"]]
+	c.SeaBattles = append(c.SeaBattles, SeaBattle{Zone: "hawaii", Name: z.Name, X: z.X, Y: z.Y, Won: false, Text: text, Kind: "strike"})
 }
 
 // friendly: a power whose land our armies may cross and stand on — an ally,

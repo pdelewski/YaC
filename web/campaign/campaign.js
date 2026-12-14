@@ -1575,6 +1575,12 @@ function syncWarMap() {
                 color: a.order === 'attack' ? 'rgba(255,140,0,0.95)' : 'rgba(40,90,170,0.95)', dash: a.order === 'move' ? [8, 5] : null });
         }
     }
+    // Our fleets at sea: the course to the sea they sail for.
+    for (const f of nv?.fleets || []) {
+        const z = f.target && f.target !== f.zone && (nv.zones || []).find((x) => x.id === f.target);
+        if (z) arrows.push({ x1: f.x, y1: f.y, x2: z.x, y2: z.y, dash: [10, 6], width: 3,
+            color: f.order === 'strike' ? 'rgba(255,140,0,0.95)' : 'rgba(40,90,170,0.9)' });
+    }
     // Wars between other powers: their attacks this month.
     for (const w of state.derived.world_wars || []) {
         for (const [from, to] of w.attacks || []) {
@@ -2312,6 +2318,18 @@ async function showWalkStep(i) {
             if (sx < W * 0.12 || sx > W * 0.88 || sy < H * 0.12 || sy > H * 0.88) mapView.flyTo(reg.x, reg.y, Math.max(mapView.zoom, 4.5));
         }
     }
+    if ((st.sea || st.fleet) && st.tab === 'map') { // a step at sea: the fleet and where it goes
+        await mapReady;
+        const f = st.fleet && state.derived.navy?.fleets.find((x) => x.id === st.fleet);
+        if (f) chooseFleet(f.id);
+        const z = (state.derived.navy?.zones || []).find((x) => x.id === st.sea);
+        const at = z || f;
+        if (at) {
+            mapView.flyTo(at.x, at.y, Math.max(mapView.zoom, 4.5));
+            const b = (state.sea_battles || []).find((x) => x.zone === st.sea);
+            if (b) setTimeout(() => mapFx?.burst(b.x, b.y, 'news', `✈ Carrier strike in the ${b.name}`, b.won ? '#7fc4ff' : '#e06a5a'), 700);
+        }
+    }
     if (st.region && cl?.target !== '#map-canvas') { // the province opens with the click on the map
         await mapReady;
         const r = mapView?.m?.regions.findIndex((x) => x.name === st.region) ?? -1;
@@ -2561,7 +2579,8 @@ function mapNews(prev, cur) {
     for (const b of cur.sea_battles || []) {
         const icon = { battle: '⚓', raid: '🌊', landing: '🚢', airdrop: '🪂', strike: '✈' }[b.kind] || '⚓';
         const what = { battle: `Naval battle in the ${b.name}${b.won ? ' — won' : ' — lost'}`, raid: `Raiders in the ${b.name}`,
-            landing: `Landing in ${b.name}${b.won ? ' — ashore' : ' — thrown back'}`, airdrop: `Airdrop on ${b.name}${b.won ? ' — taken' : ' — failed'}` }[b.kind];
+            landing: `Landing in ${b.name}${b.won ? ' — ashore' : ' — thrown back'}`, airdrop: `Airdrop on ${b.name}${b.won ? ' — taken' : ' — failed'}`,
+            strike: `Carrier strike in the ${b.name}` }[b.kind];
         items.push({ x: b.x, y: b.y, icon, text: what, color: b.won ? '#7fc4ff' : '#e06a5a' });
     }
     for (const r of cur.air?.raids || []) {

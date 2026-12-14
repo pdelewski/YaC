@@ -14,12 +14,14 @@ type WalkStep struct {
 	ID      string `json:"id"`
 	Title   string `json:"title"`
 	Date    string `json:"date"`
-	Tab     string `json:"tab"`      // tab to show
-	MapMode string `json:"map_mode"` // map mode to show, if any
-	Focus   string `json:"focus"`    // CSS selector to highlight
-	Region  string `json:"region"`   // province to open on the map
-	View    string `json:"view"`     // map view: home or europe
-	Text    string `json:"text"`     // commentary (simple HTML)
+	Tab     string `json:"tab"`             // tab to show
+	MapMode string `json:"map_mode"`        // map mode to show, if any
+	Focus   string `json:"focus"`           // CSS selector to highlight
+	Region  string `json:"region"`          // province to open on the map
+	View    string `json:"view"`            // map view: home or europe
+	Sea     string `json:"sea,omitempty"`   // sea zone to fly the map to
+	Fleet   string `json:"fleet,omitempty"` // fleet to select on the map
+	Text    string `json:"text"`            // commentary (simple HTML)
 
 	Click *WalkClick `json:"click,omitempty"` // a click step: what to click and why
 }
