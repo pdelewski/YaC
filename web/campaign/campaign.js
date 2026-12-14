@@ -2298,6 +2298,15 @@ async function showWalkStep(i) {
     if (st.view) await mapReady; // after the re-centring a change of nation queues
     if (st.view === 'home') $('map-home').click();
     if (st.view === 'europe') $('map-europe').click();
+    if (st.region && st.tab === 'map') { // the map follows the action: fly to a province off the screen
+        await mapReady;
+        const reg = mapView?.m?.regions.find((x) => x.name === st.region);
+        if (reg) {
+            const [sx, sy] = mapView.toScreen(reg.x, reg.y);
+            const W = mapView.canvas.width / mapView.dpr, H = mapView.canvas.height / mapView.dpr;
+            if (sx < W * 0.12 || sx > W * 0.88 || sy < H * 0.12 || sy > H * 0.88) mapView.flyTo(reg.x, reg.y, Math.max(mapView.zoom, 4.5));
+        }
+    }
     if (st.region && cl?.target !== '#map-canvas') { // the province opens with the click on the map
         await mapReady;
         const r = mapView?.m?.regions.findIndex((x) => x.name === st.region) ?? -1;
