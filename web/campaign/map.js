@@ -112,7 +112,51 @@ const FLAG_COLOURS = {
     ITA: ['#009246', '#ffffff', '#ce2b37'], JPN: ['#ffffff', '#bc002d', '#ffffff'],
 };
 
+// FLAG_DRAW: flags that are not plain stripes, simplified to read in a
+// tab a few pixels wide (the flag hung down the counter's side).
+const FLAG_DRAW = {
+    GBR(ctx, x, y, w, h) { // the Union Flag: blue, white and red saltires, the cross of St George
+        ctx.fillStyle = '#012169'; ctx.fillRect(x, y, w, h);
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+        const diag = (col, lw) => {
+            ctx.strokeStyle = col; ctx.lineWidth = lw;
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y + h); ctx.moveTo(x + w, y); ctx.lineTo(x, y + h); ctx.stroke();
+        };
+        diag('#ffffff', 2.6); diag('#c8102e', 1);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x + w / 2 - 2, y, 4, h); ctx.fillRect(x, y + h / 2 - 2, w, 4);
+        ctx.fillStyle = '#c8102e';
+        ctx.fillRect(x + w / 2 - 1.1, y, 2.2, h); ctx.fillRect(x, y + h / 2 - 1.1, w, 2.2);
+        ctx.restore();
+    },
+    USA(ctx, x, y, w, h) { // the stars on blue above red and white stripes
+        const n = 9, top = h * 0.36, st = (h - top) / n;
+        for (let i = 0; i < n; i++) { ctx.fillStyle = i % 2 ? '#ffffff' : '#b22234'; ctx.fillRect(x, y + top + i * st, w, st + 0.5); }
+        ctx.fillStyle = '#3c3b6e'; ctx.fillRect(x, y, w, top);
+        ctx.fillStyle = '#ffffff';
+        for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) ctx.fillRect(x + 1.5 + c * 3.2, y + 1.6 + r * (top - 2) / 4, 1.2, 1.2);
+    },
+    JPN(ctx, x, y, w, h) { // the red sun on white
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#bc002d';
+        ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) * 0.36, 0, Math.PI * 2); ctx.fill();
+    },
+    SOV(ctx, x, y, w, h) { // red, a gold star at the top
+        ctx.fillStyle = '#c8102e'; ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#ffd700';
+        const cx = x + w / 2, cy = y + Math.min(6, h * 0.18), r = Math.min(w, h) * 0.32;
+        ctx.beginPath();
+        for (let k = 0; k < 10; k++) {
+            const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r;
+            ctx.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a));
+        }
+        ctx.closePath(); ctx.fill();
+    },
+};
+
 function flagBand(ctx, id, x, y, w, h) {
+    if (FLAG_DRAW[id]) { FLAG_DRAW[id](ctx, x, y, w, h); return; }
     const cols = FLAG_COLOURS[id] || FLAG_COLOURS.POL;
     const step = h / cols.length;
     cols.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x, y + i * step, w, step + 0.5); });
