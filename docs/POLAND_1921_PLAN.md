@@ -792,6 +792,19 @@ government-in-exile play after capitulation.
   given by terrain (mountains, hills), softened and roughened with ridged
   noise. High peaks get snow, forests get canopy speckle. The sea deepens
   with the distance to land and has bright shallows along the shore.
+- Up close (`mapdetail.js`, `mapdetail-worker.js`): the painted map is
+  stretched many times when zoomed in, so the screen is covered with
+  512-pixel pieces painted at 8 to 64 pixels a tile (never stretched more
+  than twice), by up to three workers, the nearest first; each fades in
+  over the soft map when ready, and the 56 used last are kept. The same
+  painting at more pixels: smooth coastlines (the 0.5 contour of the
+  softened land raster), bicubic heights, mountain ranges from ridged noise
+  in octaves (the finer ones once there are pixels for them), eased light,
+  plus forest crowns, strips of farmland, dunes and waves. The layer fades
+  in with zoom from 8 device pixels a tile, so it does not pop up. With it,
+  terrain mode no longer switches to the classic textured tiles; without
+  workers they remain, their edges feathered, and a seamless grain is laid
+  over the soft map instead.
 - Nations (`buildPolitical`): a light wash inside and a bright band along
   each nation's edge (a distance field from its borders and coasts), with a
   white-and-dark line on national borders. Its name goes on its home
@@ -801,7 +814,7 @@ government-in-exile play after capitulation.
   large cities, and from 12 every city, get a banner in the colours of the
   nation that holds the city. Labels never overlap: the larger cities claim
   their place first, then the province names. A soft vignette is drawn over
-  the map. Terrain mode at zoom ≥ 22 still shows the classic textured tiles.
+  the map.
 
 ### Pictures in place of text (`ui.js`)
 

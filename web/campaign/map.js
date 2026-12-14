@@ -246,6 +246,11 @@ class WorldMapView {
         this.d = d;
         this.ownerIndex = Object.fromEntries(m.owners.map((o, i) => [o.id, i]));
         this.buildTerrain();
+        // Sharp pieces of the map for close zooms, painted by workers.
+        if (typeof MapDetail !== 'undefined' && typeof Worker !== 'undefined') {
+            try { this.detail = new MapDetail(this, this.paint); } catch (e) { this.detail = null; }
+        }
+        this.paint = null;
         this.buildBorders();
         this.buildPolitical();
         this.centerOn(20.0, 52.0); // Warsaw
@@ -486,6 +491,10 @@ class WorldMapView {
         };
         this.baseMips = mips(cv);
         this.atlasMips = mips(acv);
+        // What the high-resolution pieces (mapdetail.js) are painted from.
+        const coast16 = new Uint16Array(N);
+        for (let k = 0; k < N; k++) coast16[k] = Math.min(65535, Math.round(coastD[k] * 8));
+        this.paint = { cr, cg, cb, hgt, depth, nearWater, coastD: coast16 };
     }
 
     // Boundaries between fine regions, chained into smoothed polylines in
@@ -890,7 +899,8 @@ class WorldMapView {
         const tx1 = Math.min(W, Math.ceil(x1)), ty1 = Math.min(H, Math.ceil(y1));
         const [ox, oy] = this.toScreen(tx0, ty0);
         const dw = (tx1 - tx0) * z, dh = (ty1 - ty0) * z;
-        const textured = this.mode === 'terrain' && z >= 22 && this.tiles && this.tiles.ready;
+        // The classic textured tiles only where the sharp painted pieces are not available.
+        const textured = !this.detail && this.mode === 'terrain' && z >= 22 && this.tiles && this.tiles.ready;
 
         // The painted map; when zoomed in on terrain, the classic tiles:
         // water underneath, land on an offscreen layer cut to the fine coastline.
@@ -901,6 +911,7 @@ class WorldMapView {
             const s = F / (1 << lv);
             const mips = this.mode === 'terrain' ? this.baseMips : this.atlasMips;
             ctx.drawImage(mips[lv], tx0 * s, ty0 * s, (tx1 - tx0) * s, (ty1 - ty0) * s, ox, oy, dw, dh);
+            this.detail?.draw(ctx, x0, y0, x1, y1, this.mode === 'terrain' ? 'terrain' : 'atlas');
         }
         else {
         this.drawTextured(ctx, tx0, ty0, tx1, ty1, this.waterT, true);
@@ -937,7 +948,7 @@ class WorldMapView {
             ctx.globalAlpha = 1;
         }
 
-        this.drawGrain(ctx, vw, vh, z);
+        if (textured || !this.detail?.level(z, this.dpr)) this.drawGrain(ctx, vw, vh, z); // the sharp pieces have their own detail
         this.drawRivers(x0, y0, x1, y1);
 
         // Coastlines and borders (paths are in tile units).
