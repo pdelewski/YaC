@@ -2919,10 +2919,7 @@ function bindTopbar() {
     $('btn-report').onclick = showReport;
     $('btn-walk').onclick = () => startWalkthrough();
     $('btn-main').onclick = () => showStart();
-    $('st-continue').onclick = () => {
-        hideStart();
-        if ((state?.turn || 0) === 0 && $('walk').classList.contains('hidden')) startTutorial(false);
-    };
+    $('st-continue').onclick = () => hideStart();
     $('st-new').onclick = () => $('btn-new').click();
     $('st-help').onclick = () => {
         if (me() !== 'POL') { toast('The tour shows Poland\'s screens: start a new game as Poland, or watch a walkthrough of your nation.'); return; }
@@ -2969,9 +2966,10 @@ function bindTopbar() {
                 hideStart();
                 budgetDraft = null;
                 closeWalkthrough();
-                toast('Preparing the turning point: the campaign is played up to it (a few seconds, the first time only)…');
+                cover('Preparing the turning point: the campaign is played up to it (a few seconds, the first time only)…');
                 const data = await act('/walkthrough/load', { start: b.dataset.start });
                 if (data) { toast(`${b.querySelector('b').textContent}: the game is yours.`); showTab('map'); }
+                uncover();
             });
         }).catch(() => { $('newgame-starts').innerHTML = ''; });
     };
@@ -2983,8 +2981,9 @@ function bindTopbar() {
         const nation = document.querySelector('#newgame input[name=nation]:checked')?.value || 'POL';
         const [year, month] = ($('newgame-date').value || '1921-1').split('-').map(Number);
         const later = year > 1921 || month > 1;
-        if (later) toast(`Playing history up to ${$('newgame-date').selectedOptions[0].textContent}…`);
+        cover(later ? `Playing history up to ${$('newgame-date').selectedOptions[0].textContent}…` : 'Starting the game…');
         const data = await act('/new', { free: b.dataset.free === '1', nation, start: later ? { year, month } : undefined });
+        uncover();
         if (data && later) { toast(`${$('newgame-date').selectedOptions[0].textContent}: the game is yours.`); showTab('map'); }
         $('propose-result').innerHTML = '';
     });
@@ -3036,11 +3035,11 @@ async function uncover() {
 // (walk: the walkthroughs, load: the saved games).
 function showStart(panel) {
     $('game-menu').classList.add('hidden');
+    // Continue only for a game under way; otherwise New game leads the menu.
     const started = (state?.turn || 0) > 0;
-    const what = state ? `${nationName(me())}, ${dateText(state.date)}` : '';
-    $('st-continue-label').textContent = started ? 'Continue' : 'Play';
-    $('st-continue-what').textContent = started ? `${what} — the game in progress`
-        : `${what}: the first month${me() === 'POL' ? ', with a short tour' : ''}`;
+    $('st-continue').classList.toggle('off', !started);
+    $('st-new').classList.toggle('first', !started);
+    if (started) $('st-continue-what').textContent = `${nationName(me())}, ${dateText(state.date)} — the game in progress`;
     document.documentElement.classList.remove('no-start');
     $('start').classList.remove('hidden');
     startPanel(panel || null);

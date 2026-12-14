@@ -32,6 +32,7 @@
         .start-btn span { font-size: 12px; color: var(--muted); }
         .start-btn.first { border-color: var(--accent); background: rgba(80,52,24,0.9); }
         .start-btn.first b { color: var(--accent); }
+        .start-btn.off { display: none; }
         .start-btn.on { border-color: var(--accent); }
         .start-link { margin-top: 10px; color: var(--muted); font-size: 13px; text-decoration: none; }
         .start-link:hover { color: var(--accent); }
@@ -57,7 +58,6 @@
         .boot-bar { display: block; position: relative; height: 4px; overflow: hidden; border-radius: 2px; background: rgba(212,169,74,0.18); }
         .boot-bar i { position: absolute; top: 0; bottom: 0; width: 35%; border-radius: 2px; background: var(--accent); animation: boot-slide 1.1s ease-in-out infinite; }
         .boot-bar.small { width: 100%; height: 3px; margin-top: 6px; }
-        html:not(.booting) .start-btn .boot-bar { display: none; }
         @keyframes boot-slide { 0% { left: -35%; } 100% { left: 100%; } }
     </style>
     <!-- The rest of the styles load without holding back the first paint; the
@@ -253,9 +253,8 @@
         <div class="start-eyebrow">Grand strategy · from 1921</div>
         <h1>The Century of Nations</h1>
         <p class="start-sub">Economy, diplomacy and war — lead Poland or one of the great powers through the twentieth century.</p>
-        <button id="st-continue" class="start-btn first"><b id="st-continue-label">Continue</b><span id="st-continue-what">Loading the game…</span>
-            <span class="boot-bar small"><i></i></span></button>
-        <button id="st-new" class="start-btn"><b>New game</b><span>Choose a nation, the year you take over and the kind of history</span></button>
+        <button id="st-continue" class="start-btn first off"><b>Continue</b><span id="st-continue-what"></span></button>
+        <button id="st-new" class="start-btn first"><b>New game</b><span>Choose a nation, the year you take over and the kind of history</span></button>
         <button id="st-walk" class="start-btn" data-panel="walk"><b>Walkthroughs</b><span>Whole campaigns played click by click, like a tutorial</span></button>
         <button id="st-load" class="start-btn" data-panel="load"><b>Load game</b><span>Go back to a saved campaign</span></button>
         <button id="st-help" class="start-btn"><b>How to play</b><span>A short tour of the screens</span></button>
