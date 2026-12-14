@@ -1,4 +1,4 @@
-// Poland 1921 — campaign UI. Talks to the REST API at /api/campaign.
+// The Century of Nations — campaign UI. Talks to the REST API at /api/campaign.
 'use strict';
 
 const API = '/api/campaign';

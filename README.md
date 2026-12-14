@@ -18,7 +18,7 @@ A web-based, single-player strategy game inspired by Civilization 1 (1991), buil
 
 ## Campaign mode: Poland 1921
 
-A second, separate game mode at [http://localhost:8888/campaign/](http://localhost:8888/campaign/)
+A second, separate game mode, *The Century of Nations*, at [http://localhost:8888/campaign/](http://localhost:8888/campaign/)
 (also linked from the start screen; it opens on a start screen of its own — continue
 the game in progress, start a new one, watch a walkthrough, load a save or take
 the tour, and ☰ → Main menu leads back to it): a turn-based grand-strategy sim that
