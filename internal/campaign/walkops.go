@@ -227,14 +227,20 @@ func (r *recorder) formFleets(p *seaPlan) {
 		}
 		r.done["fleet:"+sf.name] = true
 		// Keep the fleet's share; the rest returns to port for the next.
-		for id, n := range port {
-			if keep := sf.share[id]; keep < 1 {
-				c.AssignShips(f.ID, id, -n*(1-keep))
+		var back []string
+		for _, id := range sortedKeys(port) {
+			if keep := sf.share[id]; keep < 1 && port[id]*(1-keep) >= 0.5 {
+				c.AssignShips(f.ID, id, -port[id]*(1-keep))
+				back = append(back, fmt.Sprintf("%.0f %s", port[id]*(1-keep), strings.ToLower(unitTypeByID[id].Name)+"s"))
 			}
+		}
+		action := fmt.Sprintf("In <b>Navy</b>, name the fleet <b>%s</b>, choose the port on the <b>%s</b> and click <b>Form a fleet</b>", sf.name, zoneName(sf.port))
+		if len(back) > 0 {
+			action += fmt.Sprintf(". It takes every ship in port: click <b>Command</b> on it and send back <b>%s</b> with the −10 and −1 buttons, for the next fleet", strings.Join(back, ", "))
 		}
 		r.click(pre, "Military tab · Navy", "military", "", WalkClick{Target: "#fleet-create",
 			Fill:   map[string]string{"#fleet-name": sf.name, "#fleet-zone": sf.port},
-			Action: fmt.Sprintf("In <b>Navy</b>, name the fleet <b>%s</b>, choose the port on the <b>%s</b> and click <b>Form a fleet</b>", sf.name, zoneName(sf.port)),
+			Action: action,
 			Why:    sf.why})
 		r.decided("%s formed in the %s: %s.", sf.name, zoneName(sf.port), shipList(f.Ships))
 	}

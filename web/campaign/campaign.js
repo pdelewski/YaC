@@ -971,8 +971,10 @@ function renderNavy() {
                     const inF = f.ships[t.id] || 0, port = nv.port[t.id] || 0;
                     if (inF < 0.05 && port < 0.05) return '';
                     return `<div class="ship-row">${unitPic(t, 32)}<span>${esc(t.name)}</span><span class="muted">fleet <b>${num(inF, 1)}</b> · port <b>${num(port, 1)}</b></span>
+                        <button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="-10" ${inF < 0.05 ? 'disabled' : ''}>−10</button>
                         <button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="-1" ${inF < 0.05 ? 'disabled' : ''}>−1</button>
                         <button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="1" ${port < 0.05 ? 'disabled' : ''}>+1</button>
+                        <button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="10" ${port < 0.05 ? 'disabled' : ''}>+10</button>
                         <button class="small" data-ship="${f.id}" data-unit="${t.id}" data-count="${n999(port)}" ${port < 0.05 ? 'disabled' : ''}>all</button></div>`;
                 }).join('')}</div>`;
             } else {
