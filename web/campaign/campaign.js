@@ -2275,6 +2275,7 @@ async function openWalkPlan(plan, n) {
     if (!walk.steps) {
         $('walk-step').textContent = 'Walkthrough';
         $('walk-title').textContent = 'Recording the campaign…';
+        $('boot').querySelector('.boot-text').textContent = 'Recording the campaign from 1921 — a few seconds, the first time only…';
         $('walk-text').innerHTML = '<p>The game is being played from 1921, click by click. This takes a few seconds, the first time only.</p>';
         try {
             const r = await api('/walkthrough?plan=' + encodeURIComponent(plan));
@@ -2303,6 +2304,7 @@ async function showWalkStep(i) {
     renderEvent.dismissed = false;
     selectedRegion = 0;
     setState(data);
+    uncover(); // the first step of a walkthrough opened from a link or the start screen
     const highlight = st.kind === 'highlight';
     const cl = st.click;
     // Highlights and clicks open their tab; month overviews leave the player where they are looking.
@@ -2433,6 +2435,7 @@ function closeWalkthrough() {
     clearInterval(walk.arrowTimer);
     $('walk').classList.add('hidden');
     $('walk-arrow').classList.add('hidden');
+    uncover(); // never leave the loading screen up when a walkthrough fails to open
     document.querySelectorAll('.tutorial-target').forEach((el) => el.classList.remove('tutorial-target'));
 }
 
@@ -3015,6 +3018,20 @@ function bindTopbar() {
 
 // ---------- start screen ----------
 
+// cover hides the game behind the loading screen while another one is
+// opened (a walkthrough, a saved game), so the old nation does not flash
+// up first; uncover shows it once the new one is drawn, map included.
+function cover(text) {
+    $('boot').querySelector('.boot-text').textContent = text;
+    document.documentElement.classList.add('booting', 'no-start');
+}
+async function uncover() {
+    if (!document.documentElement.classList.contains('booting')) return;
+    await mapReady;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    document.documentElement.classList.remove('booting');
+}
+
 // showStart: the title screen and its menu; panel opens a list beside it
 // (walk: the walkthroughs, load: the saved games).
 function showStart(panel) {
@@ -3043,7 +3060,7 @@ async function startPanel(which) {
             p.innerHTML = `<h3>Walkthroughs</h3><p class="note">A whole campaign replayed click by click: a golden arrow points at every click, with what to do and why. Watching one replaces the game in progress — save it first to keep it.</p>` +
                 r.plans.map((pl) => `<div class="start-row"><div><b>${esc(pl.title)}</b><p>${esc(pl.summary)}</p></div>
                     <button class="small ok" data-st-walk="${pl.id}">Watch ▶</button></div>`).join('');
-            p.querySelectorAll('[data-st-walk]').forEach((b) => b.onclick = () => { hideStart(); startWalkthrough(1, b.dataset.stWalk); });
+            p.querySelectorAll('[data-st-walk]').forEach((b) => b.onclick = () => { cover('Opening the walkthrough…'); hideStart(); startWalkthrough(1, b.dataset.stWalk); });
         } else if (which === 'load') {
             const r = await api('/saves');
             const list = r.details || r.saves.map((f) => ({ file: f }));
@@ -3055,8 +3072,10 @@ async function startPanel(which) {
             p.querySelectorAll('[data-st-load]').forEach((b) => b.onclick = async () => {
                 budgetDraft = null;
                 closeWalkthrough();
+                cover('Loading the game…');
                 const d = await act('/load', { filename: b.dataset.stLoad });
                 if (d) { hideStart(); toast(`Loaded: ${nationName(me())}, ${dateText(d.date)}.`); }
+                uncover();
             });
         }
     } catch (e) { p.innerHTML = `<p class="note">${esc(e.message)}</p>`; }
@@ -3083,12 +3102,13 @@ function cssReady() {
         state = await (window.bootState || api('')); // asked for from the page's head
         buildProposeForm();
         render();
-        document.documentElement.classList.remove('booting');
+        const q = new URLSearchParams(location.search);
+        const walkAt = parseInt(q.get('walk'), 10);
+        if (walkAt > 0) cover('Opening the walkthrough…'); // until its own game is drawn
+        else document.documentElement.classList.remove('booting');
         Art.ready.then(() => render()); // pictures once their lists are in
         const tabBtn = document.querySelector(`.tabs [data-tab="${location.hash.slice(1)}"]`);
         if (tabBtn) tabBtn.click();
-        const q = new URLSearchParams(location.search);
-        const walkAt = parseInt(q.get('walk'), 10);
         if (walkAt > 0) startWalkthrough(walkAt, q.get('plan') || 'careful');
         else if (location.hash === '#report') showReport();
         else if (!location.hash) showStart(); // a plain visit opens on the start screen (shown from the first paint)
