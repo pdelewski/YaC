@@ -49,6 +49,34 @@ function noise2(x, y) {
     const a = NOISE[y0 * 256 + x0], b = NOISE[y0 * 256 + x1], c = NOISE[y1 * 256 + x0], d = NOISE[y1 * 256 + x1];
     return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
+// periodicNoise: value noise repeating every p lattice cells (for seamless patterns).
+function periodicNoise(x, y, p) {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    let fx = x - xi, fy = y - yi;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const x0 = ((xi % p) + p) % p, y0 = ((yi % p) + p) % p, x1 = (x0 + 1) % p, y1 = (y0 + 1) % p;
+    const a = NOISE[y0 * 256 + x0], b = NOISE[y0 * 256 + x1], c = NOISE[y1 * 256 + x0], d = NOISE[y1 * 256 + x1];
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+
+// GRAIN: a seamless 256 px texture, mid-grey on average, laid over the
+// painted map when zoomed in (its raster is 4 px a tile, soft up close):
+// blended as overlay it adds fine relief that stays sharp at any zoom.
+const GRAIN = (() => {
+    const S = 256, cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const g = cv.getContext('2d'), img = g.createImageData(S, S), px = img.data;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        let v = 0, amp = 0.5, tot = 0;
+        for (const p of [8, 16, 32, 64]) { v += amp * periodicNoise(x * p / S, y * p / S, p); tot += amp; amp *= 0.62; }
+        v = 128 + (v / tot - 0.5) * 150;
+        const k = (y * S + x) * 4;
+        px[k] = px[k + 1] = px[k + 2] = Math.max(0, Math.min(255, v)); px[k + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return cv;
+})();
+
 function fbm(x, y) { return 0.5 * noise2(x, y) + 0.3 * noise2(x * 2.03 + 17, y * 2.03 + 9) + 0.2 * noise2(x * 4.1 + 31, y * 4.1 + 5); }
 
 // Chamfer distance (in pixels, capped at 255) from the pixels where seed[k] is set.
@@ -909,6 +937,7 @@ class WorldMapView {
             ctx.globalAlpha = 1;
         }
 
+        this.drawGrain(ctx, vw, vh, z);
         this.drawRivers(x0, y0, x1, y1);
 
         // Coastlines and borders (paths are in tile units).
@@ -1569,8 +1598,64 @@ class WorldMapView {
 
     // Textured tiles for one layer: water (src = waterT) or land (landT).
     // Only tiles that can show through the coastline mask are drawn.
+    // drawGrain lays the grain over the map, anchored to it, in two sizes:
+    // a coarse one from middle zooms and a fine one only close up.
+    drawGrain(ctx, vw, vh, z) {
+        if (z < 8) return;
+        if (!this.grainPat) this.grainPat = ctx.createPattern(GRAIN, 'repeat');
+        const [zx, zy] = this.toScreen(0, 0);
+        ctx.save();
+        ctx.globalCompositeOperation = 'overlay';
+        for (const [span, from, full, alpha] of [[6, 8, 20, 0.5], [1.5, 20, 40, 0.36]]) {
+            const a = alpha * Math.max(0, Math.min(1, (z - from) / (full - from)));
+            if (a <= 0) continue;
+            const sc = span * z / GRAIN.width;
+            this.grainPat.setTransform(new DOMMatrix([sc, 0, 0, sc, zx % (span * z), zy % (span * z)]));
+            ctx.globalAlpha = a;
+            ctx.fillStyle = this.grainPat;
+            ctx.fillRect(0, 0, vw, vh);
+        }
+        ctx.restore();
+    }
+
+    // feathered: a terrain tile padded with more of its own texture and
+    // faded at the rim, so neighbouring tiles blend instead of meeting in
+    // a hard square grid (cached per tile and tint).
+    feathered(tile, tint) {
+        this.featherCache ??= new Map();
+        let byTint = this.featherCache.get(tile);
+        if (!byTint) this.featherCache.set(tile, byTint = new Map());
+        let cv = byTint.get(tint);
+        if (cv) return cv;
+        const S = tile.width, P = S / 4, T = S + 2 * P;
+        cv = document.createElement('canvas');
+        cv.width = cv.height = T;
+        const g = cv.getContext('2d');
+        const pat = g.createPattern(tile, 'repeat');
+        pat.setTransform(new DOMMatrix([1, 0, 0, 1, P, P]));
+        g.fillStyle = pat;
+        g.fillRect(0, 0, T, T);
+        if (tint) { g.fillStyle = tint; g.fillRect(0, 0, T, T); }
+        const img = g.getImageData(0, 0, T, T), px = img.data, h = T / 2;
+        for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+            // Distance from the centre (a rounded square), roughened by noise.
+            const dx = Math.abs(x + 0.5 - h) / h, dy = Math.abs(y + 0.5 - h) / h;
+            const d = Math.pow(Math.pow(dx, 4) + Math.pow(dy, 4), 0.25) + (noise2(x * 0.11, y * 0.11) - 0.5) * 0.22;
+            const t = Math.max(0, Math.min(1, (1 - d) / 0.4)); // ~0.9 at the tile's own edge, 0 at the rim
+            px[(y * T + x) * 4 + 3] *= t * t * (3 - 2 * t);
+        }
+        g.putImageData(img, 0, 0);
+        byTint.set(tint, cv);
+        return cv;
+    }
+
     drawTextured(ctx, tx0, ty0, tx1, ty1, src, water) {
         const z = this.zoom, m = this.m;
+        // The painted map underneath fills wherever the feathered rims thin out.
+        const F = this.d.factor;
+        const [ox, oy] = this.toScreen(tx0, ty0);
+        ctx.drawImage(this.baseMips[0], tx0 * F, ty0 * F, (tx1 - tx0) * F, (ty1 - ty0) * F, ox, oy, (tx1 - tx0) * z, (ty1 - ty0) * z);
+        const pad = z / 4;
         for (let y = ty0; y < ty1; y++) {
             for (let x = tx0; x < tx1; x++) {
                 const k = y * m.width + x;
@@ -1582,12 +1667,26 @@ class WorldMapView {
                 const [sx, sy] = this.toScreen(x, y);
                 const fb = TEXTURE_FALLBACK[name];
                 const base = fb ? fb[0] : name;
-                const tile = base ? this.tiles.getTile(base, x, y) : null;
-                if (tile) ctx.drawImage(tile, sx, sy, z + 0.5, z + 0.5);
-                else { const c = TERRAIN_COLORS[name]; ctx.fillStyle = `rgb(${c})`; ctx.fillRect(sx, sy, z + 0.5, z + 0.5); }
-                if (fb && fb[1]) { ctx.fillStyle = fb[1]; ctx.fillRect(sx, sy, z + 0.5, z + 0.5); }
+                let tile = base ? this.tiles.getTile(base, x, y) : null;
+                if (!tile) tile = this.solidTile(TERRAIN_COLORS[name]);
+                ctx.drawImage(this.feathered(tile, fb?.[1] || ''), sx - pad, sy - pad, z + 2 * pad, z + 2 * pad);
             }
         }
+    }
+
+    // solidTile: a plain tile of one colour, for terrains without a texture.
+    solidTile(c) {
+        this.solidTiles ??= new Map();
+        let cv = this.solidTiles.get(String(c));
+        if (!cv) {
+            cv = document.createElement('canvas');
+            cv.width = cv.height = 64;
+            const g = cv.getContext('2d');
+            g.fillStyle = `rgb(${c})`;
+            g.fillRect(0, 0, 64, 64);
+            this.solidTiles.set(String(c), cv);
+        }
+        return cv;
     }
 
     // A tile is coastal if its fine cells mix land and water, or disagree
