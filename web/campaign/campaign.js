@@ -137,7 +137,6 @@ function render() {
         const n = meInfo();
         document.title = n.name;
         document.querySelector('.brand').textContent = n.name;
-        $('map-home').textContent = n.name;
         if (mapView) {
             mapView.me = me();
             if (!first || me() !== 'POL') mapReady?.then(() => $('map-home').click());
