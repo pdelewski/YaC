@@ -805,6 +805,12 @@ government-in-exile play after capitulation.
   terrain mode no longer switches to the classic textured tiles; without
   workers they remain, their edges feathered, and a seamless grain is laid
   over the soft map instead.
+- Rivers (`buildRivers`, `drawRivers`): the data's straight runs (a tile
+  or two) are bent into meanders by midpoint displacement seeded by each
+  run's ends (the same every time; the ends stay put, so tributaries still
+  meet) and rounded off, used from zoom 6. A darker bank under the water,
+  the width in tiles by the river's size (never under a hairline, at most
+  10 px), and a glint along the big rivers up close.
 - Nations (`buildPolitical`): a light wash inside and a bright band along
   each nation's edge (a distance field from its borders and coasts), with a
   white-and-dark line on national borders. Its name goes on its home

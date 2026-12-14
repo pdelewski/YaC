@@ -1719,27 +1719,86 @@ class WorldMapView {
         return this.coastMap[y * this.m.width + x] === 1;
     }
 
+    // buildRivers: each river once, as paths in tile units. The data has
+    // straight runs of a tile or two; up close they are bent into meanders
+    // by midpoint displacement (seeded by the run's own ends, so it is the
+    // same every time, and the ends stay put: tributaries still meet), then
+    // rounded off. Far out the plain lines are enough.
+    buildRivers() {
+        const hashOf = (a, b, c, d) => {
+            let h = (Math.imul(Math.round(a * 100), 73856093) ^ Math.imul(Math.round(b * 100), 19349663) ^ Math.imul(Math.round(c * 100), 83492791) ^ Math.imul(Math.round(d * 100), 2654435761)) >>> 0;
+            return () => { h = (Math.imul(h ^ (h >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return h / 4294967296; };
+        };
+        const bend = (ax, ay, bx, by, rnd, out, sway) => {
+            const len = Math.hypot(bx - ax, by - ay);
+            if (len < 0.12) { out.push(bx, by); return; }
+            // The middle moves sideways, by a share of the length: wiggles in wiggles.
+            const d = (rnd() - 0.5) * sway * len;
+            const mx = (ax + bx) / 2 - (by - ay) / len * d, my = (ay + by) / 2 + (bx - ax) / len * d;
+            bend(ax, ay, mx, my, rnd, out, sway);
+            bend(mx, my, bx, by, rnd, out, sway);
+        };
+        this.riverPaths = this.m.rivers.map((r) => {
+            const p = r.p;
+            let pts = [p[0], p[1]];
+            for (let i = 2; i < p.length; i += 2) {
+                const ax = p[i - 2], ay = p[i - 1], bx = p[i], by = p[i + 1];
+                // Big rivers swing in wide bends; small streams twist tighter.
+                bend(ax, ay, bx, by, hashOf(ax, ay, bx, by), pts, r.w >= 3 ? 0.62 : 0.75);
+            }
+            // Round the corners (Chaikin, three times), keeping both ends.
+            for (let pass = 0; pass < 3; pass++) {
+                const q = [pts[0], pts[1]];
+                for (let i = 0; i + 3 < pts.length; i += 2) {
+                    const ax = pts[i], ay = pts[i + 1], bx = pts[i + 2], by = pts[i + 3];
+                    q.push(ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25, ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75);
+                }
+                q.push(pts[pts.length - 2], pts[pts.length - 1]);
+                pts = q;
+            }
+            const fine = new Path2D(), plain = new Path2D();
+            fine.moveTo(pts[0], pts[1]);
+            for (let i = 2; i < pts.length; i += 2) fine.lineTo(pts[i], pts[i + 1]);
+            plain.moveTo(p[0], p[1]);
+            for (let i = 2; i < p.length; i += 2) plain.lineTo(p[i], p[i + 1]);
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (let i = 0; i < pts.length; i += 2) {
+                minX = Math.min(minX, pts[i]); maxX = Math.max(maxX, pts[i]);
+                minY = Math.min(minY, pts[i + 1]); maxY = Math.max(maxY, pts[i + 1]);
+            }
+            return { w: r.w, fine, plain, minX, minY, maxX, maxY };
+        });
+    }
+
+    // drawRivers: a darker bank under the water, its width growing with the
+    // zoom (in tiles, by the river's size) but never thinner than a hairline;
+    // a glint along the big ones up close.
     drawRivers(x0, y0, x1, y1) {
-        const ctx = this.ctx, z = this.zoom;
+        if (!this.riverPaths) this.buildRivers();
+        const ctx = this.ctx, z = this.zoom, dpr = this.dpr;
         const minW = z < 2.5 ? 4 : z < 5 ? 3 : z < 9 ? 2 : 1;
         const [ox, oy] = this.toScreen(0, 0);
-        ctx.strokeStyle = 'rgba(70,130,200,0.9)';
+        const close = z >= 6;
+        const visible = this.riverPaths.filter((r) => r.w >= minW && r.maxX >= x0 && r.minX <= x1 && r.maxY >= y0 && r.minY <= y1);
+        if (!visible.length) return;
+        ctx.save();
+        ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * ox, dpr * oy);
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        for (const r of this.m.rivers) {
-            if (r.w < minW) continue;
-            const p = r.p;
-            let inView = false;
-            for (let i = 0; i < p.length; i += 2) {
-                if (p[i] >= x0 && p[i] <= x1 && p[i + 1] >= y0 && p[i + 1] <= y1) { inView = true; break; }
+        const TILES = [0, 0.035, 0.055, 0.08, 0.11], MIN_PX = [0, 0.6, 0.9, 1.3, 1.7];
+        const width = (w) => Math.min(10, Math.max(MIN_PX[w], TILES[w] * z)); // screen pixels
+        for (const pass of ['bank', 'water', 'glint']) {
+            if (pass === 'bank' && z < 4) continue;
+            if (pass === 'glint' && z < 14) continue;
+            for (const r of visible) {
+                const px = width(r.w);
+                if (pass === 'bank') { ctx.strokeStyle = 'rgba(30,55,70,0.38)'; ctx.lineWidth = (px + Math.min(3, 0.8 + px * 0.35)) / z; }
+                else if (pass === 'water') { ctx.strokeStyle = z >= 14 ? 'rgb(74,132,186)' : 'rgba(70,130,200,0.92)'; ctx.lineWidth = px / z; }
+                else { if (r.w < 3) continue; ctx.strokeStyle = 'rgba(190,225,245,0.35)'; ctx.lineWidth = px * 0.3 / z; }
+                ctx.stroke(close ? r.fine : r.plain);
             }
-            if (!inView) continue;
-            ctx.lineWidth = Math.max(0.7, Math.min(5, r.w * z * 0.045));
-            ctx.beginPath();
-            ctx.moveTo(ox + p[0] * z, oy + p[1] * z);
-            for (let i = 2; i < p.length; i += 2) ctx.lineTo(ox + p[i] * z, oy + p[i + 1] * z);
-            ctx.stroke();
         }
+        ctx.restore();
     }
 
     drawCities(x0, y0, x1, y1) {
