@@ -62,7 +62,7 @@
     </style>
     <!-- The rest of the styles load without holding back the first paint; the
          game is shown once they are in (cssReady in campaign.js). -->
-    <link rel="stylesheet" href="campaign.css" media="print" onload="this.media='all'; window.cssLoaded = true; dispatchEvent(new Event('css-ready'))">
+    <link rel="stylesheet" href="campaign.css" media="print" onload="this.media='all'; window.cssLoaded = true; window.dispatchEvent(new Event('css-ready'))">
     <noscript><link rel="stylesheet" href="campaign.css"></noscript>
     <link rel="preload" as="image" href="img/banners/title.jpg">
     <!-- Links into the game (a walkthrough step, a tab) skip the start screen

@@ -3065,8 +3065,14 @@ async function startPanel(which) {
 // cssReady: the full stylesheet is in (it loads without holding back the
 // first paint; the game is laid out only after it).
 function cssReady() {
-    return window.cssLoaded || !document.querySelector('link[href="campaign.css"][media="print"]') ? Promise.resolve()
-        : new Promise((ok) => addEventListener('css-ready', ok, { once: true }));
+    const link = document.querySelector('link[href="campaign.css"]');
+    if (window.cssLoaded || !link || link.media !== 'print') return Promise.resolve();
+    return new Promise((ok) => {
+        window.addEventListener('css-ready', ok, { once: true });
+        link.addEventListener('load', ok, { once: true });
+        link.addEventListener('error', ok, { once: true });
+        setTimeout(ok, 4000); // never wait for ever: the game is usable, if plainer, without it
+    });
 }
 
 (async function init() {
